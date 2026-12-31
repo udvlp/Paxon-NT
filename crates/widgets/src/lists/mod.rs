@@ -23,7 +23,7 @@ use std::collections::BTreeSet;
 use crate::bitmap::{Bitmap, Rect};
 use crate::color::Rgb;
 use crate::font::Face;
-use crate::input::{Event, Key, Mods, MouseButton, Source};
+use crate::input::{Answer, Event, Key, Mods, MouseButton, Source};
 use crate::scrollbar::{self, Range, Scroll, ScrollBar};
 use crate::widget::{ComboBox, ComboStyle, Items};
 
@@ -34,10 +34,11 @@ mod listview;
 mod tests;
 
 pub use combo::{
-    combo_drag, combo_drag_tick, combo_edit_area, combo_key_down, combo_mouse_down, combo_press,
-    combo_release, combo_text_input, combo_text_key, combo_wheel_lines, drop_close, drop_open,
-    dropdown_mouse_down, dropdown_mouse_move, dropdown_mouse_up, dropdown_rect, dropdown_repeat,
-    paint_combo_text, paint_dropdown,
+    combo_caret_rect, combo_drag, combo_drag_tick, combo_edit_area, combo_key_down,
+    combo_mouse_down, combo_press, combo_release, combo_text_input, combo_text_key,
+    combo_wheel_lines, drop_close, drop_open, dropdown_fit, dropdown_mouse_down,
+    dropdown_mouse_move, dropdown_mouse_up, dropdown_rect, dropdown_repeat, paint_combo_text,
+    paint_dropdown,
 };
 pub use listbox::{
     listbox_key, listbox_mouse_move, listbox_mouse_up, listbox_press, listbox_repeat,
@@ -165,6 +166,9 @@ pub struct ComboState {
     pub drop_hot: Option<usize>,
     /// The first visible item of the open list.
     pub drop_top: usize,
+    /// How many items the open list shows, once it has its place (`dropdown_fit`): fewer than
+    /// `drop_count` in a low window.
+    pub page: Option<usize>,
     pub vbar: ScrollBar,
     /// Wheel lines that are not a whole notch yet (touchpads scroll in small steps).
     pub wheel_rest: i32,
@@ -335,8 +339,8 @@ impl Response {
         Response { repaint, ..Response::default() }
     }
 
-    /// The events of the program this answer of the list `source` makes.
-    pub fn events(self, source: Source) -> Vec<Event> {
+    /// The answer of the list `source`, with the events for the program.
+    pub fn answer(self, source: Source) -> Answer {
         let mut events = Vec::new();
         if self.changed {
             events.push(Event::Change(source.clone()));
@@ -353,7 +357,7 @@ impl Response {
         if self.moved {
             events.push(Event::ColumnsMoved(source));
         }
-        events
+        Answer::done(self.repaint, events)
     }
 
     fn changed(changed: bool) -> Self {
@@ -367,6 +371,8 @@ impl std::ops::BitOrAssign for Response {
         self.changed |= o.changed;
         self.double_click |= o.double_click;
         self.column = self.column.or(o.column);
+        self.moved |= o.moved;
+        self.row_moved = self.row_moved.or(o.row_moved);
     }
 }
 
@@ -500,10 +506,11 @@ pub fn add_item<L: Items>(l: &mut L, text: &str) -> usize {
         let key = sort_key(text);
         let i = l.raw().partition_point(|s| sort_key(s) <= key);
         l.raw_mut().insert(i, text.to_string());
-        // the selected item stays the same one (`LB_ADDSTRING` moves the selection along)
+        // the selected items stay the same ones (`LB_ADDSTRING` moves the selection along)
         if let Some(s) = l.index_mut().as_mut().filter(|s| **s >= i) {
             *s += 1;
         }
+        l.item_inserted(i);
         i
     } else {
         l.raw_mut().push(text.to_string());
@@ -531,17 +538,29 @@ pub fn set_selected<L: Items>(l: &mut L, index: Option<usize>) -> bool {
 }
 
 /// Selects an item of a combo box; one with an edit also takes the item's text. Returns
-/// whether it changed.
+/// whether the selection or the text changed.
 pub fn set_combo_index(cb: &mut ComboBox, index: Option<usize>) -> bool {
-    if !set_selected(cb, index) {
-        return false;
-    }
+    let mut changed = set_selected(cb, index);
     if is_editable(cb)
-        && let Some(text) = index.and_then(|i| items(cb).get(i).cloned())
+        && let Some(text) = index.and_then(|i| items(cb).get(i)).filter(|t| **t != cb.text)
     {
-        cb.text = text;
+        cb.text = text.clone();
+        changed = true;
     }
-    true
+    changed
+}
+
+/// The program sets the text of a combo box (`WM_SETTEXT`): a text other than the one it has
+/// starts the editing anew, and with an edit the item of that text is the selected one.
+pub fn set_combo_text(cb: &mut ComboBox, text: &str) {
+    if cb.text == text {
+        return;
+    }
+    cb.text = text.to_string();
+    cb.edit.reset();
+    if is_editable(cb) {
+        combo::index_from_text(cb);
+    }
 }
 
 /// Replaces the items of a combo box the user may be working with: its edit stays as it is, the
@@ -562,13 +581,18 @@ pub fn update_items<S: AsRef<str>>(cb: &mut ComboBox, new: &[S]) -> bool {
     let top = moved(Some(cb.list.drop_top)).unwrap_or(cb.list.drop_top);
     cb.selected = selected;
     cb.list.drop_hot = hot;
-    cb.list.drop_top = top.min(cb.items.len().saturating_sub(drop_count(cb)));
+    cb.list.drop_top = top.min(cb.items.len().saturating_sub(page(cb, &cb.list)));
     true
 }
 
 /// Items a combo box's open list shows before it scrolls.
 pub fn drop_count(cb: &ComboBox) -> usize {
     if cb.drop_count > 0 { cb.drop_count } else { DROP_DOWN_COUNT }
+}
+
+/// Items the open list shows at once: `drop_count`, or as many as fit the window.
+fn page(cb: &ComboBox, st: &ComboState) -> usize {
+    st.page.map_or(drop_count(cb), |n| n.min(drop_count(cb)))
 }
 
 // --- shared list logic ---

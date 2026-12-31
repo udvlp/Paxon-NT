@@ -265,9 +265,12 @@ impl App {
     pub(super) fn show_update_band(&self, cx: &mut Context) {
         let shown = self.ui.updates.ask && self.config.general.update_check.is_none();
         let fonts = cx.fonts();
+        let other = |c: &widgets::Control| {
+            c.find(main_win::UPDATE_BAND).is_some_and(|band| band.visible != shown)
+        };
         if let Some(main) = cx.find(main_win::FORM)
+            && cx.peek(main).is_some_and(other)
             && let Some(root) = cx.get(main)
-            && root.find(main_win::UPDATE_BAND).is_some_and(|c| c.visible != shown)
         {
             crate::controls::set_visible(root, main_win::UPDATE_BAND, shown);
             root.layout(fonts);

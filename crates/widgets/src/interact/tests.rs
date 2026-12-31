@@ -72,13 +72,20 @@ fn top(form: &Control) -> usize {
     }
 }
 
-/// Runs the timed work as the host does, each time it is due, up to `until`.
-fn run(ia: &mut Interaction, form: &mut Control, fonts: &Fonts, from: Instant, until: Instant) {
-    let mut now = from;
+/// Runs the timed work as the host does, each time it is due, up to `until`; its events.
+fn run(
+    ia: &mut Interaction,
+    form: &mut Control,
+    fonts: &Fonts,
+    from: Instant,
+    until: Instant,
+) -> Vec<Event> {
+    let (mut now, mut events) = (from, Vec::new());
     while let Some(due) = ia.deadline(form, now).filter(|&d| d <= until) {
         now = due;
-        ia.tick(form, fonts, now);
+        events.extend(ia.tick(form, fonts, now).events);
     }
+    events
 }
 
 #[test]
@@ -97,7 +104,7 @@ fn a_held_scroll_bar_arrow_repeats_when_its_time_has_come() {
     assert_eq!(ia.deadline(&form, early), Some(t0 + DRAG_TICK));
     ia.tick(&mut form, &fonts, early);
     assert_eq!(top(&form), 1);
-    assert!(ia.tick(&mut form, &fonts, t0 + DRAG_TICK));
+    assert!(ia.tick(&mut form, &fonts, t0 + DRAG_TICK).repaint);
     assert_eq!(top(&form), 2);
     assert_eq!(ia.deadline(&form, t0 + DRAG_TICK), Some(t0 + 2 * DRAG_TICK));
     // as the host runs it: a step each tick
@@ -121,13 +128,12 @@ fn a_held_up_down_arrow_repeats_after_half_a_second() {
     assert_eq!(text(&form), "6");
     let t0 = Instant::now();
     let ms = Duration::from_millis;
-    run(&mut ia, &mut form, &fonts, t0, t0 + ms(480));
+    assert!(run(&mut ia, &mut form, &fonts, t0, t0 + ms(480)).is_empty());
     assert_eq!(text(&form), "6");
-    assert!(ia.take_events().is_empty());
     // comctl32: after half a second, then ten times a second
-    run(&mut ia, &mut form, &fonts, t0 + ms(480), t0 + ms(580));
+    let events = run(&mut ia, &mut form, &fonts, t0 + ms(480), t0 + ms(580));
     assert_eq!(text(&form), "7");
-    assert_eq!(ia.take_events(), vec![Event::Change("E".into())]);
+    assert_eq!(events, vec![Event::Change("E".into())]);
     run(&mut ia, &mut form, &fonts, t0 + ms(580), t0 + ms(880));
     assert_eq!(text(&form), "10");
     ia.mouse_up(&mut form, &fonts, x, y, MouseButton::Left, NONE);
@@ -273,10 +279,11 @@ fn the_wheel_on_a_combo_box_adds_up_single_lines() {
     let (x, y) = (r.x + 10, r.y + 10);
     let selected = |form: &Control| form.find("C").unwrap().selected();
     // the program hears of the item selected, as with the keys
-    let change = || Some(vec![Event::Change("C".into())]);
+    let change = || Answer::used(true, vec![Event::Change("C".into())]);
+    let nothing = Answer::default;
     // a touchpad scrolls a line at a time; a notch of the wheel is three
-    assert_eq!(ia.wheel(&mut form, &fonts, x, y, -1), None);
-    assert_eq!(ia.wheel(&mut form, &fonts, x, y, -1), None);
+    assert_eq!(ia.wheel(&mut form, &fonts, x, y, -1), nothing());
+    assert_eq!(ia.wheel(&mut form, &fonts, x, y, -1), nothing());
     assert_eq!(selected(&form), Some(3));
     assert_eq!(ia.wheel(&mut form, &fonts, x, y, -1), change());
     assert_eq!(selected(&form), Some(4));
@@ -285,7 +292,7 @@ fn the_wheel_on_a_combo_box_adds_up_single_lines() {
     // at the end of the list nothing changes
     assert_eq!(ia.wheel(&mut form, &fonts, x, y, 3000), change());
     assert_eq!(selected(&form), Some(0));
-    assert_eq!(ia.wheel(&mut form, &fonts, x, y, 3), None);
+    assert_eq!(ia.wheel(&mut form, &fonts, x, y, 3), nothing());
 }
 
 #[test]
@@ -309,8 +316,8 @@ fn the_wheel_scrolls_an_open_list_and_not_what_lies_beneath_it() {
     // over the list, where the other combo box lies beneath it, and beside the list
     for name in ["C2", "L"] {
         let (at, before) = (rect_of(&form, name), list(&form).1);
-        let events = ia.wheel(&mut form, &fonts, at.x + 10, at.y + 10, -1);
-        assert_eq!(events, Some(Vec::new()), "{name}");
+        let answer = ia.wheel(&mut form, &fonts, at.x + 10, at.y + 10, -1);
+        assert_eq!(answer, Answer::used(true, Vec::new()), "{name}");
         assert_eq!(list(&form), (true, before + 1), "{name}");
     }
     assert_eq!(form.find("C2").unwrap().selected(), Some(1));
@@ -326,10 +333,10 @@ fn the_wheel_does_nothing_while_a_menu_is_open() {
     ia.mouse_up(&mut form, &fonts, e.x + 5, e.y + 5, MouseButton::Right, NONE);
     assert!(ia.menus.is_active());
     let l = rect_of(&form, "L");
-    assert_eq!(ia.wheel(&mut form, &fonts, l.x + 5, l.y + 5, -3), None);
+    assert_eq!(ia.wheel(&mut form, &fonts, l.x + 5, l.y + 5, -3), Answer::default());
     assert_eq!(top(&form), 0);
     ia.close_menus(&mut form);
-    assert!(ia.wheel(&mut form, &fonts, l.x + 5, l.y + 5, -3).is_some());
+    assert!(ia.wheel(&mut form, &fonts, l.x + 5, l.y + 5, -3).handled);
     assert_eq!(top(&form), 3);
 }
 
@@ -639,4 +646,165 @@ fn a_dragged_row_is_reported_and_escape_lets_go_of_it() {
     // the next one is the dialog's
     let events = ia.key_down(&mut form, &fonts, Key::Escape, NONE);
     assert!(events.contains(&Event::Click("X".into())), "{events:?}");
+}
+
+/// A selection dragged below the items goes on while the mouse rests there, and the program
+/// hears of every item it reaches.
+#[test]
+fn a_drag_below_a_list_box_goes_on_and_is_reported() {
+    let Some((mut form, fonts, mut ia)) = setup() else { return };
+    let (r, t) = (rect_of(&form, "L"), Instant::now());
+    ia.mouse_down(&mut form, &fonts, r.x + 10, r.y + 10, MouseButton::Left, NONE);
+    let moved = ia.mouse_move(&mut form, &fonts, r.x + 10, r.bottom() + 20);
+    let (before, changed) = (top(&form), Event::Change(Source::of(form.find("L").unwrap())));
+    assert_eq!(moved.events, std::slice::from_ref(&changed));
+    let events = run(&mut ia, &mut form, &fonts, t, t + 5 * DRAG_TICK);
+    assert!(top(&form) > before + 2);
+    assert!(events.len() > 2 && events.iter().all(|e| *e == changed), "{events:?}");
+    ia.mouse_up(&mut form, &fonts, r.x + 10, r.bottom() + 20, MouseButton::Left, NONE);
+    let there = top(&form);
+    run(&mut ia, &mut form, &fonts, t + 6 * DRAG_TICK, t + 12 * DRAG_TICK);
+    assert_eq!(top(&form), there);
+}
+
+/// A control the program disables or hides while it has the focus takes no keys and no text.
+#[test]
+fn a_disabled_control_with_the_focus_does_nothing() {
+    let Some((mut form, fonts, mut ia)) = setup() else { return };
+    let button = |default| Kind::Button(Button { default, ..Button::default() });
+    form.child("B", button(false), Rect::new(150, 90, 60, 23), |_| {});
+    form.child("OK", button(true), Rect::new(150, 120, 60, 23), |_| {});
+    for hide in [false, true] {
+        assert!(ia.set_focus(&mut form, "B"));
+        let set = |form: &mut Control, name: &str, on: bool| {
+            let c = form.find_mut(name).unwrap();
+            if hide { c.visible = on } else { c.enabled = on }
+        };
+        assert_eq!(ia.key_down(&mut form, &fonts, Key::Enter, NONE).len(), 1);
+        ia.key_down(&mut form, &fonts, Key::Space, NONE);
+        set(&mut form, "B", false);
+        assert_eq!(ia.key_up(&mut form, Key::Space), []);
+        for key in [Key::Enter, Key::Space] {
+            assert_eq!(ia.key_down(&mut form, &fonts, key, NONE), [], "{key:?}");
+            assert_eq!(ia.key_up(&mut form, key), [], "{key:?}");
+        }
+        // enabled again it still has the focus
+        set(&mut form, "B", true);
+        assert_eq!(ia.key_down(&mut form, &fonts, Key::Enter, NONE).len(), 1);
+
+        assert!(ia.set_focus(&mut form, "E"));
+        set(&mut form, "E", false);
+        assert_eq!(ia.text(&mut form, &fonts, "7"), []);
+        assert_eq!(ia.key_down(&mut form, &fonts, Key::Delete, NONE), []);
+        assert_eq!(ia.key_down(&mut form, &fonts, Key::Up, NONE), []);
+        assert_eq!(form.find("E").unwrap().text(), "5");
+        set(&mut form, "E", true);
+    }
+}
+
+/// Undo after a step of the up-down control does not bring back a text from before it.
+#[test]
+fn a_step_of_an_up_down_control_starts_the_undo_anew() {
+    let Some((mut form, fonts, mut ia)) = setup() else { return };
+    assert!(ia.set_focus(&mut form, "E"));
+    ia.text(&mut form, &fonts, "7");
+    let before: String = form.find("E").unwrap().text().into();
+    ia.key_down(&mut form, &fonts, Key::Up, NONE);
+    let stepped: String = form.find("E").unwrap().text().into();
+    assert_ne!(stepped, before);
+    ia.key_down(&mut form, &fonts, Key::Char('z'), CTRL);
+    assert_eq!(form.find("E").unwrap().text(), stepped);
+}
+
+/// Dead keys and input methods show in a combo box with an edit, as in every edit.
+#[test]
+fn a_composition_shows_in_a_combo_box_with_an_edit() {
+    let Some((mut form, fonts, mut ia)) = setup() else { return };
+    for (name, y, style) in [("D", 90, ComboStyle::DropDown), ("S", 120, ComboStyle::DropDownList)]
+    {
+        let cb = ComboBox { text: "Port".into(), style, ..ComboBox::default() };
+        form.child(name, Kind::ComboBox(Box::new(cb)), Rect::new(150, y, 100, 23), |_| {});
+    }
+    assert!(ia.set_focus(&mut form, "S"));
+    assert!(!ia.set_preedit(&mut form, "\u{b4}", Some(1)));
+    assert!(ia.set_focus(&mut form, "D"));
+    let r = rect_of(&form, "D");
+    assert!(ia.caret_rect(&form, &fonts).is_some_and(|c| r.contains(c.x, c.y)));
+    let before = ia.render(&form, &fonts);
+    assert!(ia.set_preedit(&mut form, "\u{b4}", Some(1)));
+    assert!(before.pixels() != ia.render(&form, &fonts).pixels());
+    assert_eq!(form.find("D").unwrap().text(), "Port");
+    // a dialog over the window ends it
+    ia.blocked(&mut form, &fonts);
+    assert!(before.pixels() == ia.render(&form, &fonts).pixels());
+}
+
+/// A memo made smaller keeps its caret in view, one made larger shows no empty lines below its
+/// text while there are some above; a text scrolled away from its caret stays where it is.
+#[test]
+fn a_memo_scrolls_with_its_size() {
+    let Some((mut form, fonts, mut ia)) = memo_setup(crate::widget::ScrollBars::Vertical) else {
+        return;
+    };
+    let name = ia.focused_name(&form).unwrap().to_string();
+    ia.key_down(&mut form, &fonts, Key::End, CTRL);
+    let r = form.find(&name).unwrap().rect;
+    let (end, resize) = (memo(&form).top, |form: &mut Control, h: i32| {
+        form.find_mut(&name).unwrap().set_size(r.w, h, &fonts);
+        form.layout(&fonts);
+    });
+    assert!(end > 0);
+    resize(&mut form, r.h / 2);
+    assert!(memo(&form).top > end);
+    resize(&mut form, r.h);
+    assert_eq!(memo(&form).top, end);
+    // the caret out of view
+    ia.key_down(&mut form, &fonts, Key::Home, CTRL);
+    ia.wheel(&mut form, &fonts, r.x + 5, r.y + 5, -3);
+    let top = memo(&form).top;
+    assert!(top > 0);
+    resize(&mut form, r.h - 30);
+    assert_eq!(memo(&form).top, top);
+}
+
+/// The blinking caret drawn alone gives the frame that drawing everything gives, at every
+/// scale, in edits, memos and combo boxes; under a menu or an open list it takes a whole frame.
+#[test]
+fn the_caret_drawn_alone_is_as_in_a_whole_frame() {
+    let Some((mut form, fonts, mut ia)) = setup() else { return };
+    let cb = ComboBox { text: "Port 7".into(), style: ComboStyle::DropDown, ..Default::default() };
+    form.child("D", Kind::ComboBox(Box::new(cb)), Rect::new(150, 90, 100, 23), |_| {});
+    let memo = Edit { text: "one\ntwo\nthree".into(), multiline: true, ..Edit::default() };
+    form.child("M", Kind::Edit(memo), Rect::new(150, 120, 100, 60), |_| {});
+    for (name, scale) in ["E", "D", "M"]
+        .into_iter()
+        .flat_map(|n| [1.0, 1.25, 1.5, 1.75, 2.0].map(|k| (n, crate::scale::Scale::from_factor(k))))
+    {
+        assert!(ia.set_focus(&mut form, name));
+        ia.key_down(&mut form, &fonts, Key::End, NONE);
+        let mut bmp = crate::bitmap::Bitmap::new(0, 0, crate::color::Rgb(0));
+        for on in [true, false] {
+            ia.set_caret_visible(&mut form, !on);
+            ia.render_into(&form, fonts.at(scale), &mut bmp);
+            ia.set_caret_visible(&mut form, on);
+            let mut all = crate::bitmap::Bitmap::new(0, 0, crate::color::Rgb(0));
+            ia.render_into(&form, fonts.at(scale), &mut all);
+            assert!(bmp.pixels() != all.pixels(), "{name} {scale:?}: no caret");
+            assert!(ia.render_caret(&form, fonts.at(scale), &mut bmp).is_some());
+            assert!(bmp.pixels() == all.pixels(), "{name} {scale:?} {on}");
+        }
+        // drawn at another scale before
+        let other = crate::scale::Scale::whole(3);
+        assert!(ia.render_caret(&form, fonts.at(other), &mut bmp).is_none());
+    }
+    assert!(ia.set_focus(&mut form, "D"));
+    let mut bmp = ia.render(&form, &fonts);
+    lists::lend(
+        match &mut form.find_mut("D").unwrap().kind {
+            Kind::ComboBox(cb) => cb.as_mut(),
+            _ => unreachable!(),
+        },
+        lists::drop_open,
+    );
+    assert!(ia.render_caret(&form, (&fonts).into(), &mut bmp).is_none());
 }

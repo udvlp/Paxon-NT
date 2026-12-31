@@ -237,7 +237,7 @@ impl App {
         if let Some(flow) = self.while_signing(cx, &event) {
             return flow;
         }
-        let form = cx.root().name.clone();
+        let form = cx.view().name.clone();
         match event {
             // before the program runs (see `start_shown`)
             AppEvent::Starting | AppEvent::Preparing => Flow::Continue,

@@ -515,15 +515,24 @@ impl Default for ListBox {
 
 /// The items of a list or combo box.
 pub trait Items {
-    /// The items as stored (not sorted).
+    /// The items in the order they are shown in (`lists::set_items` and `add_item` sort those of
+    /// a sorted list).
     fn raw(&self) -> &Vec<String>;
     fn raw_mut(&mut self) -> &mut Vec<String>;
     fn sorted(&self) -> bool;
     fn index(&self) -> Option<usize>;
     fn index_mut(&mut self) -> &mut Option<usize>;
+    /// An item was put in at `i`; what else is kept by index moves along.
+    fn item_inserted(&mut self, _i: usize) {}
 }
 
 impl Items for ListBox {
+    fn item_inserted(&mut self, i: usize) {
+        let list = &mut self.list;
+        let along = |k: usize| if k >= i { k + 1 } else { k };
+        list.marked = list.marked.iter().map(|&k| along(k)).collect();
+        list.anchor = list.anchor.map(along);
+    }
     fn raw(&self) -> &Vec<String> {
         &self.items
     }
@@ -1069,20 +1078,61 @@ pub enum Kind {
     StatusBar(Vec<Pane>),
 }
 
+/// The classes of controls ([`Kind::class`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Class {
+    /// Drawn by its parent before the others; takes no input.
+    Graphic,
+    /// Clicked by the mouse, Space and access keys; takes the focus.
+    Clickable,
+    /// Has an input model of its own (`interact::dispatch`): takes mouse, keys and typed text.
+    Model,
+    /// Toolbars and menu bars: the menus have their input.
+    Bars,
+    /// Changes its page by mouse and keys; takes the focus.
+    Tabs,
+    /// Holds or shows others; takes no focus.
+    Area,
+}
+
 impl Kind {
+    /// What the control is to input and painting: the one place that says it of every kind, so
+    /// that none is forgotten.
+    pub(crate) fn class(&self) -> Class {
+        match self {
+            Kind::Label(_)
+            | Kind::Line(_)
+            | Kind::Image(_)
+            | Kind::Shape(_)
+            | Kind::Gauge(_)
+            | Kind::Chart(_)
+            | Kind::Plot(_) => Class::Graphic,
+            Kind::Button(_) | Kind::ColorButton | Kind::CheckBox(_) | Kind::RadioButton(_) => {
+                Class::Clickable
+            }
+            Kind::Edit(_)
+            | Kind::InputLine(_)
+            | Kind::ComboBox(_)
+            | Kind::ListBox(_)
+            | Kind::ListView(_)
+            | Kind::Console(_) => Class::Model,
+            Kind::Dock(_) => Class::Bars,
+            Kind::Tabs(_) => Class::Tabs,
+            Kind::Window(_)
+            | Kind::GroupBox(_)
+            | Kind::Panel(_)
+            | Kind::TabPage(_)
+            | Kind::Stack(_)
+            | Kind::StackPage
+            | Kind::UpDown(_)
+            | Kind::StatusBar(_) => Class::Area,
+        }
+    }
+
     /// Kinds that are drawn by their parent before its other children (no own window in the
     /// classic sense: they never take the focus).
     pub fn is_graphic(&self) -> bool {
-        matches!(
-            self,
-            Kind::Label(_)
-                | Kind::Line(_)
-                | Kind::Image(_)
-                | Kind::Shape(_)
-                | Kind::Gauge(_)
-                | Kind::Chart(_)
-                | Kind::Plot(_)
-        )
+        self.class() == Class::Graphic
     }
 
     /// The kind's name, for messages.

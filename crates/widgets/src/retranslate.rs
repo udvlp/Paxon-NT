@@ -208,7 +208,31 @@ fn control(cur: &mut Control, old: Option<&Control>, new: Option<&Control>, text
                 value(&mut p.size, op.map(|p| &p.size), np.map(|p| &p.size));
             }
         }
-        _ => {}
+        Kind::Chart(k) => {
+            let (o, n) = (of!(old, Kind::Chart), of!(new, Kind::Chart));
+            string(&mut k.caption, o.map(|c| &c.caption), n.map(|c| &c.caption), text);
+            string(&mut k.unit, o.map(|c| &c.unit), n.map(|c| &c.unit), text);
+            for (i, s) in k.series.iter_mut().enumerate() {
+                let os = o.and_then(|c| c.series.get(i));
+                let ns = n.and_then(|c| c.series.get(i));
+                string(&mut s.name, os.map(|s| &s.name), ns.map(|s| &s.name), text);
+            }
+        }
+        // (what is written below the grid lines is the program's, set with the values)
+        Kind::Plot(k) => caption!(k, old, new, Kind::Plot, text),
+        // kinds without a text of their own, or with the user's only (each named, so that a
+        // new kind with a text is not forgotten here)
+        Kind::ColorButton
+        | Kind::Tabs(_)
+        | Kind::Stack(_)
+        | Kind::StackPage
+        | Kind::UpDown(_)
+        | Kind::Image(_)
+        | Kind::Line(_)
+        | Kind::Shape(_)
+        | Kind::Gauge(_)
+        | Kind::Console(_)
+        | Kind::InputLine(_) => {}
     }
     for m in &mut cur.menus {
         let om = by_name(old.map(|c| c.menus.as_slice()), &m.name, |m| &m.name);
@@ -298,6 +322,45 @@ mod tests {
         back.retranslate(&new, &old, &|_| None);
         assert_eq!(back.find("Name").unwrap().caption(), "Name:");
         assert_eq!(back.find("NameEdit").unwrap().rect.x, 48);
+    }
+
+    #[test]
+    fn the_texts_of_charts_and_plots_follow() {
+        let make = |chart: &str, series: &str, plot: &str| {
+            let mut root = Control::new("Form", Kind::Window(Default::default()), Rect::default());
+            let c = widget::Chart {
+                caption: chart.into(),
+                series: vec![widget::Series {
+                    name: series.into(),
+                    color: crate::color::Rgb(0),
+                    values: Vec::new(),
+                    filled: false,
+                }],
+                ..Default::default()
+            };
+            root.children.push(Control::new("C", Kind::Chart(c), Rect::default()));
+            let p = widget::Plot {
+                caption: plot.into(),
+                color: crate::color::Rgb(0),
+                shape: widget::PlotShape::Curve(Vec::new()),
+                ticks: Vec::new(),
+                lines: Vec::new(),
+            };
+            root.children.push(Control::new("P", Kind::Plot(p), Rect::default()));
+            root
+        };
+        let (old, new) = (make("Zeiten", "gesendet", "Empfang"), make("Times", "sent", "Hearing"));
+        let mut cur = old.clone();
+        let values = vec![1.0, 2.0];
+        if let Kind::Chart(c) = &mut cur.find_mut("C").unwrap().kind {
+            c.series[0].values.clone_from(&values);
+        }
+        cur.retranslate(&old, &new, &|_| None);
+        let Kind::Chart(c) = &cur.find("C").unwrap().kind else { unreachable!() };
+        assert_eq!((c.caption.as_str(), c.series[0].name.as_str()), ("Times", "sent"));
+        assert_eq!(c.series[0].values, values);
+        let Kind::Plot(p) = &cur.find("P").unwrap().kind else { unreachable!() };
+        assert_eq!(p.caption, "Hearing");
     }
 
     #[test]

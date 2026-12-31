@@ -158,3 +158,29 @@ fn the_window_needs_a_modem() {
     assert!(r.h.find(modem::FORM).is_none());
     assert!(!offered(&mut r));
 }
+
+/// Pictures of a modem coming in draw its window anew, several times a second, and no other
+/// one; a wake with nothing to tell draws nothing.
+#[test]
+fn a_picture_of_the_modem_draws_only_its_window() {
+    let fonts = widgets::Fonts::new(None, &[]);
+    let mut r = rig(&fonts);
+    let main = r.main;
+    r.menu(main_win::MODEM_VIEW_ITEM);
+    let request = asked(&r).expect("asked for the first picture");
+    told(&mut r, request, Some(linked()));
+    r.h.take_changed();
+    r.event(main, AppEvent::Wake);
+    assert_eq!(r.h.take_changed(), [""; 0]);
+    // the next one is asked for after a pause
+    let request = loop {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        r.event(main, AppEvent::Wake);
+        if let Some(request) = asked(&r) {
+            break request;
+        }
+    };
+    assert_eq!(r.h.take_changed(), [""; 0]);
+    told(&mut r, request, Some(ModemView { seconds: 97, ..linked() }));
+    assert_eq!(r.h.take_changed(), [modem::FORM]);
+}

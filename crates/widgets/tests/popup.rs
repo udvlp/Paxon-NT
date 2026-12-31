@@ -239,7 +239,7 @@ fn submenus_open_and_close_at_the_time_tick_is_given() {
     let due = ia.menus().deadline().unwrap();
     assert!(!ia.menus_mut().tick(&Menus::new(&form, &fonts), due - Duration::from_millis(1)));
     assert_eq!(ia.menus().popup_rects().len(), 2);
-    assert!(ia.tick(&mut form, &fonts, due));
+    assert!(ia.tick(&mut form, &fonts, due).repaint);
     assert_eq!(ia.menus().popup_selection(), [Some(0)]);
     // a time long past runs a timer as well
     let (x, y) = entry(&ia, &form, 2);

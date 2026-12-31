@@ -14,7 +14,7 @@ use crate::bitmap::{Bitmap, Rect};
 use crate::font::{Face, ScaledFonts};
 use crate::form::Control;
 use crate::images::Assets;
-use crate::input::{self, Event, Key, Mods, MouseButton};
+use crate::input::{self, Answer, Event, Key, Mods, MouseButton};
 use crate::toolbar::{self, BarLook, Item, PopupLook};
 use crate::widget::{MenuItem, PopupMenu, Shortcut, Toolbar};
 
@@ -210,16 +210,6 @@ impl<'a> Menus<'a> {
     fn menu_bar(&self) -> Option<&Bar<'a>> {
         self.bars.iter().find(|b| b.menu_bar && !b.items.is_empty())
     }
-}
-
-/// What an input did to the menus.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Outcome {
-    /// The menus took the input: it must not reach the controls.
-    pub handled: bool,
-    pub repaint: bool,
-    /// `Event::Click` of a chosen item.
-    pub events: Vec<Event>,
 }
 
 /// An open popup menu.
@@ -1032,8 +1022,8 @@ impl MenuState {
         self.lp.as_ref().is_some_and(|lp| matches!(lp.source, Source::Popup(_)))
     }
 
-    fn outcome(&self, before: &MenuState, handled: bool, events: Vec<Event>) -> Outcome {
-        Outcome { handled, repaint: self != before, events }
+    fn answer(&self, before: &MenuState, handled: bool, events: Vec<Event>) -> Answer {
+        Answer { handled, repaint: self != before, events }
     }
 
     /// Closes all menus and leaves menu mode; returns whether to repaint.
@@ -1070,11 +1060,11 @@ impl MenuState {
         open
     }
 
-    pub fn mouse_move(&mut self, m: &Menus, x: i32, y: i32) -> Outcome {
+    pub fn mouse_move(&mut self, m: &Menus, x: i32, y: i32) -> Answer {
         let before = self.clone();
         if self.is_active() {
             let events = self.with_loop(m, |lp, c| lp.mouse_moved(c, x, y));
-            return self.outcome(&before, true, events);
+            return self.answer(&before, true, events);
         }
         let handled;
         if let Some((bar, _)) = &self.pressed {
@@ -1089,7 +1079,7 @@ impl MenuState {
                 hit.filter(|(b, _)| b.chevron_at(x, y)).map(|(b, _)| b.name().to_string());
             self.hot = hit.and_then(|(b, i)| Some((b.name().to_string(), i?)));
         }
-        self.outcome(&before, handled, Vec::new())
+        self.answer(&before, handled, Vec::new())
     }
 
     /// The mouse left the window; returns whether to repaint.
@@ -1100,19 +1090,19 @@ impl MenuState {
         self.hot_chevron.take().is_some() | self.hot.take().is_some()
     }
 
-    pub fn mouse_down(&mut self, m: &Menus, x: i32, y: i32, button: MouseButton) -> Outcome {
+    pub fn mouse_down(&mut self, m: &Menus, x: i32, y: i32, button: MouseButton) -> Answer {
         let before = self.clone();
         if self.is_active() {
             let events = self.with_loop(m, |lp, c| lp.mouse_pressed(c, x, y));
-            return self.outcome(&before, true, events);
+            return self.answer(&before, true, events);
         }
-        let Some((bar, e)) = m.hit(x, y) else { return Outcome::default() };
+        let Some((bar, e)) = m.hit(x, y) else { return Answer::default() };
         let mut events = Vec::new();
         // the chevron opens the menu of the items that do not fit
         if button == MouseButton::Left && bar.chevron_at(x, y) {
             let name = bar.name().to_string();
             events = self.start(m, &name, false, (x, y), |lp, c| lp.open_chevron(c));
-            return self.outcome(&before, true, events);
+            return self.answer(&before, true, events);
         }
         if let (MouseButton::Left, Some(e)) = (button, e) {
             let name = bar.name().to_string();
@@ -1124,23 +1114,23 @@ impl MenuState {
                 self.hot = Some((name, e));
             }
         }
-        self.outcome(&before, true, events)
+        self.answer(&before, true, events)
     }
 
-    pub fn mouse_up(&mut self, m: &Menus, x: i32, y: i32, button: MouseButton) -> Outcome {
+    pub fn mouse_up(&mut self, m: &Menus, x: i32, y: i32, button: MouseButton) -> Answer {
         let before = self.clone();
         if self.is_active() {
             let mut events = Vec::new();
             if button != MouseButton::Middle {
                 events = self.with_loop(m, |lp, c| lp.mouse_released(c, x, y));
             }
-            return self.outcome(&before, true, events);
+            return self.answer(&before, true, events);
         }
         if button != MouseButton::Left {
-            return Outcome { handled: m.hit(x, y).is_some(), ..Outcome::default() };
+            return Answer { handled: m.hit(x, y).is_some(), ..Answer::default() };
         }
         let Some((bar, e)) = self.pressed.take() else {
-            return Outcome { handled: m.hit(x, y).is_some(), ..Outcome::default() };
+            return Answer { handled: m.hit(x, y).is_some(), ..Answer::default() };
         };
         let mut events = Vec::new();
         if let Some(b) = m.bar(&bar)
@@ -1149,13 +1139,13 @@ impl MenuState {
         {
             events.push(Event::Click(input::Source::named(name.clone())));
         }
-        self.outcome(&before, true, events)
+        self.answer(&before, true, events)
     }
 
     /// A key pressed. In menu mode every key belongs to the menus. Otherwise F10 enters menu
     /// mode, Alt+letter opens a menu of the menu bar, and shortcuts of menu
     /// items fire their `Click`.
-    pub fn key_down(&mut self, m: &Menus, key: Key, mods: Mods) -> Outcome {
+    pub fn key_down(&mut self, m: &Menus, key: Key, mods: Mods) -> Answer {
         let before = self.clone();
         if self.is_active() {
             let events = self.with_loop(m, |lp, c| match key {
@@ -1166,7 +1156,7 @@ impl MenuState {
                     lp.handle_key(c, key);
                 }
             });
-            return self.outcome(&before, true, events);
+            return self.answer(&before, true, events);
         }
         if key == Key::F(10) && !mods.shift && !mods.ctrl && !mods.alt {
             return self.keyboard_mode(m);
@@ -1181,7 +1171,7 @@ impl MenuState {
                     .find_map(|b| bar_shortcut(&b.toolbar.items, k))
             });
             if let Some(name) = hit {
-                return self.outcome(&before, true, vec![Event::Click(input::Source::named(name))]);
+                return self.answer(&before, true, vec![Event::Click(input::Source::named(name))]);
             }
             if let Some(bar) = m.menu_bar()
                 && let Some(e) = search_accelerator(bar, upper(ch))
@@ -1196,22 +1186,22 @@ impl MenuState {
                 } else {
                     Vec::new()
                 };
-                return self.outcome(&before, true, events);
+                return self.answer(&before, true, events);
             }
         }
         match self.shortcut(m, key, mods) {
             Some(name) => {
-                self.outcome(&before, true, vec![Event::Click(input::Source::named(name))])
+                self.answer(&before, true, vec![Event::Click(input::Source::named(name))])
             }
-            None => Outcome::default(),
+            None => Answer::default(),
         }
     }
 
     /// Text typed: access keys of the open menu or the menu bar in menu mode.
-    pub fn text(&mut self, m: &Menus, text: &str) -> Outcome {
+    pub fn text(&mut self, m: &Menus, text: &str) -> Answer {
         let before = self.clone();
         if !self.is_active() {
-            return Outcome::default();
+            return Answer::default();
         }
         let mut events = Vec::new();
         for ch in text.chars() {
@@ -1220,30 +1210,30 @@ impl MenuState {
             }
             events.extend(self.with_loop(m, |lp, c| lp.handle_char(c, ch)));
         }
-        self.outcome(&before, true, events)
+        self.answer(&before, true, events)
     }
 
     /// Alt pressed and released without another key (`SC_KEYMENU`): enters menu mode on the
     /// menu bar, or leaves it.
-    pub fn alt_tap(&mut self, m: &Menus) -> Outcome {
+    pub fn alt_tap(&mut self, m: &Menus) -> Answer {
         let before = self.clone();
         if self.is_active() {
             let events = self.with_loop(m, |lp, _| lp.quit = true);
-            return self.outcome(&before, true, events);
+            return self.answer(&before, true, events);
         }
-        self.keyboard_mode(m).merge(before != *self)
+        self.keyboard_mode(m).and_repaint(before != *self)
     }
 
     /// Keyboard mode: the first item of the menu bar is selected, no menu is open.
-    fn keyboard_mode(&mut self, m: &Menus) -> Outcome {
+    fn keyboard_mode(&mut self, m: &Menus) -> Answer {
         let before = self.clone();
-        let Some(bar) = m.menu_bar() else { return Outcome::default() };
+        let Some(bar) = m.menu_bar() else { return Answer::default() };
         let name = bar.name().to_string();
         let events = self.start(m, &name, true, (i32::MIN, i32::MIN), |lp, c| {
             let items = c.bar.map(|b| &b.items[..]).unwrap_or_default();
             lp.selected = next_index(items.len(), -1, 1, |i| items[i] != Item::Separator);
         });
-        self.outcome(&before, true, events)
+        self.answer(&before, true, events)
     }
 
     /// Alt held or released: access keys are underlined while it is held. Returns whether
@@ -1334,12 +1324,5 @@ impl MenuState {
             .as_ref()
             .map(|lp| lp.popups.iter().map(|p| p.selected).collect())
             .unwrap_or_default()
-    }
-}
-
-impl Outcome {
-    fn merge(mut self, repaint: bool) -> Outcome {
-        self.repaint |= repaint;
-        self
     }
 }

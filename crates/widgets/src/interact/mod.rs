@@ -12,9 +12,9 @@ use crate::bitmap::Rect;
 use crate::edit;
 use crate::font::Fonts;
 use crate::form::{Control, ControlId};
-use crate::input::{Event, Key, Mods, MouseButton, Source};
+use crate::input::{Answer, Event, Key, Mods, MouseButton, Source};
 use crate::lists;
-use crate::menu::{MenuState, Menus, Outcome};
+use crate::menu::{MenuState, Menus};
 use crate::scale::Scale;
 use crate::widget::{Cursor, Kind};
 use portable::time::{Duration, Instant};
@@ -105,10 +105,6 @@ pub struct Interaction {
     /// When a held button or a selection drag repeats next (`deadline` starts it, `tick` moves
     /// it on).
     repeat_due: Option<Instant>,
-    /// The events that are no answer to a call, for the host to deliver (`take_events`):
-    /// `MouseMove` of the control with the mouse captured, a console's text dragged out, the
-    /// steps of a held up-down arrow.
-    events: Vec<Event>,
     /// The focus last reported by `focus_moved`.
     entered: Option<ControlId>,
     /// The program's hints over its consoles.
@@ -122,6 +118,16 @@ fn selecting_text(c: &Control) -> bool {
         Kind::Edit(e) => e.state.dragging(),
         Kind::ComboBox(cb) => cb.edit.dragging(),
         _ => false,
+    }
+}
+
+/// The state of the control's edit, if it has one: input line, edit, memo, combo box with one.
+fn edit_state(k: &mut Kind) -> Option<&mut edit::EditState> {
+    match k {
+        Kind::InputLine(il) => Some(&mut il.state),
+        Kind::Edit(e) => Some(&mut e.state),
+        Kind::ComboBox(cb) if lists::is_editable(cb) => Some(&mut cb.edit),
+        _ => None,
     }
 }
 
@@ -178,8 +184,9 @@ impl Interaction {
         ia
     }
 
-    /// Returns whether to repaint.
-    pub fn mouse_move(&mut self, root: &mut Control, fonts: &Fonts, x: i32, y: i32) -> bool {
+    /// Its events: `MouseMove` of a control with the mouse captured, a console's text dragged
+    /// out, what a drag selects in a list.
+    pub fn mouse_move(&mut self, root: &mut Control, fonts: &Fonts, x: i32, y: i32) -> Answer {
         self.mouse = (x, y);
         // the application's hint and a console's own one, side by side; over a console the
         // application's hint control is the console (with the hint text it inherits, if any)
@@ -195,24 +202,39 @@ impl Interaction {
             (app, hints.and_then(|h| console_hint(root, fonts, &*h.0, x, y)))
         };
         let hint = self.hint.mouse_move(Instant::now(), app, console, x, y);
-        let menu = self.menus.mouse_move(&m, x, y);
-        self.move_mouse(root, fonts, menu, x, y) | hint
+        let menu = if self.captured() {
+            Answer { repaint: self.menus.mouse_leave(), ..Answer::default() }
+        } else {
+            self.menus.mouse_move(&m, x, y)
+        };
+        self.move_mouse(root, fonts, menu, x, y).and_repaint(hint)
     }
 
-    /// `menu`: what the menus made of the move (they get the mouse before the controls).
+    /// Whether a control pressed with the left button has the mouse, so that the bars under it
+    /// do not get it. Who gets the mouse, in this order: an open menu, the open list of a combo
+    /// box, the control that captured it, the bars of menus and toolbars, the control under it.
+    fn captured(&self) -> bool {
+        self.capture.is_some() && !self.menus.is_active()
+    }
+
+    /// `menu`: what the menus made of the move.
     fn move_mouse(
         &mut self,
         root: &mut Control,
         fonts: &Fonts,
-        menu: Outcome,
+        menu: Answer,
         x: i32,
         y: i32,
-    ) -> bool {
-        if self.menu_outcome(root, fonts, menu).is_some() {
-            return true;
+    ) -> Answer {
+        let menu = self.menu_answer(root, fonts, menu);
+        if menu.handled {
+            return menu;
         }
-        if self.dropdown_mouse(root, fonts, MouseAction::Move, x, y).is_some() {
-            return true;
+        // (an item of a bar the mouse has just left is drawn anew as well)
+        let menus = menu.repaint;
+        let list = self.dropdown_mouse(root, fonts, MouseAction::Move, x, y);
+        if list.handled {
+            return list.and_repaint(menus);
         }
         let hit = hit_test(root, x, y);
         let capture = path_of(root, self.capture);
@@ -222,19 +244,13 @@ impl Interaction {
             None => hit,
         };
         self.hot = hot.and_then(|p| id_at(root, &p));
-        if let Some(ev) =
-            capture.as_ref().and_then(|c| mouse_event(root, c, Event::MouseMove, x, y))
-        {
-            self.events.push(ev);
-        }
-        let forwarded = target.and_then(|t| {
+        let dragged = capture.as_ref().and_then(|c| mouse_event(root, c, Event::MouseMove, x, y));
+        let mut answer = target.map_or_else(Answer::default, |t| {
             forward_mouse(root, fonts, &t, MouseAction::Move, x, y, Mods::default(), 0)
         });
-        // a console's text dragged out goes to the host with the moves
-        let forwarded = forwarded.map(|events| {
-            self.events.extend(events.into_iter().filter(|e| matches!(e, Event::DragText(..))));
-        });
-        self.sync(root) | forwarded.is_some()
+        answer.events.splice(0..0, dragged);
+        let synced = self.sync(root);
+        answer.and_repaint(menus | synced)
     }
 
     /// Text dropped at (`x`, `y`) (form coordinates) on the input line at `path`: inserted
@@ -250,10 +266,9 @@ impl Interaction {
     ) -> Vec<Event> {
         let (ox, oy) = origin(root, path);
         let Some(c) = node_mut(root, path) else { return Vec::new() };
-        let events =
-            dispatch::input_line(c, fonts, |il, m, r| il.drop_text(m, r, x - ox, y - oy, text));
+        let answer = input_line(c, fonts, |il, m, r| il.drop_text(m, r, x - ox, y - oy, text));
         self.sync(root);
-        events.unwrap_or_default()
+        answer.events
     }
 
     /// Text dragged over (`x`, `y`) (form coordinates): the drop caret of the input line at
@@ -293,6 +308,18 @@ impl Interaction {
         self.repeating = false;
         self.repeat_due = None;
         self.updown = None;
+    }
+
+    /// The press ends as in [`cancel_press`](Self::cancel_press), its release going elsewhere:
+    /// the control sees one here, or its scroll bar would follow the mouse afterwards without a
+    /// button held; it does nothing for the program.
+    fn release(&mut self, root: &mut Control, fonts: &Fonts) {
+        if let Some(path) = path_of(root, self.capture) {
+            let (x, y) = self.mouse;
+            let up = MouseAction::Up(MouseButton::Left);
+            let _ = forward_mouse(root, fonts, &path, up, x, y, Mods::default(), 0);
+        }
+        self.cancel_press();
     }
 
     /// Forgets the controls that are no longer in the tree (the program has removed controls):
@@ -371,17 +398,13 @@ impl Interaction {
         self.hint.leave() | self.menus.mouse_leave() | leave_all(root) | self.sync(root)
     }
 
-    /// A modal window blocks this one: the captured mouse and a held Space are let go, menus
-    /// and the list of a combo box close, and nothing stays under the mouse.
+    /// A modal window blocks this one: the captured mouse and a held Space are let go, a
+    /// composition ends, menus and the list of a combo box close, and nothing stays under the
+    /// mouse.
     pub fn blocked(&mut self, root: &mut Control, fonts: &Fonts) -> bool {
-        // the release goes to the dialog: the control sees one here, or its scroll bar would
-        // follow the mouse afterwards without a button held; it does nothing for the program
-        if let Some(path) = path_of(root, self.capture) {
-            let (x, y) = self.mouse;
-            let up = MouseAction::Up(MouseButton::Left);
-            let _ = forward_mouse(root, fonts, &path, up, x, y, Mods::default(), 0);
-        }
-        self.cancel_press();
+        // the release goes to the dialog, and so does what the input method says from now on
+        self.release(root, fonts);
+        self.set_preedit(root, "", None);
         self.space = None;
         if let Some(c) = dropped_combo(root).and_then(|p| node_mut(root, &p))
             && let Kind::ComboBox(cb) = &mut c.kind
@@ -405,13 +428,30 @@ impl Interaction {
         if std::mem::take(&mut self.keyboard_cues) {
             self.sync(root);
         }
-        if let Some(events) = self.menu_mouse(root, fonts, MouseAction::Down(button), x, y) {
-            return events;
+        let menu = self.menu_mouse(root, fonts, MouseAction::Down(button), x, y);
+        if menu.handled {
+            return menu.events;
         }
-        if let Some(events) = self.dropdown_mouse(root, fonts, MouseAction::Down(button), x, y) {
+        let list = self.dropdown_mouse(root, fonts, MouseAction::Down(button), x, y);
+        if list.handled {
             self.repeating = button == MouseButton::Left;
-            return events;
+            return list.events;
         }
+        let events = self.press(root, fonts, x, y, button, mods);
+        self.fit_dropdown(root, fonts);
+        events
+    }
+
+    /// A button pressed on a control.
+    fn press(
+        &mut self,
+        root: &mut Control,
+        fonts: &Fonts,
+        x: i32,
+        y: i32,
+        button: MouseButton,
+        mods: Mods,
+    ) -> Vec<Event> {
         let clicks = if button == MouseButton::Left { self.count_click(x, y) } else { 1 };
         let Some(path) = hit_test(root, x, y) else { return Vec::new() };
         self.hot = id_at(root, &path);
@@ -439,11 +479,8 @@ impl Interaction {
                 self.repeating = true;
             }
         }
-        if let Some(ev) =
-            forward_mouse(root, fonts, &path, MouseAction::Down(button), x, y, mods, clicks)
-        {
-            events.extend(ev);
-        }
+        let down = MouseAction::Down(button);
+        events.extend(forward_mouse(root, fonts, &path, down, x, y, mods, clicks).events);
         if button == MouseButton::Right
             && let Some(c) = node(root, &path).filter(|c| c.mouse_events)
         {
@@ -469,12 +506,21 @@ impl Interaction {
             self.updown = None;
             self.repeat_due = None;
         }
-        if let Some(events) = self.menu_mouse(root, fonts, MouseAction::Up(button), x, y) {
-            return events;
+        // released over a bar, a press on a control still ends there
+        let (up, held) = (MouseAction::Up(button), button == MouseButton::Left && self.captured());
+        if !held {
+            let menu = self.menu_mouse(root, fonts, up, x, y);
+            if menu.handled {
+                if button == MouseButton::Left {
+                    self.release(root, fonts);
+                }
+                return menu.events;
+            }
         }
-        if let Some(events) = self.dropdown_mouse(root, fonts, MouseAction::Up(button), x, y) {
+        let list = self.dropdown_mouse(root, fonts, up, x, y);
+        if list.handled {
             self.capture = None;
-            return events;
+            return list.events;
         }
         let hit = hit_test(root, x, y);
         let captured = match button {
@@ -486,26 +532,22 @@ impl Interaction {
         {
             // the model still sees the release (a scroll bar's pressed part ends), its own
             // events give way to the form's MouseUp
-            let _ = forward_mouse(root, fonts, cap, MouseAction::Up(button), x, y, mods, 0);
+            forward_mouse(root, fonts, cap, up, x, y, mods, 0);
             self.hot = hit.and_then(|p| id_at(root, &p));
             self.sync(root);
             return vec![ev];
         }
-        let events = match (captured, &hit) {
+        let mut events = match (captured, &hit) {
             (Some(cap), _) => {
-                match forward_mouse(root, fonts, &cap, MouseAction::Up(button), x, y, mods, 0) {
-                    Some(ev) => ev,
-                    None if hit.as_ref() == Some(&cap) => self.click(root, &cap),
-                    None => Vec::new(),
+                let answer = forward_mouse(root, fonts, &cap, up, x, y, mods, 0);
+                match !answer.handled && hit.as_ref() == Some(&cap) {
+                    true => self.click(root, &cap),
+                    false => answer.events,
                 }
             }
-            (None, Some(p)) => {
-                forward_mouse(root, fonts, p, MouseAction::Up(button), x, y, mods, 0)
-                    .unwrap_or_default()
-            }
+            (None, Some(p)) => forward_mouse(root, fonts, p, up, x, y, mods, 0).events,
             (None, None) => Vec::new(),
         };
-        let mut events = events;
         if button == MouseButton::Right {
             // WM_RBUTTONUP → WM_CONTEXTMENU at the mouse; the input line reported it itself
             self.context_point = (x, y);
@@ -520,8 +562,7 @@ impl Interaction {
         events
     }
 
-    /// Mouse wheel; `lines` > 0 scrolls up. Returns None with nothing to repaint, else the
-    /// events. The wheel goes to the innermost control with a model under the mouse (as on
+    /// Mouse wheel; `lines` > 0 scrolls up. The wheel goes to the innermost control with a model under the mouse (as on
     /// Windows 10 and later); an open list of a combo box gets it wherever the mouse is, an open
     /// menu keeps it from the controls beneath.
     pub fn wheel(
@@ -531,21 +572,22 @@ impl Interaction {
         x: i32,
         y: i32,
         lines: i32,
-    ) -> Option<Vec<Event>> {
-        let hint = self.hint.input().then(Vec::new);
+    ) -> Answer {
+        let hint = self.hint.input();
+        let nothing = Answer { repaint: hint, ..Answer::default() };
         if self.menus.is_active() {
-            return hint;
+            return nothing;
         }
         if let Some(c) = dropped_combo(root).and_then(|p| node_mut(root, &p)) {
-            return control_wheel(c, fonts, lines).or(hint);
+            return control_wheel(c, fonts, lines).and_repaint(hint);
         }
-        let Some(mut path) = hit_test(root, x, y) else { return hint };
+        let Some(mut path) = hit_test(root, x, y) else { return nothing };
         loop {
             if let Some(c) = node_mut(root, &path).filter(|c| has_model(&c.kind)) {
-                return control_wheel(c, fonts, lines).or(hint);
+                return control_wheel(c, fonts, lines).and_repaint(hint);
             }
             if path.pop().is_none() {
-                return hint;
+                return nothing;
             }
         }
     }
@@ -563,6 +605,7 @@ impl Interaction {
         self.hint.key_down();
         let events = self.key(root, fonts, key, mods);
         self.sync(root);
+        self.fit_dropdown(root, fonts);
         events
     }
 
@@ -573,7 +616,7 @@ impl Interaction {
             return Vec::new();
         }
         let events = match self.space.take() {
-            Some(id) if self.focus == Some(id) => match path_of(root, Some(id)) {
+            Some(id) if self.focus == Some(id) => match self.working_focus(root) {
                 Some(p) => self.click(root, &p),
                 None => Vec::new(),
             },
@@ -586,15 +629,18 @@ impl Interaction {
     /// Text typed (after keyboard layout and IME).
     pub fn text(&mut self, root: &mut Control, fonts: &Fonts, text: &str) -> Vec<Event> {
         self.hint.input();
-        let events = if let Some(ev) = self.menu_text(root, fonts, text) {
-            ev
+        let menu = self.menu_text(root, fonts, text);
+        let events = if menu.handled {
+            menu.events
         } else if let Some(p) = self.typing_target(root) {
             self.focus = id_at(root, &p);
-            node_mut(root, &p).and_then(|c| control_text(c, fonts, text)).unwrap_or_default()
-        } else if let Some(c) =
-            self.focus.and_then(|id| root.by_id_mut(id)).filter(|c| takes_text(&c.kind))
-        {
-            control_text(c, fonts, text).unwrap_or_default()
+            node_mut(root, &p).map(|c| control_text(c, fonts, text).events).unwrap_or_default()
+        } else if self.focus.and_then(|id| root.by_id(id)).is_some_and(|c| takes_text(&c.kind)) {
+            // (a field disabled or hidden while it has the focus swallows what is typed)
+            self.working_focus(root)
+                .and_then(|p| node_mut(root, &p))
+                .map(|c| control_text(c, fonts, text).events)
+                .unwrap_or_default()
         } else {
             // In dialogs a plain letter works as an access key while the focus takes no text.
             text.chars()
@@ -604,6 +650,23 @@ impl Interaction {
         };
         self.sync(root);
         events
+    }
+
+    /// The focused control while it is shown and enabled. One the program has disabled or hidden
+    /// keeps the focus (it may be enabled again at once), but keys and text do nothing there.
+    fn working_focus(&self, root: &Control) -> Option<Path> {
+        path_of(root, self.focus).filter(|p| is_shown(root, p))
+    }
+
+    /// The list of a combo box just opened learns how many items the window has room for.
+    fn fit_dropdown(&mut self, root: &mut Control, fonts: &Fonts) {
+        let Some(path) = dropped_combo(root) else { return };
+        let rect = dropdown_at(root, fonts, &path);
+        let Some(c) = node_mut(root, &path) else { return };
+        let face = c.face(fonts);
+        if let Kind::ComboBox(cb) = &mut c.kind {
+            lists::lend(cb, |cb, st| lists::dropdown_fit(cb, st, rect, &face));
+        }
     }
 
     /// Where typed text goes instead of the focused control: the shown, enabled input line of
@@ -666,15 +729,11 @@ impl Interaction {
         [self.menus.deadline(), repeat, self.hint.deadline()].into_iter().flatten().min()
     }
 
-    /// The events since the last call that are no answer to a call (see `events`): of mouse
-    /// moves and of timed work done by `tick`.
-    pub fn take_events(&mut self) -> Vec<Event> {
-        std::mem::take(&mut self.events)
-    }
-
-    /// Runs timed work that is due; returns whether to repaint.
-    pub fn tick(&mut self, root: &mut Control, fonts: &Fonts, now: Instant) -> bool {
+    /// Runs timed work that is due. Its events: the steps of a held up-down arrow, what a drag
+    /// that goes on selects in a list.
+    pub fn tick(&mut self, root: &mut Control, fonts: &Fonts, now: Instant) -> Answer {
         // the bars are collected only when a submenu timer is due (else `tick` does nothing)
+        let mut events = Vec::new();
         let mut repaint = self.menus.deadline().is_some_and(|due| due <= now)
             && self.menus.tick(&Menus::new(root, fonts), now);
         // drags and held buttons repeat when their time has come, not at every tick
@@ -685,13 +744,7 @@ impl Interaction {
             {
                 // a repaint only when the selection scrolled on (not while it cannot)
                 if is_edit(&c.kind) {
-                    let mut moved = false;
-                    edit_input(c, fonts, |ed| {
-                        let r = ed.drag_tick();
-                        moved = r.repaint || r.changed;
-                        r
-                    });
-                    repaint |= moved;
+                    repaint |= edit_input(c, fonts, |ed| ed.drag_tick()).repaint;
                 } else {
                     let face = c.face(fonts);
                     let r = Rect::new(0, 0, c.rect.w, c.rect.h);
@@ -701,7 +754,9 @@ impl Interaction {
                 }
             }
             if self.repeating {
-                repaint |= self.repeat(root, fonts, now);
+                let answer = self.repeat(root, fonts, now);
+                repaint |= answer.repaint;
+                events = answer.events;
             }
         }
         repaint |= self.hint.tick(
@@ -709,44 +764,43 @@ impl Interaction {
             &crate::hint::hint_face(fonts),
             Rect::new(0, 0, root.rect.w, root.rect.h),
         );
-        repaint | self.sync(root)
+        repaint |= self.sync(root);
+        Answer::done(repaint, events)
     }
 
     /// A held mouse button on a scroll bar arrow, a list or a console repeats its action.
-    fn repeat(&mut self, root: &mut Control, fonts: &Fonts, now: Instant) -> bool {
+    fn repeat(&mut self, root: &mut Control, fonts: &Fonts, now: Instant) -> Answer {
         let (x, y) = self.mouse;
         if let Some(path) = dropped_combo(root) {
             let rect = dropdown_at(root, fonts, &path);
-            let Some(c) = node_mut(root, &path) else { return false };
+            let Some(c) = node_mut(root, &path) else { return Answer::default() };
             let face = c.face(fonts);
-            let Kind::ComboBox(cb) = &mut c.kind else { return false };
-            return lists::lend(cb, |cb, st| {
-                lists::dropdown_repeat(now, cb, st, rect, &face, x, y)
-            })
-            .repaint;
+            let Kind::ComboBox(cb) = &mut c.kind else { return Answer::default() };
+            let out =
+                lists::lend(cb, |cb, st| lists::dropdown_repeat(now, cb, st, rect, &face, x, y));
+            return out.answer(Source::of(c));
         }
-        let Some(path) = path_of(root, self.capture) else { return false };
+        let Some(path) = path_of(root, self.capture) else { return Answer::default() };
         if let Some((up, since, steps)) = self.updown {
             // comctl32: repeats after half a second, then about ten times a second
             let due = Duration::from_millis(500) + Duration::from_millis(100) * (steps - 1);
             if now.saturating_duration_since(since) < due
                 || hit_test(root, x, y).as_ref() != Some(&path)
             {
-                return false;
+                return Answer::default();
             }
             self.updown = Some((up, since, steps + 1));
-            self.events.extend(updown_step(root, &path, up));
-            return true;
+            return Answer::used(true, updown_step(root, &path, up));
         }
         let (ox, oy) = origin(root, &path);
-        let Some(c) = node_mut(root, &path) else { return false };
+        let Some(c) = node_mut(root, &path) else { return Answer::default() };
         let (lx, ly) = (x - ox, y - oy);
         let face = c.face(fonts);
         let r = Rect::new(0, 0, c.rect.w, c.rect.h);
-        match &mut c.kind {
+        let out = match &mut c.kind {
             Kind::ListBox(lb) => {
-                lists::lend(lb, |lb, st| lists::listbox_repeat(now, lb, st, r, &face, lx, ly))
-                    .repaint
+                let ui = &mut c.ui;
+                lists::lend(lb, |lb, st| lists::listbox_repeat(now, lb, ui, st, r, &face, lx, ly))
             }
             Kind::ListView(lv) => {
                 let assets = fonts.assets();
@@ -754,23 +808,22 @@ impl Interaction {
                     lists::ListViewAt { lv, r, face: &face, assets: &assets }
                         .repeat(now, st, lx, ly)
                 })
-                .repaint
             }
             Kind::Console(_) => {
                 let view = crate::console::View::new(r, &face);
-                c.console_mut().is_some_and(|b| b.repeat(now, &view, lx, ly))
+                let moved = c.console_mut().is_some_and(|b| b.repeat(now, &view, lx, ly));
+                return Answer::done(moved, Vec::new());
             }
-            Kind::InputLine(_) => c.input_line_mut().is_some_and(|il| il.tick(now, &face, r)),
+            Kind::InputLine(il) => return Answer::done(il.tick(now, &face, r), Vec::new()),
             Kind::Edit(e) if e.state.bars_captured() => {
-                let mut moved = false;
-                edit_input_with(c, fonts, |ed, a| {
-                    moved = ed.bars_repeat(now, a, lx, ly);
-                    edit::Response { handled: true, repaint: moved, ..Default::default() }
+                return edit_input_with(c, fonts, |ed, a| {
+                    let repaint = ed.bars_repeat(now, a, lx, ly);
+                    edit::Response { handled: true, repaint, ..Default::default() }
                 });
-                moved
             }
-            _ => false,
-        }
+            _ => return Answer::default(),
+        };
+        out.answer(Source::of(c))
     }
 
     /// While a combo box's list is dropped down it gets all mouse input (in form coordinates):
@@ -782,14 +835,14 @@ impl Interaction {
         action: MouseAction,
         x: i32,
         y: i32,
-    ) -> Option<Vec<Event>> {
-        let path = dropped_combo(root)?;
+    ) -> Answer {
+        let Some(path) = dropped_combo(root) else { return Answer::default() };
         let rect = dropdown_at(root, fonts, &path);
         let (ox, oy) = origin(root, &path);
-        let c = node_mut(root, &path)?;
+        let Some(c) = node_mut(root, &path) else { return Answer::default() };
         let face = c.face(fonts);
         let on_combo = Rect::new(ox, oy, c.rect.w, c.rect.h).contains(x, y);
-        let Kind::ComboBox(cb) = &mut c.kind else { return None };
+        let Kind::ComboBox(cb) = &mut c.kind else { return Answer::default() };
         let r = match action {
             MouseAction::Move => {
                 lists::lend(cb, |cb, st| lists::dropdown_mouse_move(cb, st, rect, &face, x, y))
@@ -804,9 +857,9 @@ impl Interaction {
                 lists::lend(cb, |cb, st| lists::dropdown_mouse_up(cb, st, rect, &face, x, y, b))
             }
         };
-        let events = r.events(Source::of(c));
-        self.sync(root);
-        Some(events)
+        let answer = r.answer(Source::of(c));
+        let synced = self.sync(root);
+        Answer { handled: true, ..answer.and_repaint(synced) }
     }
 
     /// Alt pressed and released alone: enters or leaves menu mode.
@@ -845,7 +898,7 @@ impl Interaction {
         clicks
     }
 
-    /// Menus get the mouse before the controls; `Some` when they handled it.
+    /// Menus get the mouse before the controls.
     fn menu_mouse(
         &mut self,
         root: &mut Control,
@@ -853,48 +906,37 @@ impl Interaction {
         action: MouseAction,
         x: i32,
         y: i32,
-    ) -> Option<Vec<Event>> {
+    ) -> Answer {
         let m = Menus::new(root, fonts);
         let o = match action {
             // `mouse_move` gives the menus the move itself
-            MouseAction::Move => return None,
+            MouseAction::Move => return Answer::default(),
             MouseAction::Down(b) => self.menus.mouse_down(&m, x, y, b),
             MouseAction::Up(b) => self.menus.mouse_up(&m, x, y, b),
         };
-        self.menu_outcome(root, fonts, o)
+        self.menu_answer(root, fonts, o)
     }
 
     /// Menus get keys before the focused control: an open menu takes all keys; F10, Alt+letter
     /// of a menu bar item and shortcuts open or run items.
-    fn menu_key(
-        &mut self,
-        root: &mut Control,
-        fonts: &Fonts,
-        key: Key,
-        mods: Mods,
-    ) -> Option<Vec<Event>> {
+    fn menu_key(&mut self, root: &mut Control, fonts: &Fonts, key: Key, mods: Mods) -> Answer {
         let o = self.menus.key_down(&Menus::new(root, fonts), key, mods);
-        self.menu_outcome(root, fonts, o)
+        self.menu_answer(root, fonts, o)
     }
 
     /// Typed text while a menu is open (access keys of its items).
-    fn menu_text(&mut self, root: &mut Control, fonts: &Fonts, text: &str) -> Option<Vec<Event>> {
+    fn menu_text(&mut self, root: &mut Control, fonts: &Fonts, text: &str) -> Answer {
         // outside menu mode text is not the menus' (no need to collect the bars)
         let o = match self.menus.is_active() {
             true => self.menus.text(&Menus::new(root, fonts), text),
-            false => Outcome::default(),
+            false => Answer::default(),
         };
-        self.menu_outcome(root, fonts, o)
+        self.menu_answer(root, fonts, o)
     }
 
     /// When the built-in edit menu has closed, its chosen entry runs on its edit instead of
     /// being reported.
-    fn menu_outcome(
-        &mut self,
-        root: &mut Control,
-        fonts: &Fonts,
-        mut o: Outcome,
-    ) -> Option<Vec<Event>> {
+    fn menu_answer(&mut self, root: &mut Control, fonts: &Fonts, mut o: Answer) -> Answer {
         if self.edit_menu.is_some() && !self.menus.is_active() {
             let path = path_of(root, self.edit_menu.take()).unwrap_or_default();
             let mut events = Vec::new();
@@ -909,8 +951,8 @@ impl Interaction {
             }
             o.events = events;
         }
-        self.sync(root);
-        o.handled.then_some(o.events)
+        let synced = self.sync(root);
+        o.and_repaint(synced)
     }
 
     /// Runs an entry of the built-in context menu on the edit or memo at `path`.
@@ -925,7 +967,7 @@ impl Interaction {
         let Some(c) = node_mut(root, path).filter(|c| is_edit(&c.kind)) else {
             return Vec::new();
         };
-        edit_input(c, fonts, |ed| ed.command(cmd, &mut **clip.0.borrow_mut())).unwrap_or_default()
+        edit_input(c, fonts, |ed| ed.command(cmd, &mut **clip.0.borrow_mut())).events
     }
 
     /// Runs an edit command (Cut, Copy, Paste, Delete, Select All) on the input line `name`
@@ -949,7 +991,7 @@ impl Interaction {
             }
             return Vec::new();
         }
-        let events = input_line(c, fonts, |il, m, r| {
+        let answer = input_line(c, fonts, |il, m, r| {
             let clip = &mut **clip.0.borrow_mut();
             match cmd {
                 M::Cut => il.cut(m, r, clip),
@@ -959,10 +1001,9 @@ impl Interaction {
                 M::SelectAll => il.select_all(m, r),
                 M::Undo => Default::default(),
             }
-        })
-        .unwrap_or_default();
+        });
         self.sync(root);
-        events
+        answer.events
     }
 
     /// Replaces the selection of the input line `name` with `text`.
@@ -976,15 +1017,15 @@ impl Interaction {
         let Some(c) = find_path(root, name).and_then(|p| node_mut(root, &p)) else {
             return Vec::new();
         };
-        let events = input_line(c, fonts, |il, m, r| il.insert(m, r, text)).unwrap_or_default();
+        let answer = input_line(c, fonts, |il, m, r| il.insert(m, r, text));
         self.sync(root);
-        events
+        answer.events
     }
 
     /// The caret of the input line `name` at the end of its text, scrolled into view.
     pub fn input_caret_to_end(&mut self, root: &mut Control, fonts: &Fonts, name: &str) {
         let Some(c) = find_path(root, name).and_then(|p| node_mut(root, &p)) else { return };
-        let _ = input_line(c, fonts, |il, m, r| il.caret_to_end(m, r));
+        input_line(c, fonts, |il, m, r| il.caret_to_end(m, r));
         self.sync(root);
     }
 
@@ -1126,21 +1167,17 @@ impl Interaction {
     }
 
     /// The IME composition string changed (`Ime::Preedit`): shown at the caret of the focused
-    /// edit, memo or input line, not part of its text; `cursor` in chars of `text`. An empty
-    /// text ends it. Returns whether to repaint.
+    /// edit, memo, combo box or input line, not part of its text; `cursor` in chars of `text`.
+    /// An empty text ends it. Returns whether to repaint.
     pub fn set_preedit(&mut self, root: &mut Control, text: &str, cursor: Option<usize>) -> bool {
         let pre = (!text.is_empty()).then(|| edit::Preedit { text: text.to_string(), cursor });
         let Some(c) = self.focus.and_then(|id| root.by_id_mut(id)) else { return false };
-        let state = match &mut c.kind {
-            Kind::InputLine(il) => &mut il.state,
-            Kind::Edit(e) => &mut e.state,
-            _ => return false,
-        };
+        let Some(state) = edit_state(&mut c.kind) else { return false };
         std::mem::replace(&mut state.preedit, pre.clone()) != pre
     }
 
-    /// The caret of the focused edit, memo or input line in form coordinates (where the IME
-    /// shows its candidate window).
+    /// The caret of the focused edit, memo, combo box or input line in form coordinates (where
+    /// the IME shows its candidate window).
     pub fn caret_rect(&self, root: &Control, fonts: &Fonts) -> Option<Rect> {
         let path = path_of(root, self.focus)?;
         let c = node(root, &path)?;
@@ -1152,13 +1189,16 @@ impl Interaction {
             let opts = edit::Options::of(e);
             let area = edit::Areas::of(Rect::new(0, 0, c.rect.w, c.rect.h), e, &face).area;
             edit::caret_rect(&e.text, &e.state, &opts, &face, area)
+        } else if let Kind::ComboBox(cb) = &c.kind
+            && lists::is_editable(cb)
+        {
+            lists::combo_caret_rect(cb, Rect::new(0, 0, c.rect.w, c.rect.h), &face)
         } else {
             return None;
         };
         Some(r.offset(ox, oy))
     }
 
-    /// The name of the focused control.
     /// The focused control.
     pub fn focus(&self) -> Option<ControlId> {
         self.focus
@@ -1209,13 +1249,38 @@ impl Interaction {
         root.render_with_into(fonts, &self.menus, &self.hint, bmp);
     }
 
+    /// Draws only the caret of the focused control anew in `bmp`, the form as it was drawn last
+    /// ([`Interaction::render_into`]): the caret blinks, nothing else has changed. The part of
+    /// the form drawn; None if that takes a whole frame.
+    pub(crate) fn render_caret(
+        &self,
+        root: &Control,
+        fonts: crate::font::ScaledFonts<'_>,
+        bmp: &mut crate::bitmap::Bitmap,
+    ) -> Option<Rect> {
+        if self.menus.is_active()
+            || dropped_combo(root).is_some()
+            || !self.hint.visible().is_empty()
+        {
+            return None;
+        }
+        // the whole line in the control
+        let caret = self.caret_rect(root, fonts.logical())?;
+        let path = path_of(root, self.focus)?;
+        let line = Rect::new(origin(root, &path).0, caret.y - 3, caret.w, caret.h + 6);
+        let part = Rect { w: node(root, &path)?.rect.w, ..line };
+        root.render_part(fonts, part, bmp).then_some(part)
+    }
+
+    /// The name of the focused control.
     pub fn focused_name<'a>(&self, root: &'a Control) -> Option<&'a str> {
         self.focus.and_then(|id| root.by_id(id)).map(|c| c.name.as_str())
     }
 
     fn key(&mut self, root: &mut Control, fonts: &Fonts, key: Key, mods: Mods) -> Vec<Event> {
-        if let Some(events) = self.menu_key(root, fonts, key, mods) {
-            return events;
+        let menu = self.menu_key(root, fonts, key, mods);
+        if menu.handled {
+            return menu.events;
         }
         // Escape while a row of a list is dragged: it stays where it was, and the dialog open
         if key == Key::Escape
@@ -1232,9 +1297,10 @@ impl Interaction {
             return self.context_menu(root, fonts, path, None);
         }
         // UDS_ARROWKEYS: Up and Down in the buddy of an up-down control step its number
+        let focus = self.working_focus(root);
         if matches!(key, Key::Up | Key::Down)
             && mods == Mods::default()
-            && let Some(buddy) = self.focus.and_then(|id| root.by_id(id))
+            && let Some(buddy) = focus.as_ref().and_then(|p| node(root, p))
             && let Some(ud) = find_shown(root, &|c| {
                 matches!(&c.kind, Kind::UpDown(u)
                     if u.buddy.as_deref().is_some_and(|a| a == buddy.name))
@@ -1243,24 +1309,29 @@ impl Interaction {
         {
             return updown_step(root, &ud, key == Key::Up);
         }
-        if let Some(c) = self.focus.and_then(|id| root.by_id_mut(id)).filter(|c| has_model(&c.kind))
-            && let Some(events) =
-                control_key(c, fonts, key, mods, &mut **self.clipboard.0.borrow_mut())
+        if let Some(c) =
+            focus.as_ref().and_then(|p| node_mut(root, p)).filter(|c| has_model(&c.kind))
         {
-            return events;
+            let clip = self.clipboard.clone();
+            let answer = control_key(c, fonts, key, mods, &mut **clip.0.borrow_mut());
+            if answer.handled {
+                return answer.events;
+            }
         }
         match key {
             Key::Tab if mods.ctrl => self.next_page(root, !mods.shift),
             Key::Tab => self.tab(root, mods.shift),
-            Key::Enter => match path_of(root, self.focus)
-                .filter(|p| node(root, p).is_some_and(|c| is_button(&c.kind)))
-            {
-                Some(p) => self.click(root, &p),
-                None => self.dialog_button(root, false),
-            },
+            Key::Enter => {
+                match self.focus.and_then(|id| root.by_id(id)).is_some_and(|c| is_button(&c.kind)) {
+                    // (a button disabled by its click does not hand a second Enter to the
+                    // default button)
+                    true => focus.map_or_else(Vec::new, |p| self.click(root, &p)),
+                    false => self.dialog_button(root, false),
+                }
+            }
             Key::Escape => self.dialog_button(root, true),
             Key::Space => {
-                if self.focus.and_then(|id| root.by_id(id)).is_some_and(|c| is_clickable(&c.kind)) {
+                if focus.and_then(|p| node(root, &p)).is_some_and(|c| is_clickable(&c.kind)) {
                     self.space = self.focus;
                 }
                 Vec::new()
@@ -1452,7 +1523,7 @@ impl Interaction {
         ui.hot = hot;
         ui.focused = focused;
         ui.cues = focused && self.keyboard_cues;
-        ui.caret_on = focused && self.caret_visible;
+        ui.caret_on = focused && self.caret_visible && c.enabled;
         if !focused
             && let Kind::ComboBox(cb) = &mut c.kind
             && cb.dropped
@@ -1461,16 +1532,8 @@ impl Interaction {
         }
         // an IME composition belongs to the focused control
         let mut changed = false;
-        if !focused {
-            let state = match &mut c.kind {
-                Kind::InputLine(il) => Some(&mut il.state),
-                Kind::Edit(e) => Some(&mut e.state),
-                Kind::ComboBox(cb) => Some(&mut cb.edit),
-                _ => None,
-            };
-            if let Some(state) = state {
-                changed |= state.preedit.take().is_some();
-            }
+        if !focused && let Some(state) = edit_state(&mut c.kind) {
+            changed |= state.preedit.take().is_some();
         }
         if let Kind::Dock(bars) = &mut c.kind {
             for b in bars {

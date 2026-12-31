@@ -119,12 +119,54 @@ impl Control {
         tabs
     }
 
+    /// The text of an input line or memo whose size has changed: no empty lines below it while
+    /// there are some above, and a caret that was in view stays there.
+    fn keep_text_in_view(&mut self, fonts: &Fonts) {
+        let size = (self.rect.w, self.rect.h);
+        let state = match &mut self.kind {
+            Kind::InputLine(il) => &mut il.state,
+            Kind::Edit(e) if e.multiline => &mut e.state,
+            _ => return,
+        };
+        let Some(before) = state.fitted.replace(size).filter(|&b| b != size) else { return };
+        let face = self.face(fonts);
+        let [was, r] = [before, size].map(|(w, h)| Rect::new(0, 0, w, h));
+        let seen = |caret: Rect| caret.y >= 0 && caret.bottom() <= was.h;
+        match &mut self.kind {
+            Kind::InputLine(il) if seen(il.caret_rect(&face, was)) => il.scroll_to_caret(&face, r),
+            Kind::InputLine(il) => {
+                il.wheel(&face, r, 0);
+            }
+            Kind::Edit(e) => {
+                let opts = crate::edit::Options::of(e);
+                let [was, area] = [was, r].map(|r| crate::edit::Areas::of(r, e, &face).area);
+                let seen = seen(crate::edit::caret_rect(&e.text, &e.state, &opts, &face, was));
+                let mut ed = crate::edit::Editor {
+                    text: &mut e.text,
+                    state: &mut e.state,
+                    opts: &opts,
+                    measure: &face,
+                    area,
+                    cache: None,
+                };
+                if seen {
+                    ed.scroll_to_caret();
+                } else {
+                    ed.wheel(0);
+                }
+            }
+            _ => {}
+        }
+    }
+
     /// Lays out the subtree: pages fill their parent, aligned controls their parent.
     pub fn layout(&mut self, fonts: &Fonts) {
+        self.keep_text_in_view(fonts);
         let client = self.client_rect(fonts);
-        // a page takes its new place; once it has a size, its controls follow their anchors
+        // a page takes its new place; once it has had one, its controls follow their anchors
+        // (also down to nothing and back in a window made too small for them)
         let place = |c: &mut Control, r: Rect| {
-            if c.rect.w <= 0 || c.rect.h <= 0 {
+            if c.rect == Rect::default() {
                 c.rect = r;
             } else {
                 (c.rect.x, c.rect.y) = (r.x, r.y);
@@ -374,6 +416,12 @@ impl Control {
     /// The drop-down list of a combo box at `combo` (its rect in form coordinates).
     pub fn dropdown_rect(&self, face: &Face, combo: Rect, bounds: Rect) -> Rect {
         let Kind::ComboBox(cb) = &self.kind else { return combo };
-        crate::lists::dropdown_rect(combo, cb.items.len(), cb.drop_count, face, bounds)
+        crate::lists::dropdown_rect(
+            combo,
+            cb.items.len(),
+            crate::lists::drop_count(cb),
+            face,
+            bounds,
+        )
     }
 }

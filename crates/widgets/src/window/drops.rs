@@ -45,7 +45,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
             let _ = self.call(id, AppEvent::DroppedFiles { files, target });
         }
         self.settle(el);
-        self.redraw_all();
+        self.redraw_changed();
     }
 
     /// What is under (`x`, `y`) (physical pixels of the client area) of form `id` for a drop.
@@ -192,7 +192,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
             }
         }
         self.settle(el);
-        self.redraw_all();
+        self.redraw_changed();
         self.windows.values().any(|f| f.dragging).then(|| Instant::now() + DRAG_POLL)
     }
 
@@ -208,7 +208,8 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
         for (h, event) in events {
             let found = self.windows.iter().find(|(_, f)| hwnd(&*f.window) == Some(h));
             let Some((&id, blocked)) = found.map(|(id, f)| (id, f.blocked)) else { continue };
-            if blocked {
+            // (a drag that leaves after a dialog has opened still takes its drop caret along)
+            if blocked && !matches!(event, DragEvent::Leave) {
                 ole_drop::set_accepted(false);
                 continue;
             }
@@ -254,7 +255,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
             }
         }
         self.settle(el);
-        self.redraw_all();
+        self.redraw_changed();
     }
 }
 

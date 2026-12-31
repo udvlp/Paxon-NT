@@ -2,9 +2,20 @@
 
 use super::Splice;
 
-/// Sets the text of an edit or memo. In a memo CR LF, CR and LF each break the line.
+/// The program sets the text of an edit or memo (`WM_SETTEXT`). In a memo CR LF, CR and LF each
+/// break the line. A text other than the one it has starts the editing anew: caret and scroll
+/// position at the start, nothing to undo.
 pub fn set_text(e: &mut crate::widget::Edit, text: &str) {
-    e.text = if e.multiline { normalize_newlines(text) } else { text.to_string() };
+    let text = if e.multiline { normalize_newlines(text) } else { text.to_string() };
+    if e.text != text {
+        e.text = text;
+        e.state.reset();
+    }
+}
+
+/// The user changed the text: what the editor made of it, with the state it left.
+pub(crate) fn put_edited(e: &mut crate::widget::Edit, text: String) {
+    e.text = if e.multiline { normalize_newlines(&text) } else { text };
 }
 
 /// CR LF and lone CR become `\n`, the only line break inside the edit model.

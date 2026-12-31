@@ -17,7 +17,7 @@ use super::input::{
     char_of, has_caret, hit_test, left_of_one, named_key, printable, text_allowed, text_cursor_at,
 };
 use super::paint::blit;
-use super::placement::{onto_monitor, place, saved_scale, share_of, window_buttons};
+use super::placement::{ScreenRect, onto_monitor, place, saved_scale, share_of, window_buttons};
 
 fn form(fonts: &crate::Fonts) -> crate::Control {
     use crate::form::Anchors;
@@ -151,26 +151,26 @@ fn named(fonts: &Fonts, name: &str) -> Control {
 
 #[test]
 fn stored_places_stay_on_a_monitor() {
-    let left = Rect::new(-1920, 0, 1920, 1080);
-    let main = Rect::new(0, 0, 2560, 1440);
+    let left = ScreenRect::new(-1920, 0, 1920, 1080);
+    let main = ScreenRect::new(0, 0, 2560, 1440);
     let monitors = [left, main];
     // inside: unchanged
-    assert_eq!(onto_monitor(Rect::new(100, 50, 800, 600), &monitors, 0), (100, 50));
-    assert_eq!(onto_monitor(Rect::new(-1000, 100, 800, 600), &monitors, 0), (-1000, 100));
+    assert_eq!(onto_monitor(ScreenRect::new(100, 50, 800, 600), &monitors, 0), (100, 50));
+    assert_eq!(onto_monitor(ScreenRect::new(-1000, 100, 800, 600), &monitors, 0), (-1000, 100));
     // beyond the right edge of the main monitor: moved in
-    assert_eq!(onto_monitor(Rect::new(2400, 1300, 800, 600), &monitors, 0), (1760, 840));
+    assert_eq!(onto_monitor(ScreenRect::new(2400, 1300, 800, 600), &monitors, 0), (1760, 840));
     // a monitor that is gone (far left): onto the nearest one
-    assert_eq!(onto_monitor(Rect::new(-4000, -50, 800, 600), &monitors, 0), (-1920, 0));
+    assert_eq!(onto_monitor(ScreenRect::new(-4000, -50, 800, 600), &monitors, 0), (-1920, 0));
     // larger than the monitor: at its corner
-    assert_eq!(onto_monitor(Rect::new(10, 10, 3000, 2000), &[main], 0), (0, 0));
-    assert_eq!(onto_monitor(Rect::new(10, 10, 300, 200), &[], 0), (10, 10));
+    assert_eq!(onto_monitor(ScreenRect::new(10, 10, 3000, 2000), &[main], 0), (0, 0));
+    assert_eq!(onto_monitor(ScreenRect::new(10, 10, 300, 200), &[], 0), (10, 10));
     // Windows' invisible resize border (7 px at 100 %, 10 at 175 %) may stick out left, right
     // and below: a window at the left edge or snapped to the right half stays where it was
-    assert_eq!(onto_monitor(Rect::new(-7, 0, 800, 600), &[main], 8), (-7, 0));
-    assert_eq!(onto_monitor(Rect::new(1273, 0, 1294, 1447), &[main], 8), (1273, 0));
+    assert_eq!(onto_monitor(ScreenRect::new(-7, 0, 800, 600), &[main], 8), (-7, 0));
+    assert_eq!(onto_monitor(ScreenRect::new(1273, 0, 1294, 1447), &[main], 8), (1273, 0));
     // but not more, and never above the monitor (the title bar)
-    assert_eq!(onto_monitor(Rect::new(-20, -5, 800, 600), &[main], 8), (-8, 0));
-    assert_eq!(onto_monitor(Rect::new(-7, 0, 800, 600), &[main], 0), (0, 0));
+    assert_eq!(onto_monitor(ScreenRect::new(-20, -5, 800, 600), &[main], 8), (-8, 0));
+    assert_eq!(onto_monitor(ScreenRect::new(-7, 0, 800, 600), &[main], 0), (0, 0));
 }
 
 #[test]
@@ -243,14 +243,15 @@ fn modal_dialogs_block_the_forms_open_before() {
 fn stored_position_returns_to_its_monitor_of_another_scale() {
     let (one, two) = (Scale::ONE, Scale::whole(2));
     // the primary monitor at 100 %, right of it one at 200 %
-    let monitors = [(Rect::new(0, 0, 1920, 1080), one), (Rect::new(1920, 0, 3840, 2160), two)];
+    let monitors =
+        [(ScreenRect::new(0, 0, 1920, 1080), one), (ScreenRect::new(1920, 0, 3840, 2160), two)];
     let all = [monitors[0].0, monitors[1].0];
     let restore = |x: i32, y: i32, scale: i32| {
         let scale = Scale::whole(scale);
         let s = saved_scale(x, y, None, scale, &monitors);
         let (px, py) =
             place(Placement::Saved { x, y, scale: None }, (400, 300), s, None, None, None).unwrap();
-        onto_monitor(Rect::new(px, py, 400, 300), &all, 0)
+        onto_monitor(ScreenRect::new(px, py, 400, 300), &all, 0)
     };
     // closed at the physical position 5000, 400 on the second monitor: stored as 2500, 200.
     // The new window is made on the primary monitor; with its scale the window would go to
@@ -270,7 +271,8 @@ fn stored_position_returns_to_its_monitor_of_another_scale() {
     assert_eq!(saved_scale(10, 10, None, two, &[]), two);
     // the other way round: the primary monitor at 200 %, one at 100 % right of it; a window
     // stored there at 4000, 100 would go to 8000, 200 and be pushed to the monitor's edge
-    let monitors = [(Rect::new(0, 0, 3840, 2160), two), (Rect::new(3840, 0, 1920, 1080), one)];
+    let monitors =
+        [(ScreenRect::new(0, 0, 3840, 2160), two), (ScreenRect::new(3840, 0, 1920, 1080), one)];
     assert_eq!(saved_scale(4000, 100, None, two, &monitors), one);
     assert_eq!(saved_scale(200, 150, None, two, &monitors), two);
 }
@@ -279,8 +281,10 @@ fn stored_position_returns_to_its_monitor_of_another_scale() {
 fn stored_position_at_a_fractional_scale() {
     // the primary monitor at 100 %, right of it a 2560 px one at 125 %
     let (one, five_fourths) = (Scale::ONE, Scale::from_dpi(120));
-    let monitors =
-        [(Rect::new(0, 0, 1920, 1080), one), (Rect::new(1920, 0, 2560, 1440), five_fourths)];
+    let monitors = [
+        (ScreenRect::new(0, 0, 1920, 1080), one),
+        (ScreenRect::new(1920, 0, 2560, 1440), five_fourths),
+    ];
     // closed at physical 2500, 300 on the second monitor: stored as the logical pixels the
     // window's corner lies in, 2000, 240
     let (x, y) = (five_fourths.logical(2500), five_fourths.logical(300));
@@ -306,7 +310,8 @@ fn stored_position_at_a_fractional_scale() {
 fn stored_position_with_its_scale() {
     let (one, two) = (Scale::ONE, Scale::whole(2));
     // the primary monitor at 100 %, right of it one at 200 %
-    let monitors = [(Rect::new(0, 0, 1920, 1080), one), (Rect::new(1920, 0, 3840, 2160), two)];
+    let monitors =
+        [(ScreenRect::new(0, 0, 1920, 1080), one), (ScreenRect::new(1920, 0, 3840, 2160), two)];
     let all = [monitors[0].0, monitors[1].0];
     // closed at physical 2000, 1000 on the second monitor: logical 1000, 500, which the first
     // monitor holds at 100 % as well
@@ -315,7 +320,7 @@ fn stored_position_with_its_scale() {
         let s = saved_scale(x, y, stored, new, &monitors);
         let saved = Placement::Saved { x, y, scale: stored };
         let (px, py) = place(saved, (400, 300), s, None, None, None).unwrap();
-        onto_monitor(Rect::new(px, py, 400, 300), &all, 0)
+        onto_monitor(ScreenRect::new(px, py, 400, 300), &all, 0)
     };
     // without the scale the window made on the primary monitor stays there
     assert_eq!(restore(None, one), (1000, 500));
@@ -330,9 +335,9 @@ fn stored_position_with_its_scale() {
 
 #[test]
 fn placement() {
-    let screen = Some(Rect::new(0, 0, 1920, 1080));
-    let owner = Some(Rect::new(100, 100, 600, 400));
-    let main = Some(Rect::new(1000, 500, 800, 500));
+    let screen = Some(ScreenRect::new(0, 0, 1920, 1080));
+    let owner = Some(ScreenRect::new(100, 100, 600, 400));
+    let main = Some(ScreenRect::new(1000, 500, 800, 500));
     let p = |pos: Placement, o, m| place(pos, (200, 100), Scale::ONE, o, m, screen);
     let saved = Placement::Saved { x: 30, y: 40, scale: None };
     assert_eq!(p(saved, owner, main), Some((30, 40)));
@@ -353,8 +358,14 @@ fn placement() {
     // two thirds of the work area, centred; placed by the host itself
     let work = Placement::WorkArea { num: 2, den: 3 };
     assert_eq!(p(work, owner, main), None);
-    assert_eq!(share_of(Rect::new(0, 0, 1920, 1040), 2, 3), Rect::new(320, 174, 1280, 693));
-    assert_eq!(share_of(Rect::new(1920, 40, 1200, 900), 2, 3), Rect::new(2120, 190, 800, 600));
+    assert_eq!(
+        share_of(ScreenRect::new(0, 0, 1920, 1040), 2, 3),
+        ScreenRect::new(320, 174, 1280, 693)
+    );
+    assert_eq!(
+        share_of(ScreenRect::new(1920, 40, 1200, 900), 2, 3),
+        ScreenRect::new(2120, 190, 800, 600)
+    );
     let close_only =
         widget::CaptionButtons { system_menu: true, minimize: false, maximize: false, help: false };
     let none = widget::CaptionButtons { system_menu: false, ..close_only };
@@ -496,4 +507,45 @@ fn the_icon_png_becomes_rgba() {
     enc.write_header().unwrap().write_image_data(&[1, 2, 3, 4, 5, 6]).unwrap();
     assert_eq!(rgba_of_png(&rgb), Some((vec![1, 2, 3, 255, 4, 5, 6, 255], 2, 1)));
     assert_eq!(rgba_of_png(b"no png"), None);
+}
+
+/// A dialog over a window on a monitor of another scale is centred with the size it has there.
+#[test]
+fn a_window_is_centred_with_its_size_on_the_other_monitor() {
+    use super::placement::{scale_at, size_there};
+    let (one, two) = (Scale::ONE, Scale::whole(2));
+    assert_eq!(size_there((401, 300), one, one), (401, 300));
+    assert_eq!(size_there((400, 300), one, two), (800, 600));
+    assert_eq!(size_there((801, 600), two, one), (401, 300));
+    let owner = Some(ScreenRect::new(1920, 0, 2000, 1200));
+    let at = |outer| place(Placement::CenterOnOwner, outer, two, owner, None, None);
+    assert_eq!(at(size_there((400, 300), one, two)), Some((2520, 300)));
+    let monitors =
+        [(ScreenRect::new(0, 0, 1920, 1080), one), (ScreenRect::new(1920, 0, 3840, 2160), two)];
+    assert_eq!(scale_at(1919, 5, &monitors), Some(one));
+    assert_eq!(scale_at(1920, 5, &monitors), Some(two));
+    assert_eq!(scale_at(-1, 5, &monitors), None);
+}
+
+/// Only the windows of forms the program could change are drawn anew, not those it reads.
+#[test]
+fn reading_a_form_does_not_draw_it_anew() {
+    let fonts = Fonts::new(None, &[]);
+    let mut h = Harness::new(&fonts);
+    let form = |name: &str| {
+        Control::new(name, crate::widget::Kind::Window(Default::default()), Rect::default())
+    };
+    let (main, other) = (h.open(form("Main")), h.open(form("Other")));
+    assert_eq!(h.take_changed(), ["Main", "Other"]);
+    h.event(main, AppEvent::Wake, &mut |cx: &mut Context, _| {
+        assert_eq!((cx.view().name.as_str(), cx.form()), ("Main", main));
+        assert_eq!(cx.peek(other).unwrap().name, "Other");
+        Flow::Continue
+    });
+    assert!(h.take_changed().is_empty());
+    h.event(main, AppEvent::Wake, &mut |cx: &mut Context, _| {
+        cx.get(other).unwrap().visible = true;
+        Flow::Continue
+    });
+    assert_eq!(h.take_changed(), ["Other"]);
 }

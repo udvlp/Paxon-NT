@@ -7,7 +7,7 @@ use crate::font::{Fonts, ScaledFonts};
 use crate::form::{Control, ControlId};
 use crate::input::{Event, Source};
 use crate::theme;
-use crate::widget::{CheckState, DialogResult, Kind};
+use crate::widget::{CheckState, Class, DialogResult, Kind};
 
 use super::Path;
 
@@ -23,7 +23,7 @@ pub(super) fn is_radio(k: &Kind) -> bool {
 
 /// Buttons, check boxes and radio buttons: clicked by the mouse, Space and access keys.
 pub(super) fn is_clickable(k: &Kind) -> bool {
-    is_button(k) || matches!(k, Kind::CheckBox(_) | Kind::RadioButton(_))
+    k.class() == Class::Clickable
 }
 
 /// Controls that show the standard edit context menu when they have no menu of their own (an
@@ -38,26 +38,18 @@ pub(super) fn is_edit(k: &Kind) -> bool {
 
 /// Controls with their own input model; they get input through the dispatch points.
 pub(super) fn has_model(k: &Kind) -> bool {
-    takes_text(k) || matches!(k, Kind::Dock(_))
+    matches!(k.class(), Class::Model | Class::Bars)
 }
 
 /// Controls that take typed text, so plain letters are no access keys while they have the
 /// focus: edits, memos, combo boxes, lists (incremental search) and consoles.
 pub(super) fn takes_text(k: &Kind) -> bool {
-    matches!(
-        k,
-        Kind::Edit(_)
-            | Kind::InputLine(_)
-            | Kind::ComboBox(_)
-            | Kind::ListBox(_)
-            | Kind::ListView(_)
-            | Kind::Console(_)
-    )
+    k.class() == Class::Model
 }
 
 /// Controls that take the focus when clicked or tabbed to (arrow buttons do not).
 pub(super) fn takes_focus(k: &Kind) -> bool {
-    is_clickable(k) || takes_text(k) || matches!(k, Kind::Tabs(_))
+    matches!(k.class(), Class::Clickable | Class::Model | Class::Tabs)
 }
 
 /// Whether Tab stops at a control that does not say (consoles do not).
@@ -143,7 +135,7 @@ pub(super) fn id_at(root: &Control, path: &[usize]) -> Option<ControlId> {
     node(root, path).map(Control::id)
 }
 
-/// The path of the control `name` (case-insensitive).
+/// The path of the control `name`.
 pub fn find_path(c: &Control, name: &str) -> Option<Path> {
     if c.name == name {
         return Some(Vec::new());

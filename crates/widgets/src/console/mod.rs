@@ -13,7 +13,7 @@ use crate::bitmap::{Bitmap, Rect};
 use crate::color::{self, Rgb};
 use crate::edit::Clipboard;
 use crate::font::Face;
-use crate::input::{Event, Key, Mods, MouseButton, Source};
+use crate::input::{Answer, Event, Key, Mods, MouseButton, Source};
 use crate::scrollbar::{self, Range, Scroll, ScrollBar};
 use crate::vector::VectorImages;
 
@@ -269,15 +269,14 @@ pub struct Response {
 }
 
 impl Response {
-    /// The event of the program this answer of the console `source` makes; `None` if it
-    /// neither asks for one nor repaints.
-    pub fn events(self, source: Source) -> Option<Vec<Event>> {
-        match self.action {
-            Some(Action::GutterClick(line)) => Some(vec![Event::GutterClick(source, line)]),
-            Some(Action::OpenLink(url)) => Some(vec![Event::OpenLink(source, url)]),
-            Some(Action::DragText(text)) => Some(vec![Event::DragText(source, text)]),
-            None => self.repaint.then(Vec::new),
-        }
+    /// The answer of the console `source`, with the event for the program.
+    pub fn answer(self, source: Source) -> Answer {
+        let event = self.action.map(|a| match a {
+            Action::GutterClick(line) => Event::GutterClick(source, line),
+            Action::OpenLink(url) => Event::OpenLink(source, url),
+            Action::DragText(text) => Event::DragText(source, text),
+        });
+        Answer::done(self.repaint, event.into_iter().collect())
     }
 }
 

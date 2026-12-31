@@ -226,16 +226,22 @@ pub fn listbox_mouse_up(ui: &mut Ui, st: &mut ListBoxState, button: MouseButton)
     Response::repaint(st.vbar.mouse_up())
 }
 
-/// Auto-repeat of the scroll bar while the button is held (call from a timer).
+/// While the button is held (call from a timer): the scroll bar repeats, a selection goes on
+/// above or below the items also while the mouse rests there.
+#[allow(clippy::too_many_arguments)]
 pub fn listbox_repeat(
     now: Instant,
-    lb: &ListBox,
+    lb: &mut ListBox,
+    ui: &mut Ui,
     st: &mut ListBoxState,
     r: Rect,
     face: &Face,
     x: i32,
     y: i32,
 ) -> Response {
+    if ui.pressed && !st.vbar.captured() {
+        return listbox_mouse_move(lb, ui, st, r, face, x, y);
+    }
     let list = listbox_list(lb, r, face);
     let Some(b) = list.bar else { return Response::default() };
     let s = st.vbar.repeat(now, b, true, &list.range(st.top), x, y);

@@ -21,6 +21,8 @@ pub(super) struct Slot {
     pub(super) interaction: Interaction,
     pub(super) owner: Option<FormId>,
     pub(super) modal: bool,
+    /// The controls may have changed since the form was drawn last ([`Forms::get_mut`]).
+    pub(super) changed: bool,
 }
 
 /// A form removed by `Forms::remove`.
@@ -78,7 +80,7 @@ impl Forms {
         let id = FormId(self.next);
         self.next += 1;
         let interaction = Interaction::new(&mut root);
-        self.slots.push(Slot { id, root, interaction, owner, modal });
+        self.slots.push(Slot { id, root, interaction, owner, modal, changed: true });
         id
     }
 
@@ -90,7 +92,15 @@ impl Forms {
         self.slots.iter().find(|s| s.id == id)
     }
 
+    /// The form, to change it: its window is drawn anew afterwards (`Host::redraw_changed`).
     pub(super) fn get_mut(&mut self, id: FormId) -> Option<&mut Slot> {
+        let s = self.slot(id)?;
+        s.changed = true;
+        Some(s)
+    }
+
+    /// The form for the host's own work, which asks for a new frame itself where one is needed.
+    pub(super) fn slot(&mut self, id: FormId) -> Option<&mut Slot> {
         self.slots.iter_mut().find(|s| s.id == id)
     }
 
@@ -195,8 +205,8 @@ impl<'a> Context<'a> {
     /// program works without returning to the event loop.
     pub fn update(&mut self, id: FormId) {
         let Some(windows) = self.windows.as_deref_mut() else { return };
-        let (Some(s), Some(f)) = (self.forms.get_mut(id), windows.get_mut(&id)) else { return };
-        paint_form(self.fonts, s, f);
+        let (Some(s), Some(f)) = (self.forms.slot(id), windows.get_mut(&id)) else { return };
+        paint_form(self.fonts, s, f, false);
     }
 
     /// Whether the program is the active one: one of its windows has the focus.
@@ -216,7 +226,18 @@ impl<'a> Context<'a> {
         self.fonts
     }
 
-    /// The controls of the form the event is about.
+    /// The controls of the form the event is about, to read them.
+    pub fn view(&self) -> &Control {
+        &self.forms.get(self.form).expect("the form of an event is open").root
+    }
+
+    /// The controls of an open form, to read them.
+    pub fn peek(&self, id: FormId) -> Option<&Control> {
+        self.forms.get(id).map(|s| &s.root)
+    }
+
+    /// The controls of the form the event is about, to change them: its window is drawn anew
+    /// ([`view`](Self::view) reads them without).
     pub fn root(&mut self) -> &mut Control {
         &mut self.forms.get_mut(self.form).expect("the form of an event is open").root
     }
@@ -228,7 +249,8 @@ impl<'a> Context<'a> {
         }
     }
 
-    /// The controls of an open form.
+    /// The controls of an open form, to change them: its window is drawn anew
+    /// ([`peek`](Self::peek) reads them without).
     pub fn get(&mut self, id: FormId) -> Option<&mut Control> {
         self.forms.get_mut(id).map(|s| &mut s.root)
     }
@@ -282,7 +304,7 @@ impl<'a> Context<'a> {
     /// gives no time for the close).
     pub fn store_placement(&mut self, id: FormId) {
         let Some(windows) = self.windows.as_deref_mut() else { return };
-        let (Some(s), Some(f)) = (self.forms.get_mut(id), windows.get(&id)) else { return };
+        let (Some(s), Some(f)) = (self.forms.slot(id), windows.get(&id)) else { return };
         f.store_placement(&mut s.root);
     }
 
@@ -459,6 +481,12 @@ impl<'f> Harness<'f> {
 
     pub fn get(&mut self, id: FormId) -> Option<&mut Control> {
         self.forms.get_mut(id).map(|s| &mut s.root)
+    }
+
+    /// The names of the forms whose windows would have been drawn anew since the last call.
+    pub fn take_changed(&mut self) -> Vec<String> {
+        let changed = |s: &mut Slot| std::mem::take(&mut s.changed).then(|| s.root.name.clone());
+        self.forms.slots.iter_mut().filter_map(changed).collect()
     }
 
     /// Whether the program is the active one (`Context::program_active`), as at first.

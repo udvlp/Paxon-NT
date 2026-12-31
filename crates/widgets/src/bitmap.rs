@@ -75,9 +75,13 @@ pub struct Bitmap {
     /// Colours are drawn as their dark counterparts (`color::darkened`), pictures
     /// (`put_px`) as they are.
     dark: bool,
-    /// The last colour darkened and its result (text draws the same colour many times).
-    last_dark: std::cell::Cell<(u32, u32)>,
+    /// Colours darkened lately and their results, each in the place its value gives it: text
+    /// draws the same colour many times, a frame two or three by turns.
+    darkened: [std::cell::Cell<(u32, u32)>; DARKENED],
 }
+
+/// Places for colours darkened (a power of two): a window draws in some dozens.
+const DARKENED: usize = 64;
 
 impl Bitmap {
     /// A bitmap of `width` × `height` physical pixels at scale 1.
@@ -99,7 +103,7 @@ impl Bitmap {
             origin: (0, 0),
             clip: Rect::new(0, 0, w, h),
             dark: false,
-            last_dark: std::cell::Cell::new((u32::MAX, 0)),
+            darkened: [const { std::cell::Cell::new((u32::MAX, 0)) }; DARKENED],
         }
     }
 
@@ -119,7 +123,32 @@ impl Bitmap {
         self.origin = (0, 0);
         self.clip = Rect::new(0, 0, w, h);
         self.dark = false;
-        self.last_dark.set((u32::MAX, 0));
+    }
+
+    /// [`Bitmap::reset`] for a painter that draws every pixel itself: where the size stays, the
+    /// pixels are those of the frame before.
+    pub(crate) fn reset_unfilled(&mut self, width: u32, height: u32, scale: Scale) {
+        let (w, h) = scale.size(width, height);
+        if (w as i32, h as i32) != (self.width, self.height) {
+            return self.reset(width, height, Rgb(0), scale);
+        }
+        self.scale = scale;
+        (self.at, self.origin, self.dark) = ((0, 0), (0, 0), false);
+        self.clip = Rect::new(0, 0, self.width, self.height);
+    }
+
+    /// Whether nothing drawn now shows: the clip rectangle is empty.
+    pub(crate) fn clipped_away(&self) -> bool {
+        self.clip.w <= 0 || self.clip.h <= 0
+    }
+
+    /// Runs `f` with only the pixels of `r` drawn, the origin staying where it is.
+    pub(crate) fn within<T>(&mut self, r: Rect, f: impl FnOnce(&mut Bitmap) -> T) -> T {
+        let saved = self.clip;
+        self.clip = saved.intersect(&self.physical(r));
+        let result = f(self);
+        self.clip = saved;
+        result
     }
 
     /// Whether colours are drawn dark.
@@ -146,12 +175,15 @@ impl Bitmap {
         if !self.dark {
             return c;
         }
-        let (from, to) = self.last_dark.get();
+        // the top bits of the product tell greys and tints of one colour apart
+        let place = c.0.wrapping_mul(0x9E37_79B1) >> (u32::BITS - DARKENED.ilog2());
+        let kept = &self.darkened[place as usize];
+        let (from, to) = kept.get();
         if from == c.0 {
             return Rgb(to);
         }
         let d = crate::color::darkened(c);
-        self.last_dark.set((c.0, d.0));
+        kept.set((c.0, d.0));
         d
     }
 
@@ -475,5 +507,18 @@ mod dark_tests {
         bmp.with_dark(false, |b| b.fill_rect(Rect::new(0, 0, 1, 1), white));
         assert_eq!(bmp.get_px(0, 0), Some(white));
         assert!(bmp.dark());
+    }
+
+    /// Many colours by turns, more than are kept: each comes out as `darkened` says.
+    #[test]
+    fn colours_by_turns_are_each_toned_right() {
+        let mut bmp = Bitmap::new(1, 1, Rgb::hex(0));
+        bmp.set_dark(true);
+        for _ in 0..2 {
+            for i in 0..300u32 {
+                let c = Rgb::hex((i * 0x01_0F07) & 0xFF_FFFF);
+                assert_eq!(bmp.tone(c), darkened(c), "{c:?}");
+            }
+        }
     }
 }

@@ -248,8 +248,10 @@ impl Buffer {
         {
             action = Some(Action::OpenLink(url));
         }
-        // released over the gutter, not from the scroll bar, reports the line there
-        if !self.sight.bar.captured() && x - view.r.x <= GUTTER {
+        // released over the gutter reports the line there, unless the scroll bar was held or
+        // text selected up to there
+        let selected = self.sight.selecting && self.sight.selection.is_some();
+        if !self.sight.bar.captured() && !selected && x - view.r.x <= GUTTER {
             let yt = ((y - view.r.y + self.origin(view) as i32 * view.ch) / view.ch)
                 .clamp(0, self.rows as i32 - 1);
             action = Some(Action::GutterClick(yt));

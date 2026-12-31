@@ -47,13 +47,34 @@ impl Control {
 
     /// `render_as` into `bmp`, which is made anew in its memory ([`Bitmap::reset`]).
     fn render_into(&self, fonts: ScaledFonts<'_>, dark: bool, bmp: &mut Bitmap) {
-        let dark = dark && !self.window().is_some_and(|w| w.light);
-        let fill = if dark { crate::color::darkened(self.color) } else { self.color };
+        let dark = self.drawn_dark(dark);
         let (w, h) = (self.rect.w.max(1) as u32, self.rect.h.max(1) as u32);
-        bmp.reset(w, h, fill, fonts.scale());
+        // a form draws all of itself; another control may leave its background to its parent
+        if self.is_window() && self.rect.w > 0 && self.rect.h > 0 {
+            bmp.reset_unfilled(w, h, fonts.scale());
+        } else {
+            let fill = if dark { crate::color::darkened(self.color) } else { self.color };
+            bmp.reset(w, h, fill, fonts.scale());
+        }
         bmp.set_dark(dark);
         self.paint(bmp, fonts, self.color);
         self.paint_popups(bmp, fonts, 0, 0);
+    }
+
+    fn drawn_dark(&self, dark: bool) -> bool {
+        dark && !self.window().is_some_and(|w| w.light)
+    }
+
+    /// Draws `part` of the form anew in `bmp`, which holds the form as it was drawn before in
+    /// this size and scale, without menus, open lists or hints over it. False if it does not.
+    pub(crate) fn render_part(&self, fonts: ScaledFonts<'_>, part: Rect, bmp: &mut Bitmap) -> bool {
+        let (w, h) = fonts.scale().size(self.rect.w.max(1) as u32, self.rect.h.max(1) as u32);
+        if (bmp.width(), bmp.height(), bmp.scale()) != (w, h, fonts.scale()) {
+            return false;
+        }
+        bmp.set_dark(self.drawn_dark(crate::color::dark()));
+        bmp.within(part, |b| self.paint(b, fonts, self.color));
+        true
     }
 
     /// Renders the form with the open popup menus of `menus` and the hints of `hint` above
@@ -132,12 +153,77 @@ impl Control {
             self.paint_rect(fonts)
         };
         bmp.with_clip(r, |b| {
+            if b.clipped_away() {
+                return;
+            }
             let inner = self.paint_self(b, fonts, bg);
             if self.ui.focused && self.ui.cues {
                 self.paint_focus(b, fonts);
             }
             self.paint_children(b, fonts, inner);
         });
+    }
+
+    /// Fills `r`, the control's own area, with its background; not where a child covers it (in
+    /// the main window form, panels and consoles lie over each other, each as large as it).
+    fn fill_uncovered(&self, bmp: &mut Bitmap, fonts: ScaledFonts<'_>, r: Rect, fill: Rgb) {
+        let mut over = Vec::new();
+        self.children_covering(fonts, (0, 0), r, &mut over);
+        let mut left = vec![r];
+        for c in over {
+            left = left.into_iter().flat_map(|l| without(l, c)).collect();
+        }
+        for l in left {
+            bmp.fill_rect(l, fill);
+        }
+    }
+
+    /// The parts of `clip` that the children (whose origin is at `(x, y)` there) draw every pixel
+    /// of, whatever was there before.
+    fn children_covering(
+        &self,
+        fonts: ScaledFonts<'_>,
+        (x, y): (i32, i32),
+        clip: Rect,
+        out: &mut Vec<Rect>,
+    ) {
+        for c in self.children_drawn() {
+            c.covering(fonts, (x, y), clip, out);
+        }
+    }
+
+    /// The children that are drawn: of tabs and stacks the page shown, else the visible ones.
+    fn children_drawn(&self) -> impl Iterator<Item = &Control> {
+        let (paged, page) = match self.kind {
+            Kind::Tabs(_) => (true, self.active_page()),
+            Kind::Stack(_) => (true, Some(self.page_index())),
+            _ => (false, None),
+        };
+        let shown =
+            move |(i, c): &(usize, &Control)| if paged { page == Some(*i) } else { c.visible };
+        self.children.iter().enumerate().filter(shown).map(|(_, c)| c)
+    }
+
+    /// The parts of `clip` that the control draws every pixel of ([`Self::children_covering`]).
+    fn covering(
+        &self,
+        fonts: ScaledFonts<'_>,
+        (x, y): (i32, i32),
+        clip: Rect,
+        out: &mut Vec<Rect>,
+    ) {
+        let r = self.paint_rect(fonts).offset(x, y).intersect(&clip);
+        if r.w <= 0 || r.h <= 0 {
+            return;
+        }
+        match &self.kind {
+            Kind::Console(_) | Kind::Dock(_) | Kind::StatusBar(_) => out.push(r),
+            Kind::Panel(p) if !panel_framed(p) => out.push(r),
+            Kind::Stack(_) | Kind::StackPage => {
+                self.children_covering(fonts, (x + self.rect.x, y + self.rect.y), r, out);
+            }
+            _ => {}
+        }
     }
 
     /// Where the control is drawn (and clipped), in its parent's coordinates: its rectangle
@@ -194,12 +280,13 @@ impl Control {
 
     /// The dotted focus rectangle of a focused control, in its coordinates.
     fn paint_focus(&self, bmp: &mut Bitmap, fonts: ScaledFonts<'_>) {
-        let r = Rect::new(0, 0, self.rect.w, self.rect.h);
-        let face = self.face(fonts.logical());
+        let r = Rect::new(0, 0, self.rect.w, self.paint_rect(fonts).h);
+        let face = self.scaled_face(fonts);
         let focus = match &self.kind {
             Kind::Button(_) | Kind::ColorButton => Some(theme::button_focus_rect(r)),
             Kind::CheckBox(_) | Kind::RadioButton(_) if !self.caption().is_empty() => {
-                Some(theme::check_focus_rect(r, self.state(), self.caption(), &face))
+                let (s, at) = (self.state(), fonts.scale());
+                Some(theme::check_focus_rect(r, s, self.caption(), &face, at))
             }
             Kind::Tabs(_) => self
                 .tab_rects(fonts)
@@ -214,16 +301,16 @@ impl Control {
 
     /// Draws the control itself in its own coordinates; returns the background for children.
     fn paint_self(&self, bmp: &mut Bitmap, fonts: ScaledFonts<'_>, bg: Rgb) -> Rgb {
-        let r = Rect::new(0, 0, self.rect.w, self.paint_height(fonts));
+        let r = Rect::new(0, 0, self.rect.w, self.paint_rect(fonts).h);
         let face = self.scaled_face(fonts);
         let fg = self.font.color;
         let s = self.state();
         match &self.kind {
             Kind::Window(_) => {
-                bmp.fill_rect(r, self.color);
+                self.fill_uncovered(bmp, fonts, r, self.color);
                 self.color
             }
-            Kind::Panel(p) => self.paint_panel(bmp, r, p, &face, bg),
+            Kind::Panel(p) => self.paint_panel(bmp, fonts, r, p, &face, bg),
             Kind::GroupBox(g) => {
                 // Themed group boxes draw only the frame and the caption.
                 let fill = if g.inherit_background { bg } else { self.color };
@@ -423,27 +510,10 @@ impl Control {
     }
 
     fn paint_children(&self, bmp: &mut Bitmap, fonts: ScaledFonts<'_>, bg: Rgb) {
-        let visible = |c: &&Control| c.visible;
-        match self.kind {
-            Kind::Tabs(_) => {
-                if let Some(i) = self.active_page() {
-                    self.children[i].paint(bmp, fonts, bg);
-                }
-                return;
+        for graphic in [true, false] {
+            for c in self.children_drawn().filter(|c| c.kind.is_graphic() == graphic) {
+                c.paint(bmp, fonts, bg);
             }
-            Kind::Stack(_) => {
-                if let Some(p) = self.children.get(self.page_index()) {
-                    p.paint(bmp, fonts, bg);
-                }
-                return;
-            }
-            _ => {}
-        }
-        for c in self.children.iter().filter(visible).filter(|c| c.kind.is_graphic()) {
-            c.paint(bmp, fonts, bg);
-        }
-        for c in self.children.iter().filter(visible).filter(|c| !c.kind.is_graphic()) {
-            c.paint(bmp, fonts, bg);
         }
     }
 
@@ -452,6 +522,7 @@ impl Control {
     fn paint_panel(
         &self,
         bmp: &mut Bitmap,
+        fonts: ScaledFonts<'_>,
         r: Rect,
         p: &widget::Panel,
         face: &Face,
@@ -460,11 +531,11 @@ impl Control {
         let fg = self.font.color;
         // With themes a panel shows its parent's background unless it has its own.
         let fill = if p.inherit_background || p.no_paint { bg } else { self.color };
-        let framed = p.outer_edge == widget::Edge::Sunken && !p.single_border;
+        let framed = panel_framed(p);
         if framed {
             theme::panel(bmp, r, fill);
         } else {
-            bmp.fill_rect(r, fill);
+            self.fill_uncovered(bmp, fonts, r, fill);
         }
         let mut edge = r;
         if p.single_border {
@@ -558,6 +629,27 @@ impl Control {
             }
         }
     }
+}
+
+/// Whether a panel is drawn with the theme's sunken frame.
+fn panel_framed(p: &widget::Panel) -> bool {
+    p.outer_edge == widget::Edge::Sunken && !p.single_border
+}
+
+/// What is left of `r` without `cut`: the strips above, below, left and right of it.
+fn without(r: Rect, cut: Rect) -> impl Iterator<Item = Rect> {
+    let c = r.intersect(&cut);
+    let parts = if c.w <= 0 || c.h <= 0 {
+        [r, Rect::default(), Rect::default(), Rect::default()]
+    } else {
+        [
+            Rect::new(r.x, r.y, r.w, c.y - r.y),
+            Rect::new(r.x, c.bottom(), r.w, r.bottom() - c.bottom()),
+            Rect::new(r.x, c.y, c.x - r.x, c.h),
+            Rect::new(c.right(), c.y, r.right() - c.right(), c.h),
+        ]
+    };
+    parts.into_iter().filter(|p| p.w > 0 && p.h > 0)
 }
 
 /// A bevel line (`TBevel`): two lines in the edge colours, dark ones when drawing dark.

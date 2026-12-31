@@ -101,11 +101,46 @@ pub(super) fn begin(proxy: EventLoopProxy) {
         let _ = sheet.replace_sync(STYLE);
         document().adopted_style_sheets().push(&sheet);
     }
+    if let Some(window) = web_sys::window() {
+        let mut handlers = Vec::new();
+        listen(&mut handlers, &window, "resize", false, |_: &Event| keep_in_page());
+        // (as long as the page)
+        handlers.into_iter().for_each(Closure::forget);
+    }
 }
 
 /// What the page has asked for since the last time.
 pub(super) fn take() -> Vec<(FormId, Request)> {
     PAGE.with_borrow_mut(|p| std::mem::take(&mut p.requests))
+}
+
+/// `request` comes again with the next [`take`].
+pub(super) fn keep(id: FormId, request: Request) {
+    PAGE.with_borrow_mut(|p| p.requests.push((id, request)));
+}
+
+/// Wakes the event loop if there are requests left ([`keep`]).
+pub(super) fn wake() {
+    PAGE.with_borrow(|p| {
+        if let Some(proxy) = p.proxy.as_ref().filter(|_| !p.requests.is_empty()) {
+            proxy.wake_up();
+        }
+    });
+}
+
+/// The page has another size: no frame stays out of reach.
+fn keep_in_page() {
+    let (w, h) = page_size();
+    PAGE.with_borrow(|p| {
+        for f in p.frames.values().filter(|f| f.element.class_name() != "paxon-main") {
+            let r = f.element.get_bounding_client_rect();
+            let (x, y) = (r.x().min(w - VISIBLE).max(VISIBLE - r.width()), r.y());
+            let y = y.min(h - VISIBLE / 2.0).max(0.0);
+            if (x, y) != (r.x(), r.y()) {
+                put(&f.element, x, y);
+            }
+        }
+    });
 }
 
 /// The program gets `event` of form `id` now.

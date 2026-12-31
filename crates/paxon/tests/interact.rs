@@ -295,7 +295,7 @@ fn dialog_results() {
 
     // mouse: pressed while over the button, a click when released over it
     let (x, y) = center(&form, overwrite::OVERWRITE);
-    assert!(ia.mouse_move(&mut form, &fonts, x, y));
+    assert!(ia.mouse_move(&mut form, &fonts, x, y).repaint);
     assert!(form.find(overwrite::OVERWRITE).unwrap().ui.hot);
     assert!(ia.mouse_down(&mut form, &fonts, x, y, MouseButton::Left, NONE).is_empty());
     assert!(form.find(overwrite::OVERWRITE).unwrap().ui.pressed);
@@ -715,9 +715,8 @@ fn main_window_bars_report_the_mouse() {
         ia.mouse_down(&mut form, &fonts, x, y, MouseButton::Left, NONE),
         vec![Event::MouseDown(main_win::INPUT_SPLITTER_BAR.into(), x, y)]
     );
-    ia.mouse_move(&mut form, &fonts, x, y - 20);
     assert_eq!(
-        ia.take_events(),
+        ia.mouse_move(&mut form, &fonts, x, y - 20).events,
         vec![Event::MouseMove(main_win::INPUT_SPLITTER_BAR.into(), x, y - 20)]
     );
     assert_eq!(
@@ -725,8 +724,7 @@ fn main_window_bars_report_the_mouse() {
         vec![Event::MouseUp(main_win::INPUT_SPLITTER_BAR.into(), x, y - 20)]
     );
     // without the button held nothing is reported
-    ia.mouse_move(&mut form, &fonts, x, y - 30);
-    assert!(ia.take_events().is_empty());
+    assert!(ia.mouse_move(&mut form, &fonts, x, y - 30).events.is_empty());
 }
 
 /// An up-down button with its buddy edit: the arrows and Up/Down in the buddy step its number
@@ -784,4 +782,44 @@ fn right_mouse_down_on_a_list_view() {
     // the left button gives no `RightMouseDown`
     let events = ia.mouse_down(&mut form, &fonts, x + 40, y + 8, MouseButton::Left, NONE);
     assert!(!events.iter().any(|e| matches!(e, Event::RightMouseDown(..))));
+}
+
+/// A button pressed beside the bars and released over one is no longer held.
+#[test]
+fn a_button_released_over_a_bar_is_released() {
+    let fonts = fonts();
+    let mut form = load(main_win::FORM, &fonts);
+    let mut ia = Interaction::new(&mut form);
+    let path = find_path(&form, main_win::CHANNEL_DOCK).unwrap();
+    let (dx, dy) = origin(&form, &path);
+    let dock = form.find(main_win::CHANNEL_DOCK).unwrap();
+    let face = widgets::menu::menu_face(&fonts);
+    let bar = widgets::menu::dock_bars(dock, &face, &fonts.assets())[0].rect();
+    let (x, y) = (dx + bar.x + 2, dy + bar.y + bar.h / 2);
+    let beside = dx + dock.rect.w - 2;
+    ia.mouse_down(&mut form, &fonts, beside, y, MouseButton::Left, NONE);
+    ia.mouse_up(&mut form, &fonts, x, y, MouseButton::Left, NONE);
+    assert!(ia.capture().is_none());
+}
+
+/// The item under the mouse is drawn raised, and as the others again once the mouse left it.
+#[test]
+fn a_bar_item_the_mouse_left_is_drawn_anew() {
+    let fonts = fonts();
+    let mut form = load(main_win::FORM, &fonts);
+    let mut ia = Interaction::new(&mut form);
+    // (the menu bar's first item)
+    let path = find_path(&form, main_win::TOP_DOCK).unwrap();
+    let (dx, dy) = origin(&form, &path);
+    let dock = form.find(main_win::TOP_DOCK).unwrap();
+    let face = widgets::menu::menu_face(&fonts);
+    let item = widgets::menu::dock_bars(dock, &face, &fonts.assets())[0].item_rects()[0];
+    let on = (dx + item.x + item.w / 2, dy + item.y + item.h / 2);
+    let away = (form.rect.w / 2, form.rect.h / 2);
+    ia.mouse_move(&mut form, &fonts, away.0, away.1);
+    let before = ia.render(&form, &fonts);
+    assert!(ia.mouse_move(&mut form, &fonts, on.0, on.1).repaint);
+    assert!(ia.render(&form, &fonts).pixels() != before.pixels());
+    assert!(ia.mouse_move(&mut form, &fonts, away.0, away.1).repaint);
+    assert!(ia.render(&form, &fonts).pixels() == before.pixels());
 }

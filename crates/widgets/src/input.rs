@@ -46,6 +46,35 @@ pub enum MouseButton {
     Middle,
 }
 
+/// What an input did, whoever got it: the menus, the open list of a combo box or a control.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Answer {
+    /// The input was used: it goes to nobody else.
+    pub handled: bool,
+    /// Something looks otherwise than before.
+    pub repaint: bool,
+    /// For the program.
+    pub events: Vec<Event>,
+}
+
+impl Answer {
+    /// An input that was used.
+    pub fn used(repaint: bool, events: Vec<Event>) -> Answer {
+        Answer { handled: true, repaint, events }
+    }
+
+    /// One that was used if it did something.
+    pub fn done(repaint: bool, events: Vec<Event>) -> Answer {
+        Answer { handled: repaint || !events.is_empty(), repaint, events }
+    }
+
+    /// With what else is to be drawn anew.
+    pub fn and_repaint(mut self, repaint: bool) -> Answer {
+        self.repaint |= repaint;
+        self
+    }
+}
+
 /// The control an event comes from: its name and, but for menu items (which are no controls),
 /// its identity. Two sources are equal when their names are (a test or the program names the
 /// event it expects); `id` tells controls of the same name apart.

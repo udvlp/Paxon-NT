@@ -13,8 +13,8 @@ use crate::scrollbar::{self, ScrollBar};
 use crate::widget::ComboBox;
 
 use super::{
-    COMBO_SEARCH_TIMEOUT, ComboState, ItemList, Press, Response, WHEEL_LINES, drop_count, inside,
-    is_editable, items, navigate, scroll_into_view, selected, set_combo_index,
+    COMBO_SEARCH_TIMEOUT, ComboState, ItemList, Press, Response, WHEEL_LINES, inside, is_editable,
+    items, navigate, page, scroll_into_view, selected, set_combo_index,
 };
 
 pub(super) const DROPDOWN_FRAME: Rgb = Rgb::hex(0x646464);
@@ -22,7 +22,8 @@ pub(super) const DROPDOWN_FRAME: Rgb = Rgb::hex(0x646464);
 /// Where the drop-down list of a combo box at `combo` appears (in the coordinates of
 /// `bounds`, the area it may cover, e.g. the form's client area): below the combo box with its
 /// width, up to `drop_count` items high; above it if it does not fit below and there is more
-/// room above.
+/// room above. Where it does not fit either way it is as many items high as do (at least one),
+/// the rest by its scroll bar.
 pub fn dropdown_rect(
     combo: Rect,
     count: usize,
@@ -30,10 +31,18 @@ pub fn dropdown_rect(
     face: &Face,
     bounds: Rect,
 ) -> Rect {
-    let h = dropdown_height(count, drop_count, face);
+    let full = dropdown_height(count, drop_count, face);
     let below = bounds.bottom() - combo.bottom();
     let above = combo.y - bounds.y;
-    let y = if h > below && above > below { combo.y - h } else { combo.bottom() };
+    let up = full > below && above > below;
+    let room = if up { above } else { below };
+    let h = if full > room {
+        let fit = (room - 2) / face.height().max(1);
+        dropdown_height(count, fit.max(1) as usize, face)
+    } else {
+        full
+    };
+    let y = if up { combo.y - h } else { combo.bottom() };
     let x = combo.x.min(bounds.right() - combo.w).max(bounds.x);
     Rect::new(x, y, combo.w, h)
 }
@@ -46,6 +55,18 @@ fn dropdown_height(count: usize, drop_count: usize, face: &Face) -> i32 {
 
 fn dropdown_list(rect: Rect, count: usize, face: &Face) -> ItemList {
     ItemList::new(rect.inflate(-1, -1), count, face.height())
+}
+
+/// Tells the open list the place it got (`rect` from `dropdown_rect`): the items it shows
+/// are what a page is, and the highlighted one is among them.
+pub fn dropdown_fit(cb: &ComboBox, st: &mut ComboState, rect: Rect, face: &Face) -> Response {
+    let page = dropdown_list(rect, items(cb).len(), face).page();
+    if st.page == Some(page) {
+        return Response::default();
+    }
+    st.page = Some(page);
+    let top = st.drop_hot.map_or(st.drop_top, |i| scroll_into_view(st.drop_top, i, page));
+    Response::repaint(std::mem::replace(&mut st.drop_top, top) != top)
 }
 
 /// Paints the open drop-down list into `rect` (from `dropdown_rect`): white, a frame of one
@@ -90,10 +111,19 @@ pub fn drop_open(cb: &mut ComboBox, st: &mut ComboState) -> Response {
         return Response::default();
     }
     cb.dropped = true;
-    st.drop_hot = selected(cb);
-    st.drop_top = st.drop_hot.map_or(0, |i| scroll_into_view(0, i, drop_count(cb)));
+    st.page = None;
+    st.drop_top = 0;
+    highlight(cb, st, selected(cb));
     st.vbar = ScrollBar::default();
     Response::repaint(true)
+}
+
+/// Highlights item `i` of the open list and scrolls it into view.
+fn highlight(cb: &ComboBox, st: &mut ComboState, i: Option<usize>) {
+    st.drop_hot = i;
+    if let Some(i) = i {
+        st.drop_top = scroll_into_view(st.drop_top, i, page(cb, st));
+    }
 }
 
 /// The edit of a combo box shows a new item: all its text selected (`CBN_SELCHANGE`).
@@ -237,7 +267,7 @@ pub fn combo_wheel_lines(
     if cb.dropped {
         st.wheel_rest = 0;
         // where the list is does not matter for how far it scrolls, only its height
-        let h = dropdown_height(count, drop_count(cb), face);
+        let h = dropdown_height(count, page(cb, st), face);
         let list = dropdown_list(Rect::new(0, 0, 0, h), count, face);
         let top = list.clamp_top((st.drop_top as i32).saturating_sub(lines).max(0) as usize);
         return Response::repaint(std::mem::replace(&mut st.drop_top, top) != top);
@@ -267,7 +297,7 @@ pub fn combo_wheel_lines(
 /// when open; Enter takes the highlighted item and closes, Escape closes.
 pub fn combo_key_down(cb: &mut ComboBox, st: &mut ComboState, key: Key, mods: Mods) -> Response {
     let count = items(cb).len();
-    let page = drop_count(cb);
+    let page = page(cb, st);
     if (mods.alt && matches!(key, Key::Down | Key::Up)) || (key == Key::F(4) && !mods.alt) {
         return if cb.dropped { drop_close(cb, st, true) } else { drop_open(cb, st) };
     }
@@ -280,12 +310,10 @@ pub fn combo_key_down(cb: &mut ComboBox, st: &mut ComboState, key: Key, mods: Mo
             Key::Escape => return drop_close(cb, st, false),
             _ => {}
         }
-        let top = st.drop_top;
-        let Some(i) = navigate(key, st.drop_hot, count, top, page.min(count)) else {
+        let Some(i) = navigate(key, st.drop_hot, count, st.drop_top, page.min(count)) else {
             return Response::default();
         };
-        st.drop_hot = Some(i);
-        st.drop_top = scroll_into_view(top, i, page);
+        highlight(cb, st, Some(i));
         return Response::repaint(true);
     }
     if is_editable(cb) && matches!(key, Key::Home | Key::End) {
@@ -342,11 +370,20 @@ fn with_combo_edit<T>(
     (out, changed)
 }
 
-/// After the user changed the text: `selected` is the item with that text, else `None`.
-fn index_from_text(cb: &mut ComboBox) {
+/// After the text changed: `selected` is the item with that text, else `None`.
+pub(super) fn index_from_text(cb: &mut ComboBox) {
     let text = cb.text.as_str().to_lowercase();
     let index = items(cb).iter().position(|s| s.to_lowercase() == text);
     cb.selected = index;
+}
+
+/// After the user changed the text: the selection goes with it, and in the open list the
+/// highlight, or Enter would put the item highlighted before in place of what was typed.
+fn text_changed(cb: &mut ComboBox, st: &mut ComboState) {
+    index_from_text(cb);
+    if cb.dropped {
+        highlight(cb, st, selected(cb));
+    }
 }
 
 fn edit_response(r: edit::Response, changed: bool) -> Response {
@@ -374,14 +411,15 @@ pub fn combo_text_key(
     }
     let (resp, changed) = with_combo_edit(cb, face, r, |ed| ed.key(key, mods, clip));
     if changed {
-        index_from_text(cb);
+        text_changed(cb, st);
     }
     edit_response(resp, changed)
 }
 
-/// Text typed into a combo box. With an edit and `auto_complete` (default), the text before the
-/// selection plus the typed text is completed to the first item starting with it, the
-/// completed part selected; else the edit takes the text. `DropDownList` selects the item
+/// Text typed into a combo box. With an edit and `auto_complete` (default), text typed at the end
+/// (also in place of a selection that reaches it) is completed with what is before it to the
+/// first item starting with it, the completed part selected; else the edit takes the text.
+/// `DropDownList` selects the item
 /// starting with the letters typed within half a second, else the next one starting with the
 /// letter.
 pub fn combo_text_input(
@@ -419,21 +457,14 @@ pub fn combo_text_input(
         });
         let Some(i) = found else { return Response::default() };
         if cb.dropped {
-            st.drop_hot = Some(i);
-            st.drop_top = scroll_into_view(st.drop_top, i, drop_count(cb));
+            highlight(cb, st, Some(i));
             return Response::repaint(true);
         }
         return Response::changed(set_combo_index(cb, Some(i)));
     }
-    if auto {
-        let current = cb.text.clone();
-        let (a, b) = cb.edit.selection();
-        let n = current.chars().count();
-        let filter: String = if a != b {
-            current.chars().take(a.min(n)).collect::<String>() + &typed
-        } else {
-            current + &typed
-        };
+    let (a, b) = cb.edit.selection();
+    if auto && b >= cb.text.chars().count() {
+        let filter: String = cb.text.chars().take(a).collect::<String>() + &typed;
         let lower = filter.to_lowercase();
         let found = items(cb).iter().position(|s| s.to_lowercase().starts_with(&lower));
         if let Some(i) = found {
@@ -449,15 +480,14 @@ pub fn combo_text_input(
             let index_changed = selected(cb) != Some(i);
             cb.selected = Some(i);
             if cb.dropped {
-                st.drop_hot = Some(i);
-                st.drop_top = scroll_into_view(st.drop_top, i, drop_count(cb));
+                highlight(cb, st, Some(i));
             }
             return Response::changed(changed || index_changed);
         }
     }
     let (resp, changed) = with_combo_edit(cb, face, r, |ed| ed.input(&typed));
     if changed {
-        index_from_text(cb);
+        text_changed(cb, st);
     }
     edit_response(resp, changed)
 }
@@ -509,6 +539,11 @@ pub fn combo_release(cb: &mut ComboBox, r: Rect, face: &Face, button: MouseButto
     }
     let (resp, _) = with_combo_edit(cb, face, r, |ed| ed.mouse_up());
     edit_response(resp, false)
+}
+
+/// The caret of a combo box's edit in `r` (the combo box's rectangle).
+pub fn combo_caret_rect(cb: &ComboBox, r: Rect, face: &Face) -> Rect {
+    edit::caret_rect(&cb.text, &cb.edit, &combo_options(cb), face, combo_edit_area(r))
 }
 
 /// Paints the text of a combo box's edit (`DropDown`) with selection and caret over what

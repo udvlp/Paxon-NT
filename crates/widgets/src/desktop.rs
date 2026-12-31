@@ -133,6 +133,34 @@ mod x11 {
         Some(FactorSource::x11(env.as_deref(), font_dpi, factor))
     }
 
+    /// The size of the part of the X screen that the monitor `crtc` shows, turned as its picture
+    /// is. None on Wayland, or without the RandR library.
+    pub fn monitor_size<D: HasDisplayHandle + ?Sized>(d: &D, crtc: u64) -> Option<(i32, i32)> {
+        let RawDisplayHandle::Xlib(h) = d.display_handle().ok()?.as_raw() else { return None };
+        let display: *mut Display = h.display?.as_ptr().cast();
+        let randr = x11_dl::xrandr::Xrandr::open().ok()?;
+        XLIB.with(|xlib| {
+            let xlib = xlib.as_ref()?;
+            // SAFETY: the display is winit's open connection; what the library returns is checked
+            // for null, only read, and freed once.
+            unsafe {
+                let root = (xlib.XDefaultRootWindow)(display);
+                let resources = (randr.XRRGetScreenResourcesCurrent)(display, root);
+                if resources.is_null() {
+                    return None;
+                }
+                let info = (randr.XRRGetCrtcInfo)(display, resources, crtc as c_ulong);
+                let size = (!info.is_null()).then(|| {
+                    let size = ((*info).width as i32, (*info).height as i32);
+                    (randr.XRRFreeCrtcInfo)(info);
+                    size
+                });
+                (randr.XRRFreeScreenResources)(resources);
+                size.filter(|&(w, h)| w > 0 && h > 0)
+            }
+        })
+    }
+
     /// The mouse position relative to the client area of `w` (physical pixels), asked of the
     /// X server: right also while another program drags something over the window.
     pub fn pointer_in(w: &dyn Window) -> Option<PhysicalPosition<f64>> {
@@ -356,11 +384,61 @@ where
     crate::scale::FactorSource::Display
 }
 
+/// What the desktop prefers, asked in a thread of its own: the programs asked may take seconds.
+#[cfg(all(unix, not(target_os = "macos")))]
+pub(crate) mod dark {
+    use std::sync::{Condvar, Mutex};
+    use std::time::Duration;
+
+    #[derive(Clone, Copy)]
+    struct State {
+        /// The last answer; None before the first one.
+        known: Option<bool>,
+        asking: bool,
+    }
+
+    static STATE: Mutex<State> = Mutex::new(State { known: None, asking: false });
+    static ANSWERED: Condvar = Condvar::new();
+    /// How long the first window waits for the answer, so that it does not open light and turn
+    /// dark.
+    const FIRST: Duration = Duration::from_millis(500);
+
+    /// Whether to draw dark, as far as known, light until then; `changed` is called from another
+    /// thread when it turns out otherwise ([`known`]).
+    pub fn ask(changed: impl FnOnce() + Send + 'static) -> bool {
+        let Ok(mut state) = STATE.lock() else { return false };
+        let shown = state.known;
+        if !std::mem::replace(&mut state.asking, true) {
+            std::thread::spawn(move || {
+                let answer = super::prefers_dark().unwrap_or(false);
+                let Ok(mut state) = STATE.lock() else { return };
+                let before = state.known.replace(answer);
+                state.asking = false;
+                drop(state);
+                ANSWERED.notify_all();
+                if before != Some(answer) {
+                    changed();
+                }
+            });
+        }
+        if let Some(dark) = shown {
+            return dark;
+        }
+        let waited = ANSWERED.wait_timeout_while(state, FIRST, |s| s.known.is_none());
+        waited.is_ok_and(|(s, _)| s.known == Some(true))
+    }
+
+    /// The last answer.
+    pub fn known() -> Option<bool> {
+        STATE.lock().ok()?.known
+    }
+}
+
 /// Whether the desktop prefers dark colours, where winit cannot tell (Linux): the desktop
 /// portal's `org.freedesktop.appearance color-scheme` (GNOME, KDE and others), else GNOME's
 /// `color-scheme` setting. None if neither answers or there is no preference.
 #[cfg(all(unix, not(target_os = "macos")))]
-pub fn prefers_dark() -> Option<bool> {
+fn prefers_dark() -> Option<bool> {
     use std::process::{Command, Stdio};
     let run = |program: &str, args: &[&str]| -> Option<String> {
         let out =
@@ -416,6 +494,8 @@ fn gnome_scheme(value: &str) -> Option<bool> {
 
 // Makes a dialog belong to its owner where winit cannot: on X11 transient for it. Nothing
 // elsewhere (macOS and Wayland give it its owner as the parent when it is created).
+#[cfg(all(unix, not(target_os = "macos")))]
+pub(crate) use x11::monitor_size;
 #[cfg(all(unix, not(target_os = "macos")))]
 pub use x11::transient_for as set_owner;
 

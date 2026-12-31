@@ -200,7 +200,14 @@ impl ApplicationHandler for Viewer {
                     return;
                 };
                 // a frame the system does not take is lost; the next redraw tries again
-                let _ = present(surface, window.surface_size(), &self.image, 0, color::BTN_FACE.0);
+                let _ = present(
+                    surface,
+                    window.surface_size(),
+                    &self.image,
+                    0,
+                    color::BTN_FACE.0,
+                    None,
+                );
             }
             _ => {}
         }

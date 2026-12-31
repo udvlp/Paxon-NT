@@ -239,7 +239,7 @@ fn listbox_mouse() {
     assert!(out.repaint && !out.changed);
     assert_eq!(st.top, 1);
     let later = Instant::now() + scrollbar::REPEAT_DELAY;
-    assert!(listbox_repeat(later, &obj, &mut st, r, &face, 120 - 9, 97 - 5).repaint);
+    assert!(listbox_repeat(later, &mut obj, &mut ui, &mut st, r, &face, 111, 92).repaint);
     assert_eq!(st.top, 2);
     listbox_mouse_up(&mut ui, &mut st, MouseButton::Left);
     assert!(st.vbar.mouse_leave());
@@ -1651,4 +1651,101 @@ fn too_wide_cells_and_headers_end_in_an_ellipsis() {
     // what fits stays as it is
     assert_eq!(theme::end_ellipsis("Wert 1", 88, &face), "Wert 1");
     assert_eq!(theme::end_ellipsis(long, 2, &face), "E...");
+}
+
+/// What is typed while the list is open stays: Enter takes the item typed, not the one that was
+/// highlighted before.
+#[test]
+fn enter_in_an_open_list_keeps_what_was_typed() {
+    let Some(fonts) = fonts() else { return };
+    let (face, r) = (face(&fonts), Rect::new(0, 0, 120, 21));
+    let mut cb = combo(ComboStyle::DropDown, 12, 3);
+    cb.text = "Port 3".into();
+    let mut st = ComboState::default();
+    drop_open(&mut cb, &mut st);
+    assert_eq!(st.drop_hot, Some(3));
+    cb.edit.select_all(&cb.text);
+    combo_text_input(&mut cb, &mut st, r, &face, "DB0X");
+    assert_eq!((cb.text.as_str(), st.drop_hot), ("DB0X", None));
+    combo_key_down(&mut cb, &mut st, Key::Enter, Mods::default());
+    assert_eq!((cb.text.as_str(), selected(&cb), cb.dropped), ("DB0X", None, false));
+    // an item typed whole is highlighted and in view
+    drop_open(&mut cb, &mut st);
+    cb.auto_complete = false;
+    cb.edit.select_all(&cb.text);
+    combo_text_input(&mut cb, &mut st, r, &face, "port 11");
+    assert_eq!((st.drop_hot, st.drop_top), (Some(11), 4));
+}
+
+/// A text the program sets is no longer the item selected before: selecting that item takes its
+/// text again. (`Interaction` and the program go through `Control`.)
+#[test]
+fn a_text_set_by_the_program_changes_the_selected_item() {
+    let mut cb = combo(ComboStyle::DropDown, 3, 0);
+    cb.text = "Port 0".into();
+    set_combo_text(&mut cb, "X");
+    assert_eq!(selected(&cb), None);
+    assert!(set_combo_index(&mut cb, Some(0)));
+    assert_eq!(cb.text, "Port 0");
+    set_combo_text(&mut cb, "Port 2");
+    assert_eq!(selected(&cb), Some(2));
+    // the same index with another text, as a program may leave them
+    cb.text = "Y".into();
+    assert!(set_combo_index(&mut cb, Some(2)));
+    assert_eq!(cb.text, "Port 2");
+    assert!(!set_combo_index(&mut cb, Some(2)));
+}
+
+/// Text typed inside the text goes where the caret is, also when an item begins with the text.
+#[test]
+fn a_combo_box_completes_only_what_is_typed_at_the_end() {
+    let Some(fonts) = fonts() else { return };
+    let (face, r) = (face(&fonts), Rect::new(0, 0, 120, 21));
+    let mut cb = combo(ComboStyle::DropDown, 3, -1);
+    cb.items = vec!["DB0ABC".into()];
+    cb.text = "DBA".into();
+    (cb.edit.caret, cb.edit.anchor) = (2, 2);
+    combo_text_input(&mut cb, &mut Default::default(), r, &face, "0");
+    assert_eq!((cb.text.as_str(), cb.edit.caret), ("DB0A", 3));
+}
+
+/// A list with no room for all its items above or below ends at the window's edge and scrolls;
+/// the item the keys go to stays in view.
+#[test]
+fn a_long_list_stays_in_the_window() {
+    let Some(fonts) = fonts() else { return };
+    let face = face(&fonts);
+    let bounds = Rect::new(0, 0, 300, 210);
+    for y in [0, 60, 89, 120, 187, 205] {
+        let r = dropdown_rect(Rect::new(12, y, 103, 23), 20, 40, &face, bounds);
+        assert!(r.y >= 0 || r.h == face.height() + 2, "{y}: {r:?}");
+        assert!(r.bottom() <= bounds.bottom() || r.h == face.height() + 2, "{y}: {r:?}");
+    }
+    let mut cb = combo(ComboStyle::DropDownList, 20, 19);
+    cb.drop_count = 40;
+    let mut st = ComboState::default();
+    drop_open(&mut cb, &mut st);
+    let rect = dropdown_rect(Rect::new(12, 89, 103, 23), 20, 40, &face, bounds);
+    dropdown_fit(&cb, &mut st, rect, &face);
+    let page = st.page.unwrap();
+    assert!((1..20).contains(&page));
+    assert_eq!(st.drop_top, 20 - page);
+    combo_key_down(&mut cb, &mut st, Key::Home, Mods::default());
+    assert_eq!((st.drop_hot, st.drop_top), (Some(0), 0));
+    for _ in 0..page {
+        combo_key_down(&mut cb, &mut st, Key::Down, Mods::default());
+    }
+    assert_eq!((st.drop_hot, st.drop_top), (Some(page), 1));
+}
+
+/// An item added to a sorted list with several selected ones leaves the same ones selected.
+#[test]
+fn add_item_keeps_the_marked_items() {
+    let mut lb =
+        listbox_with(&["b", "d", "f"], 2, |lb| (lb.sorted, lb.multi_select) = (true, true));
+    lb.list.marked = [0, 2].into();
+    lb.list.anchor = Some(2);
+    assert_eq!(add_item(&mut lb, "c"), 1);
+    assert_eq!(lb.list.marked, [0, 3].into());
+    assert_eq!((selected(&lb), lb.list.anchor), (Some(3), Some(3)));
 }

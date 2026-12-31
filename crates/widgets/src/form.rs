@@ -436,20 +436,12 @@ impl Control {
     /// Sets the text of an edit, memo or combo box; in a memo CR LF, CR and LF break lines.
     /// A text other than the one it has starts the editing anew (`WM_SETTEXT`): caret and
     /// scroll position at the start, nothing to undo. The same text changes nothing (as
-    /// Delphi's `TControl.SetText`).
+    /// Delphi's `TControl.SetText`). In a combo box with an edit the item of that text is the
+    /// selected one.
     pub fn set_text(&mut self, text: &str) {
         match &mut self.kind {
-            Kind::Edit(e) => {
-                let old = std::mem::take(&mut e.text);
-                crate::edit::set_text(e, text);
-                if e.text != old {
-                    e.state.reset();
-                }
-            }
-            Kind::ComboBox(cb) if cb.text != text => {
-                cb.text = text.to_string();
-                cb.edit.reset();
-            }
+            Kind::Edit(e) => crate::edit::set_text(e, text),
+            Kind::ComboBox(cb) => crate::lists::set_combo_text(cb, text),
             _ => {}
         }
     }

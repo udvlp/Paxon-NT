@@ -106,3 +106,23 @@ fn a_group_ends_its_line_at_a_check_box() {
     assert_eq!(with.get(150, line), bare.get(150, line));
     assert_eq!(with.get(4, line), bare.get(4, line));
 }
+
+/// A page squeezed to nothing in a window made small has its controls where they were once the
+/// window is large again.
+#[test]
+fn a_page_squeezed_to_nothing_keeps_its_layout() {
+    let fonts = Fonts::new(None, &[]);
+    let mut t = Control::new("T", Kind::Tabs(widget::Tabs::default()), Rect::new(0, 0, 300, 200));
+    t.child("P", Kind::TabPage(widget::TabPage::default()), Rect::default(), |p| {
+        p.child("B", Kind::Button(widget::Button::default()), Rect::new(200, 140, 75, 23), |b| {
+            b.anchors = Anchors { left: false, top: false, right: true, bottom: true }
+        })
+    });
+    t.layout(&fonts);
+    let before = t.find("B").unwrap().rect;
+    for (w, h) in [(300, 10), (300, 36), (5, 200), (0, 0)] {
+        t.set_size(w, h, &fonts);
+        t.set_size(300, 200, &fonts);
+        assert_eq!(t.find("B").unwrap().rect, before, "{w} × {h}");
+    }
+}

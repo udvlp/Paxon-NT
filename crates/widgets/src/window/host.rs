@@ -26,8 +26,8 @@ use super::paint::{form_border, new_surface, paint_form};
 #[cfg(windows)]
 use super::placement::hwnd;
 use super::placement::{
-    monitor_rect, normal_rect, onto_monitor, outer_rect, place, saved_scale, share_of,
-    window_buttons, work_area,
+    ScreenRect, monitor_rect, normal_rect, onto_monitor, outer_rect, place, position_there,
+    saved_scale, scale_at, share_of, size_there, window_buttons, work_area,
 };
 use super::{
     AppEvent, Appearance, CARET_BLINK, Error, Flash, Flow, FormId, Surface, WHEEL_LINES, closes,
@@ -79,6 +79,9 @@ pub(super) struct FormWindow {
     pub(super) focused: bool,
     /// Whether the caret is shown in this blink phase (to be passed to painting).
     pub(super) caret_visible: bool,
+    /// A new frame is asked for, and that for nothing but the caret (`blink`).
+    pub(super) redraw: bool,
+    pub(super) blink: bool,
     pub(super) next_blink: Instant,
     /// Alt is down and nothing else was pressed since: releasing it enters menu mode.
     pub(super) alt_alone: bool,
@@ -91,7 +94,7 @@ pub(super) struct FormWindow {
     on_top: bool,
     /// The outer rectangle while neither maximized nor minimized (physical pixels), as
     /// `GetWindowPlacement` gives `rcNormalPosition`.
-    normal: Option<Rect>,
+    normal: Option<ScreenRect>,
     /// Whether `normal` has the window's real position: Wayland tells a window only its size.
     placed: bool,
     /// The outer size asked for while the frame was not known yet (X11).
@@ -210,6 +213,20 @@ impl FormWindow {
         (at(p.x), at(p.y))
     }
 
+    /// Asks for the window to be drawn anew.
+    pub(super) fn redraw(&mut self) {
+        self.blink = false;
+        self.redraw = true;
+        self.window.request_redraw();
+    }
+
+    /// The caret comes or goes: asks for it to be drawn, if nothing else is.
+    pub(super) fn blink(&mut self) {
+        self.caret_visible = !self.caret_visible;
+        self.blink = !self.redraw;
+        self.window.request_redraw();
+    }
+
     /// The caret is shown again and blinks from now (as `SetCaretPos` does after input).
     pub(super) fn restart_caret(&mut self) {
         self.caret_visible = true;
@@ -265,6 +282,9 @@ pub(super) struct Host<'f, H> {
     /// The appearance the program chose (`Context::set_appearance`); None: never chosen, the
     /// colours stay as `color::set_dark` left them and the frames follow the system.
     pub(super) appearance: Option<Appearance>,
+    /// Wakes the event loop from other threads.
+    #[cfg(all(unix, not(target_os = "macos")))]
+    pub(super) proxy: winit::event_loop::EventLoopProxy,
 }
 
 impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
@@ -413,6 +433,8 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
                 cursor: CursorIcon::Default,
                 focused,
                 caret_visible: true,
+                redraw: true,
+                blink: false,
                 next_blink: Instant::now() + CARET_BLINK,
                 alt_alone: false,
                 blocked: false,
@@ -559,7 +581,14 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
         let owner = slot.owner.and_then(|o| self.windows.get(&o));
         let mut wanted_outer = None;
         let outer = window.outer_size();
-        let screen = monitor.and_then(monitor_rect);
+        let position = fw.placement;
+        // where a window centred over the main window goes, else the monitor of its owner
+        let over_main = match position {
+            Placement::CenterOnMain => self.windows.get(&self.main),
+            _ => None,
+        };
+        let at_main = over_main.and_then(|m| m.window.current_monitor());
+        let screen = at_main.as_ref().or(monitor).and_then(|m| monitor_rect(el, m));
         // a form without a window yet (opened in AppEvent::Starting): where it will be, at its
         // stored position or else (roughly) in the middle of the screen
         let planned = |f: FormId| {
@@ -581,7 +610,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
                     (s.x + (s.w - w) / 2, s.y + (s.h - h) / 2)
                 }
             };
-            Some(Rect::new(x, y, w, h))
+            Some(ScreenRect::new(x, y, w, h))
         };
         let main = match self.windows.get(&self.main) {
             Some(m) => outer_rect(&*m.window),
@@ -592,7 +621,6 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
             (None, Some(o)) => planned(o),
             (None, None) => None,
         };
-        let position = fw.placement;
         // a share of the work area: that outer size with the real frame, centred on it
         if let Placement::WorkArea { num, den } = position
             && let Some(r) = work_area(screen).map(|a| share_of(a, num, den))
@@ -611,15 +639,15 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
                 (k(iw), k(ih))
             };
             let _ = window.request_surface_size(PhysicalSize::new(iw, ih).into());
-            window.set_outer_position(PhysicalPosition::new(r.x, r.y).into());
+            window.set_outer_position(position_there(r.x, r.y, guess));
         }
         let outer = (outer.width as i32, outer.height as i32);
         // a stored place: at the scale stored with it (without one: that of the monitor it
         // was stored on, as far as the position tells), else on the monitor nearest to it
-        let monitors: Vec<(Rect, Scale)> = match position.saved() {
+        let monitors: Vec<(ScreenRect, Scale)> = match position.saved() {
             Some(_) => el
                 .available_monitors()
-                .filter_map(|m| Some((monitor_rect(&m)?, display_scale(el, m.scale_factor()))))
+                .filter_map(|m| Some((monitor_rect(el, &m)?, display_scale(el, m.scale_factor()))))
                 .collect(),
             None => Vec::new(),
         };
@@ -627,10 +655,20 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
             Some((x, y)) => saved_scale(x, y, position.saved_scale(), scale, &monitors),
             None => scale,
         };
-        if let Some((mut x, mut y)) = place(position, outer, place_scale, owner_rect, main, screen)
+        // the scale the window has once it is there: it grows or shrinks with the move to a
+        // monitor of another scale, its corner stays
+        let mut there = match (position, over_main, owner) {
+            (Placement::Saved { .. }, ..) => place_scale,
+            (Placement::CenterOnMain, Some(w), _) | (Placement::CenterOnOwner, _, Some(w)) => {
+                w.scale
+            }
+            _ => guess,
+        };
+        if let Some((mut x, mut y)) =
+            place(position, size_there(outer, scale, there), place_scale, owner_rect, main, screen)
         {
             if position.saved().is_some() {
-                let monitors: Vec<Rect> = monitors.iter().map(|&(m, _)| m).collect();
+                let rects: Vec<ScreenRect> = monitors.iter().map(|&(m, _)| m).collect();
                 // Windows: the side of the frame, its invisible resize border included, may
                 // stick out (a window at the screen's edge or snapped begins left of it)
                 let frame = if cfg!(windows) {
@@ -638,9 +676,13 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
                 } else {
                     0
                 };
-                (x, y) = onto_monitor(Rect::new(x, y, outer.0, outer.1), &monitors, frame);
+                let (px, py) = (x, y);
+                (x, y) = onto_monitor(ScreenRect::new(x, y, outer.0, outer.1), &rects, frame);
+                if (x, y) != (px, py) {
+                    there = scale_at(x, y, &monitors).unwrap_or(there);
+                }
             }
-            window.set_outer_position(PhysicalPosition::new(x, y).into());
+            window.set_outer_position(position_there(x, y, there));
         }
         wanted_outer
     }
@@ -674,15 +716,46 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
         let dark = match a {
             Appearance::Light => false,
             Appearance::Dark => true,
-            Appearance::System => system_dark(el),
+            Appearance::System => self.system_dark(el),
         };
+        self.draw_dark(a, dark);
+    }
+
+    /// Whether the system is set to dark colours: as winit tells (Windows, macOS), on Linux as
+    /// the desktop's colour scheme says; light where nothing tells.
+    fn system_dark(&self, el: &dyn ActiveEventLoop) -> bool {
+        match el.system_theme() {
+            Some(t) => t == Theme::Dark,
+            #[cfg(all(unix, not(target_os = "macos")))]
+            None => {
+                let proxy = self.proxy.clone();
+                crate::desktop::dark::ask(move || proxy.wake_up())
+            }
+            #[cfg(not(all(unix, not(target_os = "macos"))))]
+            None => false,
+        }
+    }
+
+    /// The desktop's answer came after the windows were drawn (`system_dark`).
+    #[cfg(all(unix, not(target_os = "macos")))]
+    pub(super) fn dark_answered(&mut self, el: &dyn ActiveEventLoop) {
+        if self.appearance == Some(Appearance::System)
+            && el.system_theme().is_none()
+            && let Some(dark) = crate::desktop::dark::known().filter(|&d| d != crate::color::dark())
+        {
+            self.draw_dark(Appearance::System, dark);
+        }
+    }
+
+    /// Draws in the dark or the light colours, the frames as the appearance `a` says.
+    fn draw_dark(&mut self, a: Appearance, dark: bool) {
         crate::color::set_dark(dark);
         #[cfg(target_family = "wasm")]
         super::web::set_dark(dark);
         let theme = frame_theme(a, dark);
-        for w in self.windows.values() {
+        for w in self.windows.values_mut() {
             w.window.set_theme(theme);
-            w.window.request_redraw();
+            w.redraw();
         }
     }
 
@@ -693,7 +766,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
             crate::color::set_dark(theme == Theme::Dark);
             #[cfg(target_family = "wasm")]
             super::web::set_dark(theme == Theme::Dark);
-            self.redraw_all();
+            self.windows.values_mut().for_each(FormWindow::redraw);
         }
     }
 
@@ -756,6 +829,16 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
             }
             let Some(closed) = self.forms.settle_close() else { break };
             let owner = closed.last().and_then(|c| c.owner);
+            // whether the user is in another window of the program, which goes on having the
+            // keys when a window closes by itself (a transfer is through)
+            let gone = |id: FormId| closed.iter().any(|c| c.id == id);
+            let had_focus =
+                self.windows.iter().any(|(&id, w)| gone(id) && (w.focused || w.window.has_focus()));
+            let elsewhere = !had_focus
+                && self
+                    .windows
+                    .iter()
+                    .any(|(&id, w)| w.focused && !gone(id) && self.forms.blocker(id).is_none());
             // enable the owner before its dialog goes, so that Windows activates it
             self.update_blocked();
             let mut notify = Vec::new();
@@ -780,7 +863,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
                 let next = self.forms.blocker(o).unwrap_or(o);
                 if !active && self.forms.front.is_empty() {
                     self.forms.ask_attention(next);
-                } else if let Some(w) = self.windows.get(&next) {
+                } else if !elsewhere && let Some(w) = self.windows.get(&next) {
                     to_front(&*w.window, next);
                 }
             }
@@ -844,6 +927,11 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
                 continue;
             }
             f.blocked = blocked;
+            // what the page asked of it meanwhile comes now
+            #[cfg(target_family = "wasm")]
+            if !blocked {
+                super::web::wake();
+            }
             #[cfg(windows)]
             {
                 use winit::platform::windows::WindowExtWindows;
@@ -853,13 +941,17 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
                 s.interaction.blocked(&mut s.root, self.fonts);
                 f.alt_alone = false;
             }
-            f.window.request_redraw();
+            f.redraw();
         }
     }
 
-    pub(super) fn redraw_all(&self) {
-        for f in self.windows.values() {
-            f.window.request_redraw();
+    /// The windows of the forms that may have changed since they were drawn (`Forms::get_mut`)
+    /// are drawn anew.
+    pub(super) fn redraw_changed(&mut self) {
+        for (&id, f) in &mut self.windows {
+            if self.forms.get(id).is_some_and(|s| s.changed) {
+                f.redraw();
+            }
         }
     }
 
@@ -889,7 +981,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
             }
         }
         self.settle(el);
-        self.redraw_all();
+        self.redraw_changed();
     }
 
     /// Repaints after input and hands the events on (the controls' state may have changed).
@@ -906,8 +998,8 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
             events.splice(0..0, moved);
         }
         if events.is_empty() {
-            if let Some(f) = self.windows.get(&id) {
-                f.window.request_redraw();
+            if let Some(f) = self.windows.get_mut(&id) {
+                f.redraw();
             }
         } else {
             self.dispatch(el, id, events);
@@ -915,10 +1007,12 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
     }
 
     pub(super) fn paint(&mut self, id: FormId) {
-        let (Some(s), Some(f)) = (self.forms.get_mut(id), self.windows.get_mut(&id)) else {
+        let (Some(s), Some(f)) = (self.forms.slot(id), self.windows.get_mut(&id)) else {
             return;
         };
-        paint_form(self.fonts, s, f);
+        f.redraw = false;
+        let blink = std::mem::take(&mut f.blink);
+        paint_form(self.fonts, s, f, blink);
     }
 
     /// The window's client area changed: the form takes the new logical size.
@@ -933,7 +1027,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
         let inside = |n: u32| (sc.logical(n.min(i32::MAX as u32) as i32) - 2 * f.border).max(1);
         s.root.set_size(inside(size.width), inside(size.height), self.fonts);
         f.update_cursor(&s.root, &s.interaction, self.fonts);
-        f.window.request_redraw();
+        f.redraw();
     }
 
     pub(super) fn key(&mut self, el: &dyn ActiveEventLoop, id: FormId, event: KeyEvent) {
@@ -947,7 +1041,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
                 && std::mem::take(&mut f.alt_alone)
                 && s.interaction.alt_tap(&mut s.root, self.fonts)
             {
-                f.window.request_redraw();
+                f.redraw();
             }
             // buttons click when Space is released
             if let Some(k) = named_key(&event.logical_key) {
@@ -975,7 +1069,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
             match self.call(id, AppEvent::KeyDown(k, mods)) {
                 f if used_up(f) => {
                     self.settle(el);
-                    self.redraw_all();
+                    self.redraw_changed();
                     return;
                 }
                 Flow::Continue | Flow::UsedUp | Flow::StayOpen | Flow::TakeDrop => {}
@@ -1032,7 +1126,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
             match self.call(id, AppEvent::ZoomWheel(n as i32)) {
                 f if used_up(f) => {
                     self.settle(el);
-                    self.redraw_all();
+                    self.redraw_changed();
                     return;
                 }
                 Flow::Continue | Flow::UsedUp | Flow::StayOpen | Flow::TakeDrop => {}
@@ -1051,14 +1145,16 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
             f.wheel -= lines;
             lines
         };
-        let (Some(s), Some(f)) = (self.forms.get_mut(id), self.windows.get_mut(&id)) else {
+        let (Some(s), Some(f)) = (self.forms.slot(id), self.windows.get_mut(&id)) else {
             return;
         };
         if lines != 0.0
             && let Some((x, y)) = f.mouse
-            && let Some(events) = s.interaction.wheel(&mut s.root, self.fonts, x, y, lines as i32)
         {
-            self.after_input(el, id, events);
+            let answer = s.interaction.wheel(&mut s.root, self.fonts, x, y, lines as i32);
+            if answer.repaint || answer.handled {
+                self.after_input(el, id, answer.events);
+            }
         }
     }
 
@@ -1139,18 +1235,6 @@ fn enable_ime(window: &dyn Window) {
     }
 }
 
-/// Whether the system is set to dark colours: as winit tells (Windows, macOS), on Linux as the
-/// desktop's colour scheme says; light where nothing tells.
-fn system_dark(el: &dyn ActiveEventLoop) -> bool {
-    match el.system_theme() {
-        Some(t) => t == Theme::Dark,
-        #[cfg(all(unix, not(target_os = "macos")))]
-        None => crate::desktop::prefers_dark().unwrap_or(false),
-        #[cfg(not(all(unix, not(target_os = "macos"))))]
-        None => false,
-    }
-}
-
 /// The theme of the windows' frames for appearance `a` (`dark`: the colours drawn): None
 /// follows the system where winit can (and then tells of changes); on Linux, where it cannot,
 /// the frames take the colours drawn.
@@ -1207,21 +1291,24 @@ fn size_window(
         let size = |v: Option<i32>, frame: i64, none: i64| {
             v.map_or(none, |v| (scale.px(v) as i64 - frame).max(1)) as u32
         };
+        // in points: winit turns them into the pixels of the monitor the window is on, also
+        // after it has moved to one of another scale
+        let points = |w: u32, h: u32| {
+            PhysicalSize::new(w, h).to_logical::<f64>(window.scale_factor()).into()
+        };
         // never above the form's own size: Delphi's limits hold Windows' frame, which a
         // frame drawn by the program (Wayland) does not have
         if min_w.is_some() || min_h.is_some() {
-            window.set_min_surface_size(Some(
-                PhysicalSize::new(
-                    size(min_w, fw, 1).min(wanted.width),
-                    size(min_h, fh, 1).min(wanted.height),
-                )
-                .into(),
-            ));
+            window.set_min_surface_size(Some(points(
+                size(min_w, fw, 1).min(wanted.width),
+                size(min_h, fh, 1).min(wanted.height),
+            )));
         }
         if max_w.is_some() || max_h.is_some() {
-            window.set_max_surface_size(Some(
-                PhysicalSize::new(size(max_w, fw, 1 << 15), size(max_h, fh, 1 << 15)).into(),
-            ));
+            window.set_max_surface_size(Some(points(
+                size(max_w, fw, 1 << 15),
+                size(max_h, fh, 1 << 15),
+            )));
         }
     }
     wanted_outer

@@ -179,6 +179,18 @@ impl App {
         if events.is_empty() {
             return;
         }
+        // what only another window shows (pictures of a modem, several a second) leaves the
+        // main window as it is
+        let elsewhere = |e: &CoreEvent| {
+            matches!(
+                e,
+                CoreEvent::ModemView { .. }
+                    | CoreEvent::NodeState { .. }
+                    | CoreEvent::Frames { .. }
+                    | CoreEvent::LinkStats { .. }
+            )
+        };
+        let main_changes = !events.iter().all(elsewhere);
         let mut activate = None;
         for e in events {
             self.ui_core_event(cx, &e);
@@ -485,7 +497,7 @@ impl App {
             self.activate(cx, no);
         }
         self.ui_after_events(cx);
-        if let Some(root) = cx.get(main) {
+        if main_changes && let Some(root) = cx.get(main) {
             self.status_update(root);
             self.update_images(root);
         }

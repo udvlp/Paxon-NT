@@ -22,7 +22,7 @@ use crate::edit::{
     self, Clipboard, EditState, Editor, Geometry, Layout, LayoutCache, Measure, Options,
 };
 use crate::font::Face;
-use crate::input::{Event, Key, Mods, MouseButton, Source};
+use crate::input::{Answer, Event, Key, Mods, MouseButton, Source};
 use crate::scrollbar::{self, Range, ScrollBar};
 use portable::time::Instant;
 use std::rc::Rc;
@@ -50,12 +50,11 @@ pub struct Response {
 }
 
 impl Response {
-    /// The events of the program this answer of the input line `source` makes; `None` if the
-    /// input line did not use the input (Shift+Tab counts as unused: the dialog moves the
-    /// focus back).
-    pub fn events(self, source: Source) -> Option<Vec<Event>> {
+    /// The answer of the input line `source`, with the events for the program. Shift+Tab
+    /// counts as unused: the dialog moves the focus back.
+    pub fn answer(self, source: Source) -> Answer {
         if self.focus_previous || (!self.handled && !self.repaint) {
-            return None;
+            return Answer::default();
         }
         let mut events = Vec::new();
         if self.changed {
@@ -67,7 +66,7 @@ impl Response {
         if self.context_menu {
             events.push(Event::ContextPopup(source));
         }
-        Some(events)
+        Answer::used(self.repaint || self.changed, events)
     }
 
     fn handled() -> Self {

@@ -30,5 +30,6 @@ pub use menu::*;
 pub use options::*;
 pub use paint::*;
 pub use state::*;
+pub(crate) use text::put_edited;
 pub use text::{normalize_newlines, set_text};
 pub use view::{Geometry, text_area};

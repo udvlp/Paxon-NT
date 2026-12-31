@@ -39,14 +39,35 @@ pub(super) fn blit(
     }
 }
 
-/// Shows `image` in the window of `surface`. An error is the system's (the window or its
-/// display is gone, a remote session was cut): the frame is lost, the program goes on.
+/// The rows from the first to before the last of `rows` as [`blit`] copies them.
+#[cfg(any(not(target_family = "wasm"), test))]
+pub(super) fn blit_rows(
+    buf: &mut [u32],
+    width: usize,
+    height: usize,
+    image: &Bitmap,
+    inset: usize,
+    rows: (usize, usize),
+) {
+    let iw = image.width() as usize;
+    let x0 = inset.min(width);
+    let cw = iw.min(width - x0);
+    for sy in rows.0..rows.1.min(image.height() as usize).min(height.saturating_sub(inset)) {
+        let at = (sy + inset) * width + x0;
+        buf[at..at + cw].copy_from_slice(&image.pixels()[sy * iw..sy * iw + cw]);
+    }
+}
+
+/// Shows `image` in the window of `surface`; `rows`: only these of it (first, after the last)
+/// have changed since it was shown last. An error is the system's (the window or its display is
+/// gone, a remote session was cut): the frame is lost, the program goes on.
 pub(super) fn present(
     surface: &mut Surface,
     size: PhysicalSize<u32>,
     image: &Bitmap,
     inset: usize,
     fill: u32,
+    rows: Option<(usize, usize)>,
 ) -> Result<(), softbuffer::SoftBufferError> {
     let (Some(w), Some(h)) = (NonZeroU32::new(size.width), NonZeroU32::new(size.height)) else {
         return Ok(());
@@ -54,13 +75,19 @@ pub(super) fn present(
     let (width, height) = (size.width as usize, size.height as usize);
     #[cfg(target_family = "wasm")]
     {
+        // (which finds the rows itself)
+        let _ = rows;
         surface.show((w.get(), h.get()), |buf| blit(buf, width, height, image, inset, fill))
     }
     #[cfg(not(target_family = "wasm"))]
     {
         surface.resize(w, h)?;
         let mut buf = surface.buffer_mut()?;
-        blit(&mut buf, width, height, image, inset, fill);
+        // the buffer still holds the frame before
+        match rows.filter(|_| buf.age() == 1) {
+            Some(rows) => blit_rows(&mut buf, width, height, image, inset, rows),
+            None => blit(&mut buf, width, height, image, inset, fill),
+        }
         buf.present()
     }
 }
@@ -100,8 +127,9 @@ pub(super) fn new_surface(window: &Rc<dyn Window>) -> Result<Surface, softbuffer
     }
 }
 
-/// Draws a form into its window.
-pub(super) fn paint_form(fonts: &Fonts, s: &mut Slot, f: &mut FormWindow) {
+/// Draws a form into its window; `blink`: only its caret has come or gone since the last frame.
+pub(super) fn paint_form(fonts: &Fonts, s: &mut Slot, f: &mut FormWindow, blink: bool) {
+    let changed = std::mem::take(&mut s.changed);
     // the title follows the form's caption (set anew in another language)
     if let Some(w) = s.root.window()
         && w.caption != f.title
@@ -114,13 +142,24 @@ pub(super) fn paint_form(fonts: &Fonts, s: &mut Slot, f: &mut FormWindow) {
     s.interaction.set_caret_visible(&mut s.root, f.focused && f.caret_visible);
     s.interaction.scale = f.scale;
     let image = &mut f.frame;
-    s.interaction.render_into(&s.root, fonts.at(f.scale), image);
+    let part = (blink && !changed)
+        .then(|| s.interaction.render_caret(&s.root, fonts.at(f.scale), image))
+        .flatten();
+    if part.is_none() {
+        s.interaction.render_into(&s.root, fonts.at(f.scale), image);
+    }
+    let rows = part.map(|r| {
+        // (a row more on each side: at 125 % a line of the form may begin within one)
+        let row = |y: i32| y.max(0) as usize;
+        (row(f.scale.px(r.y) - 1), row(f.scale.px(r.bottom()) + 1))
+    });
     let shown = present(
         &mut f.surface,
         f.window.surface_size(),
         image,
         f.scale.px(f.border).max(0) as usize,
         image.tone(s.root.color).0,
+        rows,
     );
     // The frame is skipped and the next one gets a new surface. No redraw is asked for here:
     // while the error lasts that would never end.
@@ -152,7 +191,7 @@ pub(super) fn paint_form(fonts: &Fonts, s: &mut Slot, f: &mut FormWindow) {
 
 #[cfg(test)]
 mod tests {
-    use super::{changed_rows, to_rgba};
+    use super::{Bitmap, blit, blit_rows, changed_rows, to_rgba};
 
     #[test]
     fn only_the_rows_that_changed_are_shown() {
@@ -162,6 +201,27 @@ mod tests {
         assert_eq!(changed_rows(&a, &b, 3), Some((1, 1)));
         b[11] = 1;
         assert_eq!(changed_rows(&a, &b, 3), Some((1, 3)));
+    }
+
+    #[test]
+    fn some_rows_are_copied_as_all_are() {
+        let (w, h) = (7usize, 6usize);
+        let picture = |c: u32| {
+            let mut b = Bitmap::new(4, 3, crate::color::Rgb(c));
+            b.set(1, 1, crate::color::Rgb(c + 1));
+            b
+        };
+        let mut all = vec![0u32; w * h];
+        blit(&mut all, w, h, &picture(10), 2, 99);
+        // from another picture only the middle row
+        let mut some = all.clone();
+        blit_rows(&mut some, w, h, &picture(20), 2, (1, 2));
+        blit(&mut all, w, h, &picture(20), 2, 99);
+        assert_eq!(some[3 * w..4 * w], all[3 * w..4 * w]);
+        assert!(some[2 * w..3 * w] != all[2 * w..3 * w]);
+        // rows beyond the picture or the window: none
+        blit_rows(&mut some, w, h, &picture(20), 5, (0, 9));
+        blit_rows(&mut some, w, 1, &picture(20), 2, (0, 9));
     }
 
     #[test]

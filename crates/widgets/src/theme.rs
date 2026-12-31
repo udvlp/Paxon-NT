@@ -136,13 +136,11 @@ pub(crate) fn draw_caption_cues(
     if let Some(i) = accel.filter(|_| underline) {
         let before: String = text.chars().take(i).collect();
         if let Some(ch) = text.chars().nth(i) {
-            let ux = x + face.text_width(&before);
-            bmp.hline(
-                ux,
-                ux + face.text_width(ch.encode_utf8(&mut [0; 4])),
-                y + face.ascent() + 1,
-                c,
-            );
+            // as wide as the text is drawn
+            let s = bmp.scale();
+            let ux = x + face.scaled_text_width(&before, s);
+            let w = face.scaled_text_width(ch.encode_utf8(&mut [0; 4]), s);
+            bmp.hline(ux, ux + w, y + face.ascent() + 1, c);
         }
     }
 }
@@ -251,7 +249,8 @@ pub(crate) fn rounded_coverage(
     py: i32,
 ) -> f32 {
     const N: i32 = 8;
-    let rad = rad.max(0.0);
+    // no more than half the box (a button a few pixels small is a circle or a pill)
+    let rad = rad.min((x1 - x0) / 2.0).min((y1 - y0) / 2.0).max(0.0);
     // A pixel inside the box and within the straight band between the corners, across or
     // down, is covered whole: each sample keeps its x (or y) in the clamp, and its other
     // distance stays short of `rad` by a sixteenth. Only the corners need the samples.
@@ -272,8 +271,9 @@ pub(crate) fn rounded_coverage(
             if x < x0 || x >= x1 || y < y0 || y >= y1 {
                 continue;
             }
-            let cx = x.clamp(x0 + rad, x1 - rad);
-            let cy = y.clamp(y0 + rad, y1 - rad);
+            // (`clamp` panics when rounding puts the lower bound above the upper one)
+            let cx = x.max(x0 + rad).min(x1 - rad);
+            let cy = y.max(y0 + rad).min(y1 - rad);
             // plain products: `powi` is not specified to give the same on every system
             let (dx, dy) = (x - cx, y - cy);
             if dx * dx + dy * dy <= rad * rad {
@@ -567,7 +567,7 @@ pub fn groupbox(bmp: &mut Bitmap, r: Rect, caption: &str, face: &Face, text: Rgb
     let _ = bg;
     let th = face.scaled_height(bmp.scale());
     let frame = Rect::new(r.x, r.y + th / 2, r.w, r.h - th / 2);
-    let w = if caption.is_empty() { 0 } else { caption_width(caption, face) };
+    let w = if caption.is_empty() { 0 } else { scaled_caption_width(caption, face, bmp.scale()) };
     let gap = Rect::new(r.x + 8, r.y, w, th);
     let p = bmp.px_rect(frame);
     let bottom_py = p.bottom() - 2;
@@ -840,16 +840,13 @@ pub fn tabs(
     let top = r.y + 2;
     let pane_top = top + tab_height;
     let behind = bmp.get(r.x, r.y).unwrap_or(color::BTN_FACE);
-    let corner = |a: u8| {
-        let mix =
-            |f: u8, b: u8| ((f as u32 * a as u32 + b as u32 * (255 - a as u32) + 127) / 255) as u8;
-        Rgb::new(
-            mix(GROUP_BORDER.r(), behind.r()),
-            mix(GROUP_BORDER.g(), behind.g()),
-            mix(GROUP_BORDER.b(), behind.b()),
-        )
+    // a corner pixel: the border over what was behind the tabs (read as drawn, so not toned
+    // again when drawing dark)
+    let corner = |bmp: &mut Bitmap, x: i32, y: i32, a: u8| {
+        let (px, py) = (bmp.px_x(x), bmp.px_y(y));
+        bmp.put_over(px, py, behind, GROUP_BORDER, a as f32 / 255.0);
     };
-    let (c0, c1) = (corner(TAB_CORNER_0), corner(TAB_CORNER_1));
+    let (c0, c1) = (TAB_CORNER_0, TAB_CORNER_1);
     let pane = Rect::new(r.x, pane_top, r.w, r.bottom() - pane_top);
     bmp.fill_rect(pane, TAB_PANE);
     hair_frame(bmp, pane, GROUP_BORDER);
@@ -866,17 +863,17 @@ pub fn tabs(
         hair_h(bmp, l, rt + 1, top, false, GROUP_BORDER);
         hair_v(bmp, rt, top, pane_top, true, GROUP_BORDER);
         if corners {
-            bmp.set(rt - 1, top, c1);
-            bmp.set(rt, top, c0);
+            corner(bmp, rt - 1, top, c1);
+            corner(bmp, rt, top, c0);
             bmp.set(rt - 1, top + 1, TAB_CORNER_2);
-            bmp.set(rt, top + 1, c1);
+            corner(bmp, rt, top + 1, c1);
         }
         if i == 0 {
             hair_v(bmp, l, top, pane_top, false, GROUP_BORDER);
             if corners {
-                bmp.set(l, top, c0);
-                bmp.set(l + 1, top, c1);
-                bmp.set(l, top + 1, c1);
+                corner(bmp, l, top, c0);
+                corner(bmp, l + 1, top, c1);
+                corner(bmp, l, top + 1, c1);
                 bmp.set(l + 1, top + 1, TAB_CORNER_2);
             }
         }
@@ -896,9 +893,9 @@ pub fn tabs(
         bmp.fill_rect_px(Rect::new(bmp.px_x(a.x), y, 1, left - y), GROUP_BORDER);
         bmp.fill_rect_px(Rect::new(bmp.px_x(rt + 1) - 1, y, 1, line - y), GROUP_BORDER);
         for (x, inner) in [(a.x, a.x + 1), (rt, rt - 1)].into_iter().filter(|_| corners) {
-            bmp.set(x, a.y, c0);
-            bmp.set(inner, a.y, c1);
-            bmp.set(x, a.y + 1, c1);
+            corner(bmp, x, a.y, c0);
+            corner(bmp, inner, a.y, c1);
+            corner(bmp, x, a.y + 1, c1);
             bmp.set(inner, a.y + 1, TAB_ACTIVE_CORNER);
         }
         caption_centered(
@@ -951,18 +948,20 @@ pub fn check_width(caption: &str, face: &Face, s: Scale) -> i32 {
     BOX + 4 + scaled_caption_width(caption, face, s) + 2
 }
 
-/// The focus rectangle around the caption of a check box or radio button at `r`.
-pub fn check_focus_rect(r: Rect, s: State, caption: &str, face: &Face) -> Rect {
+/// The focus rectangle around the caption of a check box or radio button at `r`, drawn at
+/// scale `at`.
+pub fn check_focus_rect(r: Rect, s: State, caption: &str, face: &Face, at: Scale) -> Rect {
     let x = if s.left_text { r.x } else { r.x + BOX + 4 };
     if s.multiline {
         // around the wrapped lines, from the top as they are drawn
-        let lines = wrap_words(caption, r.w - BOX - 4, face);
-        let w = lines.iter().map(|l| caption_width(l, face)).max().unwrap_or(0);
+        let lines = scaled_wrap_words(caption, r.w - BOX - 4, face, at);
+        let w = lines.iter().map(|l| scaled_caption_width(l, face, at)).max().unwrap_or(0);
         let h = face.height() * lines.len() as i32;
         return Rect::new(x - 1, r.y - 1, w + 2, h + 2).intersect(&r);
     }
     let y = r.y + (r.h - face.height()) / 2;
-    Rect::new(x - 1, y - 1, caption_width(caption, face) + 2, face.height() + 2).intersect(&r)
+    let w = scaled_caption_width(caption, face, at);
+    Rect::new(x - 1, y - 1, w + 2, face.height() + 2).intersect(&r)
 }
 
 /// The focus rectangle inside a push button at `r`.
@@ -1180,10 +1179,66 @@ mod tests {
         let lines = wrap_words(caption, r.w - BOX - 4, &face);
         assert_eq!(lines.len(), 2);
         let widest = lines.iter().map(|l| caption_width(l, &face)).max().unwrap();
-        let f = check_focus_rect(r, s, caption, &face);
+        let f = check_focus_rect(r, s, caption, &face, Scale::ONE);
         assert_eq!((f.x, f.y), (r.x + BOX + 3, r.y));
         assert_eq!((f.w, f.h), (widest + 2, 2 * face.height() + 1));
         assert!(f.w < caption_width(caption, &face));
+    }
+
+    /// The line of a group box ends where its caption begins and goes on behind it, also where
+    /// the caption is drawn wider than its logical width says.
+    #[test]
+    fn the_line_of_a_group_box_keeps_clear_of_its_caption() {
+        let fonts = crate::Fonts::new(None, &[]).with_selawik();
+        let caption = "Gib hier den Text ein, den du aussenden m\u{f6}chtest:";
+        let bg = color::BTN_FACE;
+        for percent in [100, 125, 150, 200, 300] {
+            let s = Scale::from_factor(percent as f64 / 100.0);
+            let face = fonts.at(s).dialog(false);
+            let mut b = Bitmap::with_scale(400, 60, bg, s);
+            // the caption in the colour behind it: what is left is the line
+            groupbox(&mut b, Rect::new(0, 0, 400, 60), caption, &face, bg, bg);
+            let y = b.px_y(face.scaled_height(s) / 2);
+            let end = b.px_x(8 + scaled_caption_width(caption, &face, s));
+            let line: Vec<i32> = (b.px_x(8)..end).filter(|&x| b.get_px(x, y) != Some(bg)).collect();
+            assert!(line.is_empty(), "{percent} %: {line:?}");
+            assert_eq!(b.get_px(end, y), Some(GROUP_BORDER), "{percent} %");
+        }
+    }
+
+    /// The soft corners of the tabs lie between what is behind them and the border, also dark.
+    #[test]
+    fn the_corners_of_dark_tabs_are_dark() {
+        let fonts = crate::Fonts::new(None, &[]).with_selawik();
+        let mut b = Bitmap::new(200, 100, color::darkened(color::FORM));
+        b.set_dark(true);
+        let captions = ["A".to_string(), "B".to_string()];
+        tabs(&mut b, Rect::new(0, 0, 200, 100), &captions, 0, 21, &fonts.dialog(false));
+        let (behind, border) =
+            (color::darkened(color::FORM).r(), color::darkened(GROUP_BORDER).r());
+        for (x, y) in [(0, 0), (1, 0), (0, 1)] {
+            let c = b.get(x, y).unwrap().r();
+            assert!((behind.min(border)..=behind.max(border)).contains(&c), "{x} {y}: {c:x}");
+        }
+    }
+
+    /// A button smaller than its rounded corners is drawn round.
+    #[test]
+    fn a_tiny_button_is_drawn() {
+        let fonts = crate::Fonts::new(None, &[]);
+        let face = fonts.dialog(false);
+        for percent in [100, 125, 150, 175, 200, 300] {
+            for size in 0..12 {
+                let mut b = Bitmap::with_scale(
+                    40,
+                    40,
+                    color::FORM,
+                    Scale::from_factor(percent as f64 / 100.0),
+                );
+                button(&mut b, Rect::new(0, 0, size, 20), State::default(), "", &face, Rgb(0));
+                button(&mut b, Rect::new(0, 0, 20, size), State::default(), "", &face, Rgb(0));
+            }
+        }
     }
 
     /// A word longer than the line (the path in the message that the core is missing) is

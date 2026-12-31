@@ -39,6 +39,8 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> ApplicationHandler for Host<'_, H
     fn proxy_wake_up(&mut self, el: &dyn ActiveEventLoop) {
         #[cfg(target_family = "wasm")]
         self.page_requests(el);
+        #[cfg(all(unix, not(target_os = "macos")))]
+        self.dark_answered(el);
         // Without a pending `Waker::wake` the wake-up came from a drag over a window (the OLE
         // drop target), which `about_to_wait` passes on, or from a wake the program's own drag
         // already handed on: the program is not called and nothing is drawn again here.
@@ -55,7 +57,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> ApplicationHandler for Host<'_, H
         // before `can_create_surfaces` the windows do not exist yet; it settles then
         if !self.windows.is_empty() {
             self.settle(el);
-            self.redraw_all();
+            self.redraw_changed();
         }
     }
 
@@ -82,7 +84,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> ApplicationHandler for Host<'_, H
         {
             return;
         }
-        let (Some(s), Some(f)) = (self.forms.get_mut(id), self.windows.get_mut(&id)) else {
+        let (Some(s), Some(f)) = (self.forms.slot(id), self.windows.get_mut(&id)) else {
             return;
         };
         let (root, ia) = (&mut s.root, &mut s.interaction);
@@ -125,7 +127,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> ApplicationHandler for Host<'_, H
             WindowEvent::PointerLeft { kind: PointerKind::Mouse, .. } => {
                 f.mouse = None;
                 if ia.mouse_leave(root) {
-                    f.window.request_redraw();
+                    f.redraw();
                 }
             }
             WindowEvent::PointerButton { state, button: ButtonSource::Mouse(button), .. } => {
@@ -169,27 +171,26 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> ApplicationHandler for Host<'_, H
             still_active(self.active, deactivated, self.windows.values().any(|f| f.focused));
         let mut timed = Vec::new();
         for (&id, f) in self.windows.iter_mut() {
-            let Some(s) = self.forms.get_mut(id) else { continue };
+            let Some(s) = self.forms.slot(id) else { continue };
             if deactivated && (s.interaction.hint.cancel() | s.interaction.close_menus(&mut s.root))
             {
-                f.window.request_redraw();
+                f.redraw();
             }
             // submenus opening on hover, selection drags scrolling
-            if s.interaction.deadline(&s.root, now).is_some_and(|d| d <= now)
-                && s.interaction.tick(&mut s.root, self.fonts, now)
-            {
-                f.window.request_redraw();
-            }
-            let events = s.interaction.take_events();
-            if !events.is_empty() {
-                timed.push((id, events));
+            if s.interaction.deadline(&s.root, now).is_some_and(|d| d <= now) {
+                let answer = s.interaction.tick(&mut s.root, self.fonts, now);
+                if answer.repaint {
+                    f.redraw();
+                }
+                if !answer.events.is_empty() {
+                    timed.push((id, answer.events));
+                }
             }
             let blinking = f.focused
                 && s.interaction.focus.and_then(|id| s.root.by_id(id)).is_some_and(has_caret);
             if blinking && now >= f.next_blink {
-                f.caret_visible = !f.caret_visible;
                 f.next_blink = now + CARET_BLINK;
-                f.window.request_redraw();
+                f.blink();
             }
             let own = [blinking.then_some(f.next_blink), s.interaction.deadline(&s.root, now)]
                 .into_iter()
@@ -216,6 +217,11 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
                 continue;
             }
             if self.forms.blocker(id).is_some() {
+                // what the browser was asked for in this window (a file chosen) comes once the
+                // dialog over it has closed
+                if let Request::Again(_) = request {
+                    super::web::keep(id, request);
+                }
                 continue;
             }
             match request {
@@ -252,11 +258,13 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
         let root = &s.root;
         let scale = display_scale(&*f.window, scale_factor);
         f.scale = scale;
+        // told anew at the next paint, in the new pixels
+        f.ime_area = None;
         let form = (root.rect.w.max(1) + 2 * f.border, root.rect.h.max(1) + 2 * f.border);
         match size_at_scale(is_maximized(&*f.window), scale, form) {
             Some(size) => {
                 let _ = surface_size_writer.request_surface_size(size);
-                f.window.request_redraw();
+                f.redraw();
             }
             // the window hears of no new size if its pixels stay the same
             None => {
@@ -279,19 +287,19 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
             f.alt_alone = false;
         }
         f.restart_caret();
-        f.window.request_redraw();
+        f.redraw();
         if focused && !self.forms.closing.iter().any(|&(c, _)| c == id) {
             if let Flow::Close(r) = self.call(id, AppEvent::Activated) {
                 self.forms.request_close(id, r);
             }
             self.settle(el);
-            self.redraw_all();
+            self.redraw_changed();
         }
     }
 
     /// The modifier keys changed: Alt shows the access keys, a tap of Alt alone opens the menu.
     fn modifiers_changed(&mut self, id: FormId, m: Modifiers) {
-        let (Some(s), Some(f)) = (self.forms.get_mut(id), self.windows.get_mut(&id)) else {
+        let (Some(s), Some(f)) = (self.forms.slot(id), self.windows.get_mut(&id)) else {
             return;
         };
         let (root, ia) = (&mut s.root, &mut s.interaction);
@@ -309,7 +317,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
             f.alt_alone = false;
         }
         if repaint {
-            f.window.request_redraw();
+            f.redraw();
         }
     }
 
@@ -321,7 +329,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
         position: PhysicalPosition<f64>,
     ) {
         let fonts = self.fonts;
-        let (Some(s), Some(f)) = (self.forms.get_mut(id), self.windows.get_mut(&id)) else {
+        let (Some(s), Some(f)) = (self.forms.slot(id), self.windows.get_mut(&id)) else {
             return;
         };
         let (root, ia) = (&mut s.root, &mut s.interaction);
@@ -329,16 +337,14 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
         if f.mouse != Some((x, y)) {
             f.mouse = Some((x, y));
             f.last_mouse = (x, y);
-            let repaint = ia.mouse_move(root, fonts, x, y);
+            let answer = ia.mouse_move(root, fonts, x, y);
             f.update_cursor(root, ia, fonts);
             ia.hint.set_cursor(f.cursor);
-            if repaint {
-                f.window.request_redraw();
+            if answer.repaint {
+                f.redraw();
             }
-            // `MouseMove` of a control with the mouse captured, a text dragged out
-            let moves = ia.take_events();
-            if !moves.is_empty() {
-                self.after_input(el, id, moves);
+            if !answer.events.is_empty() {
+                self.after_input(el, id, answer.events);
             }
         }
     }
@@ -396,14 +402,14 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
                 let _ = w.window.drag_window();
             }
             self.settle(el);
-            self.redraw_all();
+            self.redraw_changed();
         }
     }
 
     /// Input through the input method: the composition shown in place, then its text.
     fn ime(&mut self, el: &dyn ActiveEventLoop, id: FormId, ime: Ime) {
         let fonts = self.fonts;
-        let (Some(s), Some(f)) = (self.forms.get_mut(id), self.windows.get_mut(&id)) else {
+        let (Some(s), Some(f)) = (self.forms.slot(id), self.windows.get_mut(&id)) else {
             return;
         };
         let (root, ia) = (&mut s.root, &mut s.interaction);
@@ -413,19 +419,25 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
                 // winit gives the cursor as byte offsets into the composition
                 let cursor = cursor.map(|(b, _)| text.get(..b).map_or(0, |s| s.chars().count()));
                 if ia.set_preedit(root, &text, cursor) {
-                    f.window.request_redraw();
+                    f.redraw();
                 }
             }
             Ime::Commit(text) => {
                 f.restart_caret();
                 // winit 0.30 ended the composition with an empty preedit first; 0.31 does not
                 if ia.set_preedit(root, "", None) {
-                    f.window.request_redraw();
+                    f.redraw();
                 }
                 let text = printable(&text);
                 if !text.is_empty() {
                     let events = ia.text(root, fonts, &text);
                     self.after_input(el, id, events);
+                }
+            }
+            // the input method went (switched off, the window left) without ending it
+            Ime::Disabled => {
+                if ia.set_preedit(root, "", None) {
+                    f.redraw();
                 }
             }
             _ => {}
@@ -578,6 +590,8 @@ where
         focus_lost: false,
         active: true,
         appearance: None,
+        #[cfg(all(unix, not(target_os = "macos")))]
+        proxy: event_loop.create_proxy(),
         woken,
     }
 }

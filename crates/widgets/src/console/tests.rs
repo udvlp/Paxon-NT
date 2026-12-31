@@ -1196,3 +1196,19 @@ fn matches_are_painted_yellow() {
     let b = render(r, 1, |b| paint(b, r, &buf, &face, white));
     assert_eq!(b.get(x, row * v.ch), Some(color::HIGHLIGHT));
 }
+
+/// A selection dragged to the left ends in the gutter without being a click there; a click in
+/// the gutter still is one.
+#[test]
+fn a_selection_that_ends_over_the_gutter_is_no_click_there() {
+    let v = view();
+    let mut b = sample(100);
+    let y = 2 * 14 + 3;
+    b.mouse_down(&v, 50, y, MouseButton::Left, 1);
+    b.mouse_move(&v, 1, y);
+    assert_eq!(b.mouse_up(&v, 1, y, MouseButton::Left).action, None);
+    assert!(!b.selected_text().is_empty());
+    b.mouse_down(&v, 1, y, MouseButton::Left, 1);
+    let up = b.mouse_up(&v, 1, y, MouseButton::Left);
+    assert!(matches!(up.action, Some(Action::GutterClick(_))));
+}

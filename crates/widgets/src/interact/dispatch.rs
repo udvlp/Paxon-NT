@@ -1,5 +1,5 @@
-//! Dispatch points: controls with their own model get their input here. Each function returns
-//! `None` when the input is not handled; then the dialog behaviour applies (Tab, Enter, Escape,
+//! Dispatch points: controls with their own model get their input here. An answer that
+//! is not `handled` leaves the input to the dialog behaviour (Tab, Enter, Escape,
 //! arrows between buttons, access keys). Positions passed to `control_mouse` are in the
 //! control's coordinates.
 
@@ -7,11 +7,11 @@ use crate::bitmap::Rect;
 use crate::edit;
 use crate::font::Fonts;
 use crate::form::Control;
-use crate::input::{Event, Key, Mods, MouseButton, Source};
+use crate::input::{Answer, Event, Key, Mods, MouseButton, Source};
 use crate::lists::{self, Press};
 use crate::widget::{Kind, ScrollBars};
 
-use super::tree::{find_path, find_shown, has_model, is_shown, node, node_mut, origin};
+use super::tree::{find_path, find_shown, has_model, is_shown, node, node_mut, origin, takes_text};
 use super::{MouseAction, Path};
 
 #[allow(clippy::too_many_arguments)]
@@ -24,9 +24,11 @@ pub(super) fn forward_mouse(
     y: i32,
     mods: Mods,
     clicks: u32,
-) -> Option<Vec<Event>> {
+) -> Answer {
     let (ox, oy) = origin(root, path);
-    let c = node_mut(root, path).filter(|c| has_model(&c.kind))?;
+    let Some(c) = node_mut(root, path).filter(|c| has_model(&c.kind)) else {
+        return Answer::default();
+    };
     control_mouse(c, fonts, action, x - ox, y - oy, mods, clicks)
 }
 
@@ -112,12 +114,12 @@ pub(super) fn leave_all(c: &mut Control) -> bool {
     changed
 }
 
-/// Runs an input through the edit model of an edit or memo; `None` if it did not use it.
+/// Runs an input through the edit model of an edit or memo.
 pub(super) fn edit_input(
     c: &mut Control,
     fonts: &Fonts,
     f: impl FnOnce(&mut edit::Editor) -> edit::Response,
-) -> Option<Vec<Event>> {
+) -> Answer {
     edit_input_with(c, fonts, |ed, _| f(ed))
 }
 
@@ -126,11 +128,13 @@ pub(super) fn edit_input_with(
     c: &mut Control,
     fonts: &Fonts,
     f: impl FnOnce(&mut edit::Editor, &edit::Areas) -> edit::Response,
-) -> Option<Vec<Event>> {
+) -> Answer {
     let face = c.face(fonts);
-    let Kind::Edit(e) = &mut c.kind else { return None };
+    let Kind::Edit(e) = &mut c.kind else { return Answer::default() };
     let areas = edit::Areas::of(Rect::new(0, 0, c.rect.w, c.rect.h), e, &face);
     let opts = edit::Options::of(e);
+    // one input lays the text out several times (the key itself, the caret scrolled into view)
+    let cache = edit::LayoutCache::default();
     // the text is lent to the editor, not copied: most inputs (mouse moves) change nothing
     let mut text = std::mem::take(&mut e.text);
     let r = f(
@@ -140,19 +144,19 @@ pub(super) fn edit_input_with(
             opts: &opts,
             measure: &face,
             area: areas.area,
-            cache: None,
+            cache: Some(&cache),
         },
         &areas,
     );
     if r.handled && r.changed {
-        edit::set_text(e, &text);
-        return Some(vec![Event::Change(Source::of(c))]);
+        edit::put_edited(e, text);
+        return Answer::used(true, vec![Event::Change(Source::of(c))]);
     }
     e.text = text;
-    r.handled.then(Vec::new)
+    Answer { handled: r.handled, repaint: r.repaint, events: Vec::new() }
 }
 
-/// Runs an input through the input line; `None` if it did not use it.
+/// Runs an input through the input line.
 /// Shift+Tab counts as unused, so the dialog moves the focus back.
 pub(super) fn input_line(
     c: &mut Control,
@@ -162,12 +166,18 @@ pub(super) fn input_line(
         &crate::font::Face,
         Rect,
     ) -> crate::inputline::Response,
-) -> Option<Vec<Event>> {
+) -> Answer {
     let face = c.face(fonts);
     let r = Rect::new(0, 0, c.rect.w, c.rect.h);
-    let il = c.input_line_mut()?;
+    let Some(il) = c.input_line_mut() else { return Answer::default() };
     let resp = f(il, &face, r);
-    resp.events(Source::of(c))
+    resp.answer(Source::of(c))
+}
+
+/// Bars have their input in the menus; every other kind that comes here has a model.
+fn no_model(k: &Kind) -> Answer {
+    debug_assert!(!takes_text(k), "{} gets no input", k.type_name());
+    Answer::default()
 }
 
 /// DISPATCH: keys for the focused control with a model (`has_model`): edits and memos
@@ -179,7 +189,7 @@ pub(super) fn control_key(
     key: Key,
     mods: Mods,
     clip: &mut dyn edit::Clipboard,
-) -> Option<Vec<Event>> {
+) -> Answer {
     let face = c.face(fonts);
     let r = Rect::new(0, 0, c.rect.w, c.rect.h);
     if c.input_line().is_some() {
@@ -199,16 +209,17 @@ pub(super) fn control_key(
         }
         Kind::Console(_) => {
             let view = crate::console::View::new(r, &face);
-            return c.console_mut()?.key(&view, key, mods, clip).map(|_| Vec::new());
+            let used = c.console_mut().and_then(|b| b.key(&view, key, mods, clip));
+            return used.map_or_else(Answer::default, |repaint| Answer::used(repaint, Vec::new()));
         }
-        _ => return None,
+        k => return no_model(k),
     };
-    (resp.repaint || resp.changed).then(|| resp.events(Source::of(c)))
+    resp.answer(Source::of(c))
 }
 
 /// DISPATCH: typed text for the focused control that takes text (`takes_text`); the classes
 /// of `control_key`.
-pub(super) fn control_text(c: &mut Control, fonts: &Fonts, text: &str) -> Option<Vec<Event>> {
+pub(super) fn control_text(c: &mut Control, fonts: &Fonts, text: &str) -> Answer {
     let face = c.face(fonts);
     let r = Rect::new(0, 0, c.rect.w, c.rect.h);
     if c.input_line().is_some() {
@@ -223,9 +234,10 @@ pub(super) fn control_text(c: &mut Control, fonts: &Fonts, text: &str) -> Option
         Kind::ComboBox(cb) => {
             lists::lend(cb, |cb, st| lists::combo_text_input(cb, st, r, &face, text))
         }
-        _ => return None,
+        Kind::Console(_) => return Answer::default(),
+        k => return no_model(k),
     };
-    Some(resp.events(Source::of(c)))
+    Answer { handled: true, ..resp.answer(Source::of(c)) }
 }
 
 /// DISPATCH: mouse on a control with a model: buttons down and up on the control under the
@@ -240,7 +252,7 @@ fn control_mouse(
     y: i32,
     mods: Mods,
     clicks: u32,
-) -> Option<Vec<Event>> {
+) -> Answer {
     let face = c.face(fonts);
     let r = Rect::new(0, 0, c.rect.w, c.rect.h);
     if c.input_line().is_some() {
@@ -278,7 +290,7 @@ fn control_mouse(
                     r.handled |= repaint;
                     r
                 }),
-                _ => None,
+                _ => Answer::default(),
             };
         }
         (Kind::ListBox(lb), MouseAction::Down(b)) => lists::lend(lb, |lb, st| {
@@ -313,7 +325,7 @@ fn control_mouse(
         (Kind::ComboBox(cb), MouseAction::Up(b)) => lists::combo_release(cb, r, &face, b),
         (Kind::Console(_), _) => {
             let view = crate::console::View::new(r, &face);
-            let b = c.console_mut()?;
+            let Some(b) = c.console_mut() else { return Answer::default() };
             let out = match action {
                 MouseAction::Down(btn) => crate::console::Response {
                     repaint: b.mouse_down(&view, x, y, btn, clicks),
@@ -322,37 +334,39 @@ fn control_mouse(
                 MouseAction::Move => b.mouse_move(&view, x, y),
                 MouseAction::Up(btn) => b.mouse_up(&view, x, y, btn),
             };
-            return out.events(Source::of(c));
+            return out.answer(Source::of(c));
         }
-        _ => return None,
+        (k, _) => return no_model(k),
     };
-    Some(resp.events(Source::of(c)))
-        .filter(|e| !e.is_empty() || resp.repaint || !matches!(action, MouseAction::Move))
+    // (a button is used whatever it did)
+    let answer = resp.answer(Source::of(c));
+    let handled = answer.handled || !matches!(action, MouseAction::Move);
+    Answer { handled, ..answer }
 }
 
-/// DISPATCH: mouse wheel over a control with a model; None: nothing to repaint, else the events
-/// (a combo box reports the item the wheel selects).
-pub(super) fn control_wheel(c: &mut Control, fonts: &Fonts, lines: i32) -> Option<Vec<Event>> {
+/// DISPATCH: mouse wheel over a control with a model (a combo box reports the item the wheel
+/// selects); used if something moved.
+pub(super) fn control_wheel(c: &mut Control, fonts: &Fonts, lines: i32) -> Answer {
     if c.input_line().is_some() {
         let face = c.face(fonts);
         let r = Rect::new(0, 0, c.rect.w, c.rect.h);
         let moved = c.input_line_mut().is_some_and(|il| il.wheel(&face, r, lines));
-        return moved.then(Vec::new);
+        return Answer::done(moved, Vec::new());
     }
     let face = c.face(fonts);
     let r = Rect::new(0, 0, c.rect.w, c.rect.h);
     let repaint = match &mut c.kind {
         Kind::Edit(e) => {
             let opts = edit::Options::of(e);
-            let mut text = e.text.clone();
             let area = edit::Areas::of(r, e, &face).area;
+            // (the wheel changes no text)
             edit::Editor {
-                text: &mut text,
+                text: &mut e.text,
                 state: &mut e.state,
                 opts: &opts,
                 measure: &face,
                 area,
-                cache: None,
+                cache: Some(&edit::LayoutCache::default()),
             }
             .wheel(lines)
         }
@@ -367,13 +381,13 @@ pub(super) fn control_wheel(c: &mut Control, fonts: &Fonts, lines: i32) -> Optio
         }
         Kind::ComboBox(cb) => {
             let resp = lists::lend(cb, |cb, st| lists::combo_wheel_lines(cb, st, &face, lines));
-            return resp.repaint.then(|| resp.events(Source::of(c)));
+            return resp.answer(Source::of(c));
         }
         Kind::Console(_) => {
             let view = crate::console::View::new(r, &face);
             c.console_mut().is_some_and(|b| b.wheel_delta(&view, lines * 120 / lists::WHEEL_LINES))
         }
-        _ => false,
+        k => return no_model(k),
     };
-    repaint.then(Vec::new)
+    Answer::done(repaint, Vec::new())
 }

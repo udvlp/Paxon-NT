@@ -30,6 +30,8 @@ pub struct EditState {
     /// Memos: the mouse state of the vertical and the horizontal scroll bar.
     pub vbar: ScrollBar,
     pub hbar: ScrollBar,
+    /// The size of the control the scroll position was made for (`Control::layout`).
+    pub(crate) fitted: Option<(i32, i32)>,
 }
 
 /// An IME composition string (`WM_IME_COMPOSITION` before the result).

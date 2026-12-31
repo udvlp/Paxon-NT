@@ -7,7 +7,7 @@ use widgets::bitmap::{Bitmap, Rect};
 use widgets::color;
 use widgets::font::Fonts;
 use widgets::form::Control;
-use widgets::input::{Event, Key, Mods, MouseButton};
+use widgets::input::{Answer, Event, Key, Mods, MouseButton};
 use widgets::menu::*;
 use widgets::toolbar::{self, BarLook, Item};
 
@@ -228,7 +228,7 @@ fn shortcuts_fire_without_an_open_menu() {
     let o = st.key_down(&m, Key::Char('x'), CTRL);
     assert_eq!(o.events, click(main_win::CUT_ITEM));
     assert!(o.handled && !st.is_active());
-    assert_eq!(st.key_down(&m, Key::Char('q'), CTRL), Outcome::default());
+    assert_eq!(st.key_down(&m, Key::Char('q'), CTRL), Answer::default());
 }
 
 #[test]

@@ -239,12 +239,15 @@ impl BitmapFont {
         let ppem = ppem.max(1);
         let scale = |v: u32| (v * ppem + h / 2) / h;
         let smooth = smooth && !ppem.is_multiple_of(h);
+        // a row of `Glyph::rows` holds no more than 64 pixels
+        let wide = |cw: u32| cw > u64::BITS;
         let glyphs = self
             .glyphs
             .iter()
             .map(|g| {
                 let (w, cw) = (g.width, scale(g.width).max(1));
-                let rows = (0..ppem)
+                let lines = if wide(cw) { 0 } else { ppem };
+                let rows = (0..lines)
                     .map(|y| {
                         let src = g.rows.get((y * h / ppem) as usize).copied().unwrap_or(0);
                         // a glyph without width stays empty
@@ -252,7 +255,7 @@ impl BitmapFont {
                         (0..cw).fold(0u64, |acc, x| (acc << 1) | bit(x))
                     })
                     .collect();
-                let coverage = (smooth && w > 0).then(|| smoothed(g, h, cw, ppem));
+                let coverage = ((smooth || wide(cw)) && w > 0).then(|| smoothed(g, h, cw, ppem));
                 Glyph { width: cw, rows, coverage }
             })
             .collect();
@@ -463,6 +466,34 @@ mod tests {
         // 100 %) the embedded bitmaps, unsmoothed
         assert!(f.resampled_smooth(4, (0, 0)).glyph('A').coverage.is_none());
         assert!(f.resampled(3, (0, 0)).glyph('A').coverage.is_none());
+    }
+
+    /// Enlarged to more than the 64 pixels a row holds (the console font at 300 % on a display
+    /// at 300 %, where its cell is 72 pixels wide), every pixel is still drawn.
+    #[test]
+    fn a_glyph_wider_than_a_row_holds_is_drawn_whole() {
+        // "A": 8 × 12, its outer columns set
+        let f = BitmapFont {
+            face: "Test".into(),
+            ascent: 10,
+            height: 12,
+            first: b'A',
+            glyphs: vec![Glyph { width: 8, rows: vec![0x81; 12], coverage: None }],
+            default_char: b'A',
+            leading: (0, 0),
+        };
+        for (ppem, col) in [(96, 8), (108, 9), (144, 12)] {
+            for big in [f.resampled(ppem, (0, 0)), f.resampled_smooth(ppem, (0, 0))] {
+                let w = 8 * col;
+                let mut bmp = Bitmap::new(w as u32, ppem, Rgb::hex(0xFFFFFF));
+                assert_eq!(big.draw_px(&mut bmp, 0, 0, "A", Rgb::hex(0)), w);
+                for x in 0..w {
+                    let ink = x < col || x >= w - col;
+                    let c = Rgb::hex(if ink { 0 } else { 0xFFFFFF });
+                    assert_eq!(bmp.get(x, ppem as i32 / 2), Some(c), "{ppem} {x}");
+                }
+            }
+        }
     }
 
     /// A `.fon` whose resource table holds one font resource at `offset` << `shift`.
