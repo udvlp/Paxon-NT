@@ -77,6 +77,7 @@ DE/texts e953e9a701a54be4 d8bccf2930a15f6a
 DE/tnc7multi_device 13c73584c9e2c41e 5b4096e05a9b3c37
 DE/tnc_device 10a20c1d1d44995c db2a911007e77cd5
 DE/unhandled_exception 3abba67b114a39c5 8d2a5c58413d23c8
+DE/waterfall 3986cf388475974b 235b84fc5f8ad410
 EN/add_device 857b489bee42fbe7 1ed0056a6763ee0e
 EN/addon_device 0164ad15802b520f eabdcd2c8473abfa
 EN/agwpe_device fdd35f21c740cd26 32be97aba6d63c66
@@ -153,6 +154,7 @@ EN/texts c522a915621c6a0d d8bccf2930a15f6a
 EN/tnc7multi_device 2785c86f51004701 5b4096e05a9b3c37
 EN/tnc_device a77f8bf3397e9b8b db2a911007e77cd5
 EN/unhandled_exception 9b818bfc6a5fc74e 8d2a5c58413d23c8
+EN/waterfall 4ae52c7c95b10552 235b84fc5f8ad410
 ES/add_device 9146da392452c761 1ed0056a6763ee0e
 ES/addon_device 52e4f4163556eed0 eabdcd2c8473abfa
 ES/agwpe_device e6007fc10a9bef84 32be97aba6d63c66
@@ -229,6 +231,7 @@ ES/texts ea54a9b5723eb070 d8bccf2930a15f6a
 ES/tnc7multi_device 2e5bc9f02976118c 5b4096e05a9b3c37
 ES/tnc_device c6ae0e174f8a825d db2a911007e77cd5
 ES/unhandled_exception 8e21e20db21b396b 8d2a5c58413d23c8
+ES/waterfall 642b5619f3c4a724 235b84fc5f8ad410
 FR/add_device a553a3dae9cad290 1ed0056a6763ee0e
 FR/addon_device 9283bf59060ec467 eabdcd2c8473abfa
 FR/agwpe_device 5b1563a08541e2e3 32be97aba6d63c66
@@ -305,6 +308,7 @@ FR/texts 0d8e5b4cb0bdec0c d8bccf2930a15f6a
 FR/tnc7multi_device 4e1b2be8df347832 5b4096e05a9b3c37
 FR/tnc_device e62729584b94ae5a db2a911007e77cd5
 FR/unhandled_exception e571ab7815eb6385 8d2a5c58413d23c8
+FR/waterfall cd4f6fa3201d3201 235b84fc5f8ad410
 IT/add_device 24acd1af52f1a3c1 1ed0056a6763ee0e
 IT/addon_device 4a7313f4e3ea174f eabdcd2c8473abfa
 IT/agwpe_device d41903c7ef93be66 32be97aba6d63c66
@@ -381,6 +385,7 @@ IT/texts c58fdc6ae52c958b d8bccf2930a15f6a
 IT/tnc7multi_device 5cbb745eb65a075d 5b4096e05a9b3c37
 IT/tnc_device 02c36c185217bc9a db2a911007e77cd5
 IT/unhandled_exception 0b979cfd11833407 8d2a5c58413d23c8
+IT/waterfall 5da6b9c816a134ec 235b84fc5f8ad410
 NL/add_device 25b5f62e8e1d348b 1ed0056a6763ee0e
 NL/addon_device 9b3c3e00805640b4 eabdcd2c8473abfa
 NL/agwpe_device a6c3ab0aac4fc6c6 32be97aba6d63c66
@@ -457,6 +462,7 @@ NL/texts 3f51d18ee5895d50 d8bccf2930a15f6a
 NL/tnc7multi_device 3c2f757410f6c995 5b4096e05a9b3c37
 NL/tnc_device 455e7fe1902423ce db2a911007e77cd5
 NL/unhandled_exception a67450fda560d1f4 8d2a5c58413d23c8
+NL/waterfall 669fcc1168fc0e21 235b84fc5f8ad410
 PT/add_device e45cf243d90d6125 1ed0056a6763ee0e
 PT/addon_device f803fafc1adfbd6d eabdcd2c8473abfa
 PT/agwpe_device 27c136b1e9079173 32be97aba6d63c66
@@ -533,3 +539,4 @@ PT/texts 54cd4e47310839a5 d8bccf2930a15f6a
 PT/tnc7multi_device 13702a4d17a1ad58 5b4096e05a9b3c37
 PT/tnc_device aed88bb304c532ec db2a911007e77cd5
 PT/unhandled_exception 381d0df837a4ca2a 8d2a5c58413d23c8
+PT/waterfall cb917690c924c1f4 235b84fc5f8ad410

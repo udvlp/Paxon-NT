@@ -1031,6 +1031,9 @@ fn flush(
     if let Some(s) = o.signal {
         events.send(DeviceEvent::Signal(s));
     }
+    if let Some(w) = o.waterfall {
+        events.send(DeviceEvent::Waterfall(w));
+    }
     for f in o.frames_out {
         events.send(DeviceEvent::FramesOut(f));
     }

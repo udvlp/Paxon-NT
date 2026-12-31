@@ -1,6 +1,6 @@
 [package]
 name = "soundmodem"
-description = "Software modem for packet radio: AFSK and G3RUH FSK with HDLC, without I/O"
+description = "Software modem for packet radio: AFSK and G3RUH FSK with HDLC, Robust Packet, without I/O"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

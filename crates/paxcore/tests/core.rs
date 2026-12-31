@@ -1446,6 +1446,24 @@ fn lost_port_comes_back() {
     let stats = paxcore::SignalStats { level: -12, frames: 3, ..Default::default() };
     assert!(sink.signal(stats.clone()));
     assert_eq!(signal(&mut a), Some(stats));
+    // the spectrum of what it records, from the line on that is asked for
+    let spectrum = |a: &mut Station, from| {
+        let request = paxcore::RequestId::default();
+        a.cmd(Command::Waterfall { request, port: PortId(0), from });
+        match a.wait("waterfall", |e| matches!(e, Event::Waterfall { port: PortId(0), .. })) {
+            Event::Waterfall { lines, .. } => lines,
+            _ => unreachable!(),
+        }
+    };
+    let lines = |next, lines: &[u8]| {
+        let (top, width, marks) = (3000, 2, vec![1200, 2200]);
+        paxcore::Waterfall { next, top, width, marks, lines: lines.to_vec() }
+    };
+    assert_eq!(spectrum(&mut a, 0), None);
+    assert!(sink.waterfall(lines(2, &[1, 1, 2, 2])));
+    assert!(sink.waterfall(lines(3, &[3, 3])));
+    assert_eq!(spectrum(&mut a, 0), Some(lines(3, &[1, 1, 2, 2, 3, 3])));
+    assert_eq!(spectrum(&mut a, 2), Some(lines(3, &[3, 3])));
 
     assert!(sink.lost("COM9 weg - Schnittstelle wird neu geöffnet"));
     assert_eq!(a.disconnected(1), DisconnectReason::LinkFailure);
@@ -1456,6 +1474,7 @@ fn lost_port_comes_back() {
         _ => unreachable!(),
     }
     assert_eq!(signal(&mut a), None);
+    assert_eq!(spectrum(&mut a, 0), None);
     assert_eq!(a.connect("DG1FAZ", "DB0TST"), Err(ConnectError::DeviceError));
     // the transport is kept, no frame went out (the DISC of a link would)
     assert_eq!(state.lock().unwrap().closed, 0);

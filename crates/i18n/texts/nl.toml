@@ -658,7 +658,7 @@ about-paxon = "Radiopoort van een Paxon op een andere computer, alsof het appara
 about-flexnet = "Radiokanalen van een PC/FlexNet-installatie (FlexNet32) onder Windows. Zinvol voor modems die Paxon niet rechtstreeks aanstuurt: BayCom, USCC, YAM. AX.25 draait in FlexNet.\n\nVereisten: FlexNet32 met minstens één ingesteld kanaal. Het maakt geen deel uit van Paxon."
 about-pr430 = "Datatransceiver PR430 van SR-Systems (70 cm) en Quansheng UV-K5 V3 (2 m en 70 cm) met de firmware Paxon-Modem. Paxon stelt ook frequentie, offset, modus en zendvermogen in.\n\nVereisten: seriële poort of USB-adapter voor de PR430, USB-C-kabel voor de UV-K5 V3."
 about-pactor = "PACTOR-modems van SCS voor de korte golf: DR-9400, DR-7000, DR-7400, DR-7800 en PTC-II. PACTOR en packet zijn aparte radiokanalen van één apparaat.\n\nVereisten: seriële poort, USB of bij de DR-9400 het netwerk, en de baudrate waarop het modem is ingesteld."
-about-soundmodem = "Transceivers zonder TNC: Paxon moduleert en demoduleert zelf via de geluidskaart, 300 en 1200 bit/s AFSK, 9600 bit/s FSK. Bijvoorbeeld met Icom IC-705, IC-7300 en IC-9700, SignaLink USB, Digirig of AIOC.\n\nVereisten: transceiver met USB-geluidskaart of een interface met geluidskaart en PTT-sturing; voor 9600 bit/s een data-aansluiting met rechtstreekse toegang tot discriminator en modulator."
+about-soundmodem = "Transceivers zonder TNC: Paxon moduleert en demoduleert zelf via de geluidskaart, 1200 bit/s AFSK, 9600 bit/s FSK, op de korte golf ook Robust Packet. Bijvoorbeeld met Icom IC-705, IC-7300 en IC-9700, SignaLink USB, Digirig of AIOC.\n\nVereisten: transceiver met USB-geluidskaart of een interface met geluidskaart en PTT-sturing; voor 9600 bit/s een data-aansluiting met rechtstreekse toegang tot discriminator en modulator."
 about-srp = "Meerdere TNC’s met samen tot 16 radiopoorten in een ring op één seriële poort: TNC2 en TNC3 met TRKISS, SCS PTC-IIpro en DR-7800. Elke radiopoort is een eigen apparaat. Voor één TNC is 6PACK of KISS eenvoudiger.\n\nVereisten: seriële poort of USB-adapter, bekabeling als ring en dezelfde baudrate bij alle TNC’s."
 about-tnc7multi = "TNC7multi in de stand voor FlexNet: 1200 baud AFSK en 9600 baud FSK, met een extra modem tot 115200 baud. Paxon stelt ook het modem van de TNC in.\n\nVereisten: schakelaar van de TNC in stand 1, USB-kabel of seriële poort; boven 9600 baud een extra modem en TOS 1.16 of nieuwer."
 
@@ -994,6 +994,7 @@ view-menu = "Bee&ld"
 node-view = "&PaxNet-status"
 radio-view = "&Transceiver"
 modem-view = "&Modem"
+waterfall = "Wate&rval"
 ping = "Pi&ng..."
 toolbar-menu = "&Werkbalk"
 tools-menu = "E&xtra"
@@ -1886,6 +1887,13 @@ waiting-bytes = "Nog te verzenden"
 duration = "Verbonden sinds"
 frames = "Frames ontvangen"
 frames-value = "{}, plus {} gestoord"
+on-top = "Altijd op de voorgron&d"
+
+[form.waterfall]
+title = "Waterval"
+device-label = "&Soundmodem"
+picture = "Spectrum van de opname, nieuwste regel bovenaan"
+closed = "De soundmodem draait niet."
 on-top = "Altijd op de voorgron&d"
 
 [form.addon_device]

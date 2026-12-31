@@ -6,11 +6,14 @@ use std::time::Duration;
 
 use super::*;
 
+/// The modes with HDLC; Robust Packet has tests of its own (`rpr::tests`).
+const HDLC: [Mode; 2] = [Mode::Afsk1200, Mode::G3ruh9600];
+
 /// Random numbers (xorshift), the same in every run.
-struct Random(u64);
+pub(crate) struct Random(pub(crate) u64);
 
 impl Random {
-    fn next(&mut self) -> u64 {
+    pub(crate) fn next(&mut self) -> u64 {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 7;
         self.0 ^= self.0 << 17;
@@ -18,12 +21,12 @@ impl Random {
     }
 
     /// Uniform in 0..1.
-    fn uniform(&mut self) -> f64 {
+    pub(crate) fn uniform(&mut self) -> f64 {
         (self.next() >> 11) as f64 / (1u64 << 53) as f64
     }
 
     /// Normal distribution, deviation 1 (Box-Muller).
-    fn gauss(&mut self) -> f32 {
+    pub(crate) fn gauss(&mut self) -> f32 {
         let u = self.uniform().max(1e-12);
         let v = self.uniform();
         ((-2.0 * u.ln()).sqrt() * (TAU * v).cos()) as f32
@@ -31,7 +34,7 @@ impl Random {
 }
 
 /// A UI frame with `n` bytes of text that differ from frame to frame.
-fn frame(i: usize, n: usize) -> Vec<u8> {
+pub(crate) fn frame(i: usize, n: usize) -> Vec<u8> {
     let mut f = Vec::new();
     for (call, last) in [("APRS", false), ("DG1FAZ", true)] {
         let mut a = [b' ' << 1; 7];
@@ -134,7 +137,7 @@ fn through(mode: Mode, fs: u32, ch: Channel) -> usize {
 
 #[test]
 fn every_mode_at_the_usual_rates_without_noise() {
-    for mode in Mode::ALL {
+    for mode in HDLC {
         for fs in [44100, 48000, 96000] {
             assert_eq!(through(mode, fs, CLEAN), 50, "{mode:?} at {fs} Hz");
         }
@@ -169,12 +172,6 @@ fn afsk_1200_with_the_sender_off_its_baud_rate() {
 }
 
 #[test]
-fn afsk_300_with_noise() {
-    let ch = Channel { noise: 0.2, ..CLEAN };
-    assert!(through(Mode::Afsk300, 48000, ch) >= 49);
-}
-
-#[test]
 fn g3ruh_with_noise() {
     let ch = Channel { noise: 0.15, ..CLEAN };
     assert!(through(Mode::G3ruh9600, 48000, ch) >= 49);
@@ -182,7 +179,7 @@ fn g3ruh_with_noise() {
 
 #[test]
 fn several_frames_in_one_transmission() {
-    for mode in Mode::ALL {
+    for mode in HDLC {
         let fs = 48000;
         let frames: Vec<Vec<u8>> = (0..7).map(|i| frame(i, 200)).collect();
         let m = Modulator::new(mode, fs);
@@ -214,7 +211,7 @@ fn through_fec(mode: Mode, fec: Fec, noise: f32, count: usize) -> usize {
 
 #[test]
 fn every_fec_in_every_mode() {
-    for mode in Mode::ALL {
+    for mode in HDLC {
         for fec in [Fec::Fx25, Fec::Il2p, Fec::Il2pCrc] {
             assert_eq!(through_fec(mode, fec, 0.0, 10), 10, "{mode:?} {fec:?}");
             // several frames in one transmission, one too long for FX.25
@@ -243,7 +240,7 @@ fn fec_gets_more_frames_through_noise() {
 fn dcd_with_a_signal_and_not_with_noise() {
     let mut rnd = Random(77);
     let mut on_in_noise = Vec::new();
-    for mode in Mode::ALL {
+    for mode in HDLC {
         let fs = 48000;
         let mut d = Demodulator::new(mode, fs);
         let mut on = 0;
@@ -378,7 +375,6 @@ fn tune_variants() -> Vec<(String, afsk::Params)> {
         ("without detuned".into(), without(&[2, 3])),
         ("5 gains everywhere".into(), with_gains(&[0, 1, 2, 3], afsk::gains(5, 0.33, 3.0))),
         ("tones only".into(), afsk::Params { paths: vec![vhf.paths[0].clone()], ..vhf.clone() }),
-        ("before (as 300 baud)".into(), afsk::Params::hf()),
     ]
 }
 
@@ -453,9 +449,7 @@ fn heard(mode: Mode, noise: f32, fec: Fec) -> (Vec<Heard>, u32) {
 #[test]
 fn how_frames_come_in() {
     let mean = |h: &[Heard]| h.iter().map(|h| u32::from(h.quality)).sum::<u32>() / h.len() as u32;
-    for (mode, some, much) in
-        [(Mode::Afsk300, 0.4, 1.2), (Mode::Afsk1200, 0.5, 0.8), (Mode::G3ruh9600, 0.15, 0.25)]
-    {
+    for (mode, some, much) in [(Mode::Afsk1200, 0.5, 0.8), (Mode::G3ruh9600, 0.15, 0.25)] {
         let (clean, damaged) = heard(mode, 0.0, Fec::None);
         assert_eq!((clean.len(), damaged), (40, 0), "{mode:?}");
         assert!(clean.iter().all(|h| h.level.db() == -6 && !h.level.clipped() && h.corrected == 0));
@@ -480,7 +474,7 @@ fn how_frames_come_in() {
 #[test]
 fn noise_has_no_damaged_frames() {
     let mut rnd = Random(0xDEAD_BEEF_0BAD_CAFE);
-    for mode in Mode::ALL {
+    for mode in HDLC {
         let mut d = Demodulator::new(mode, 48000);
         for _ in 0..30 {
             let noise: Vec<f32> = (0..48000).map(|_| 0.3 * rnd.gauss()).collect();

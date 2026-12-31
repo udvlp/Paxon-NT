@@ -1135,6 +1135,10 @@ impl DeviceKind {
                 }
             }
             DeviceKind::Soundmodem(s) => {
+                // (the mode for HF there is now: 1200 baud would be too wide for the band)
+                if s.baudrate == SOUNDMODEM_AFSK_300 {
+                    s.baudrate = 200;
+                }
                 if !SOUNDMODEM_MODES.contains(&s.baudrate) {
                     s.baudrate = SoundmodemSettings::default().baudrate;
                 }
@@ -1745,9 +1749,18 @@ impl NodeSettings {
     }
 }
 
-/// The modes of the soundmodem, stored as their baud rate: 300 baud AFSK (1600/1800 Hz), 1200
-/// baud AFSK (1200/2200 Hz), 9600 baud FSK after G3RUH.
-pub const SOUNDMODEM_MODES: [u32; 3] = [300, 1200, 9600];
+/// The modes of the soundmodem, stored as their baud rate: 1200 baud AFSK (1200/2200 Hz), 9600
+/// baud FSK after G3RUH; Robust Packet by its bit rate, 200 for R300 and 600 for R600
+/// ([`is_robust`]).
+pub const SOUNDMODEM_MODES: [u32; 4] = [1200, 9600, 200, 600];
+
+/// 300 baud AFSK (1600/1800 Hz), a mode of the soundmodem up to 4.0.4069.
+const SOUNDMODEM_AFSK_300: u32 = 300;
+
+/// Whether a mode of [`SOUNDMODEM_MODES`] is Robust Packet, which came after the others.
+pub fn is_robust(baudrate: u32) -> bool {
+    matches!(baudrate, 200 | 600)
+}
 
 /// How the soundmodem keys the transmitter.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -1827,7 +1840,8 @@ pub struct SoundmodemSettings {
     /// The name shown after the device's status ("Ready - name"); empty for none
     #[serde(skip_serializing_if = "String::is_empty")]
     pub name: String,
-    /// The mode by its baud rate ([`SOUNDMODEM_MODES`]), default 1200
+    /// The mode by its baud rate ([`SOUNDMODEM_MODES`]: 200 and 600 are Robust Packet), default
+    /// 1200
     pub baudrate: u32,
     /// Forward error correction of the frames sent, default none
     pub fec: SoundmodemFec,
@@ -2357,6 +2371,12 @@ pub struct Windows {
     /// The window of these modems stays above the others (not written if not)
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub modem_view_on_top: bool,
+    /// The window of the waterfall; none: centred (not written then)
+    #[serde(skip_serializing_if = "Position::is_unset")]
+    pub waterfall: Position,
+    /// The window of the waterfall stays above the others (not written if not)
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub waterfall_on_top: bool,
     /// The lists whose columns were moved, as `<window>/<list>`: the columns from left to right,
     /// counted from 0 as the program declares them
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]

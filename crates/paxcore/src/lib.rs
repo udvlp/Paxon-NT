@@ -50,7 +50,7 @@ pub use api::{
     OutputKind, PortFinding, PortId, PortPoint, PortRadio, ProgramServerState, PushPlatform,
     PushTarget, RadioSetting, RadioState, RawFrame, Reach, RecordedFrame, RelayInfo, RemoteClient,
     RequestId, SavedLink, SendFile, SendProtocol, SendSource, Settings, SignalStats, SoundEvent,
-    Station, StationType, Subscription, TestSignal, TextKind, TransferProgress, Verdict,
+    Station, StationType, Subscription, TestSignal, TextKind, TransferProgress, Verdict, Waterfall,
     monitor as monitor_flags,
 };
 pub use beacon_text::{beacon_files, literal as literal_beacon};

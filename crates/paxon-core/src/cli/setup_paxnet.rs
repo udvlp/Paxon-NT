@@ -351,19 +351,22 @@ fn tnc(ask: &mut Ask<'_>, found: &Found) -> Result<TncSettings, String> {
     Ok(TncSettings { port, baudrate, tx_delay, ..d })
 }
 
-/// One of the modes `of`.
-fn mode(ask: &mut Ask<'_>, of: &[u32], default: u32) -> Result<u32, String> {
+/// One of the modes `of`; `note` says what is special about them.
+fn mode(ask: &mut Ask<'_>, of: &[u32], note: &str, default: u32) -> Result<u32, String> {
     let names: Vec<String> = of.iter().map(u32::to_string).collect();
     let why = ask.t("one of these", "eine davon");
-    let q =
-        format!("{} ({})", ask.t("Baud rate on the air", "Baudrate auf Funk"), names.join(", "));
+    let q = format!(
+        "{} ({}{note})",
+        ask.t("Baud rate on the air", "Baudrate auf Funk"),
+        names.join(", ")
+    );
     ask.until(&q, &default.to_string(), |l| l.parse().ok().filter(|m| of.contains(m)).ok_or(why))
 }
 
 fn aatis(ask: &mut Ask<'_>, found: &Found) -> Result<TncSettings, String> {
     let d = TncSettings::default();
     let port = pick(ask, "Modem", &found.modems, true)?;
-    let baudrate = mode(ask, &AATIS_MODES, d.baudrate)?;
+    let baudrate = mode(ask, &AATIS_MODES, "", d.baudrate)?;
     let tx_delay = tx_delay(ask, d.tx_delay)?;
     Ok(TncSettings { port, baudrate, tx_delay, ..d })
 }
@@ -374,7 +377,11 @@ fn soundmodem(ask: &mut Ask<'_>, found: &Found) -> Result<SoundmodemSettings, St
     let input = pick(ask, q, &found.inputs, false)?;
     let q = ask.t("Sound card for sending", "Soundkarte zum Senden");
     let output = pick(ask, q, &found.outputs, false)?;
-    let baudrate = mode(ask, &[300, 1200, 9600], d.baudrate)?;
+    let note = ask.t(
+        "; 200 and 600: Robust Packet R300 and R600",
+        "; 200 und 600: Robust Packet R300 und R600",
+    );
+    let baudrate = mode(ask, &config::SOUNDMODEM_MODES, note, d.baudrate)?;
     let q = ask.t(
         "Keying: v = VOX, r = RTS, d = DTR of a serial port, c = CM108 sound chip",
         "Tasten: v = VOX, r = RTS, d = DTR eines seriellen Ports, c = Soundchip CM108",

@@ -1,5 +1,5 @@
 //! An extension as an example: a modem with links of its own, as simple as can be. It sends one
-//! frame at a time with the signal of the soundmodem (AFSK, 1200 or 300 baud) and waits for its
+//! frame at a time with the signal of the soundmodem (1200 baud AFSK or 9600 baud FSK) and waits for its
 //! acknowledgement. Its description is `plain_modem.toml` beside it.
 //!
 //! The tests of `devices::addon` run links between two of them.
@@ -341,8 +341,8 @@ impl Modem {
 fn main() -> io::Result<()> {
     let (mut core, hello): (Core, Hello) = Core::on_stdio()?;
     let mode = match hello.setting("speed") {
-        "300" => Mode::Afsk300,
         "1200" => Mode::Afsk1200,
+        "9600" => Mode::G3ruh9600,
         other => return core.refuse(&format!("no speed \"{other}\"")),
     };
     core.hello(&format!("{} baud", mode.baud()))?;

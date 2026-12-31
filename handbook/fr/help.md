@@ -120,7 +120,7 @@ Paxon dans le navigateur
 ## Abréviations {#glossary}
 
 AFSK, FSK
-:   (Audio) Frequency Shift Keying. L’AFSK commute des fréquences BF (300 et 1200 bit/s), la FSK selon G3RUH directement la porteuse (9600
+:   (Audio) Frequency Shift Keying. L’AFSK commute des fréquences BF (1200 bit/s), la FSK selon G3RUH directement la porteuse (9600
     bit/s).
 
 DAMA

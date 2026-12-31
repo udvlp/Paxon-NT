@@ -2,10 +2,10 @@
 //! alternate, and for 9600 baud the scrambled signal of a test of the bit errors, which the
 //! receiver counts (`crate::biterrors`).
 
-use crate::Modulator;
 use crate::filter::Fir;
 use crate::g3ruh::Scrambler;
 use crate::modulator::TwoTones;
+use crate::{Modulator, rpr};
 
 /// What [`Modulator::pattern`] sends.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -14,7 +14,8 @@ pub enum Pattern {
     Mark,
     /// The space tone (AFSK).
     Space,
-    /// Mark and space bit by bit; G3RUH: without the scrambler, a tone of half the baud rate.
+    /// Mark and space bit by bit; G3RUH: without the scrambler, a tone of half the baud rate;
+    /// Robust Packet: all carriers with data that say nothing, as loud as with packets.
     Alternating,
     /// G3RUH: ones through the scrambler, a sequence of 131071 bits. An error on the way shows
     /// as zeros at the receiver, whatever the polarity.
@@ -26,6 +27,8 @@ enum Line {
     Afsk(TwoTones),
     /// Two levels through the transmit filter.
     G3ruh(Fir),
+    /// Samples that begin again at their end, and the next one of them.
+    Rpr(Vec<f32>, usize),
 }
 
 /// The samples of a pattern, block after block without a break.
@@ -49,6 +52,10 @@ impl PatternSamples {
             (Some(tones), Pattern::Mark | Pattern::Space | Pattern::Alternating) => {
                 Line::Afsk(TwoTones::new(m, tones))
             }
+            (None, Pattern::Alternating) if m.mode.robust().is_some() => {
+                Line::Rpr(rpr::steady(m.fs), 0)
+            }
+            (None, _) if m.mode.robust().is_some() => return None,
             (None, Pattern::Alternating | Pattern::Ones) => Line::G3ruh(m.g3ruh_filter()),
             _ => return None,
         };
@@ -83,6 +90,11 @@ impl PatternSamples {
         let x = match &mut self.line {
             Line::Afsk(tones) => tones.next(self.bit),
             Line::G3ruh(fir) => fir.push(if self.bit { 1.0 } else { -1.0 }) / G3RUH_PEAK,
+            Line::Rpr(samples, at) => {
+                let x = samples.get(*at).copied().unwrap_or_default();
+                *at = (*at + 1) % samples.len().max(1);
+                x
+            }
         };
         self.at += self.step;
         if self.at >= 1.0 {
@@ -120,8 +132,6 @@ mod tests {
         for (mode, pattern, f) in [
             (Mode::Afsk1200, Pattern::Mark, 1200.0),
             (Mode::Afsk1200, Pattern::Space, 2200.0),
-            (Mode::Afsk300, Pattern::Mark, 1600.0),
-            (Mode::Afsk300, Pattern::Space, 1800.0),
             (Mode::G3ruh9600, Pattern::Alternating, 4800.0),
         ] {
             let mut m = Modulator::new(mode, 48000);
@@ -169,17 +179,17 @@ mod tests {
             Demodulator::new(Mode::Afsk1200, 48000).process(&samples, |f| heard.push(f));
             assert_eq!(heard, std::slice::from_ref(&frame), "{db}");
         }
-        for mode in [Mode::Afsk300, Mode::G3ruh9600] {
-            assert!(send(mode, 6.0) == send(mode, 0.0), "{mode:?}");
-        }
+        assert!(send(Mode::G3ruh9600, 6.0) == send(Mode::G3ruh9600, 0.0));
     }
 
     #[test]
     fn patterns_of_the_modes() {
-        let has = |mode, p| Modulator::new(mode, 48000).pattern(p).is_some();
-        for mode in [Mode::Afsk300, Mode::Afsk1200] {
-            assert!(has(mode, Pattern::Alternating) && !has(mode, Pattern::Ones));
+        for mode in [Mode::Rpr300, Mode::Rpr600] {
+            let has = |p| Modulator::new(mode, 48000).pattern(p).is_some();
+            assert!(has(Pattern::Alternating) && !has(Pattern::Ones) && !has(Pattern::Mark));
         }
+        let has = |mode, p| Modulator::new(mode, 48000).pattern(p).is_some();
+        assert!(has(Mode::Afsk1200, Pattern::Alternating) && !has(Mode::Afsk1200, Pattern::Ones));
         assert!(has(Mode::G3ruh9600, Pattern::Ones));
         assert!(!has(Mode::G3ruh9600, Pattern::Mark) && !has(Mode::G3ruh9600, Pattern::Space));
     }
@@ -187,7 +197,7 @@ mod tests {
     /// The bits alternate in the rhythm of the baud rate: the receiver's DCD comes on.
     #[test]
     fn alternating_bits_are_a_signal() {
-        for mode in Mode::ALL {
+        for mode in [Mode::Afsk1200, Mode::G3ruh9600] {
             let samples =
                 Modulator::new(mode, 48000).pattern(Pattern::Alternating).unwrap().take(48000);
             let mut d = Demodulator::new(mode, 48000);

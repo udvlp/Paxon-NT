@@ -73,6 +73,7 @@ pub mod texts;
 pub mod tnc7multi_device;
 pub mod tnc_device;
 pub mod unhandled_exception;
+pub mod waterfall;
 
 /// Names of the controls for the name of a device, which all device forms have.
 pub mod device_name {
@@ -118,6 +119,7 @@ pub const ALL: &[(&str, Build)] = &[
     (node_view::id::FORM, node_view::build),
     (radio_view::id::FORM, radio_view::build),
     (modem_view::id::FORM, modem_view::build),
+    (waterfall::id::FORM, waterfall::build),
     (ping::id::FORM, ping::build),
     (port_check::id::FORM, port_check::build),
     (radio_memory::id::FORM, radio_memory::build),

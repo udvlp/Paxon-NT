@@ -500,7 +500,7 @@ Der Funkport, den ein Paxon auf einem anderen Rechner verleiht (dort `lent = tru
 | `input`, `output` | Aufnahme- und Wiedergabegerät, wie das System sie nennt; leer: die Standardgeräte |
 | `name` | Kurzname |
 | `input_channel`, `output_channel` | `"left"` oder `"right"`; Vorgabe links, bei der Wiedergabe beide |
-| `baudrate` | 300, 1200 oder 9600; Vorgabe 1200 |
+| `baudrate` | 1200 oder 9600, für Robust Packet 200 (R300) oder 600 (R600); Vorgabe 1200 |
 | `fec` | `"none"`, `"fx25"`, `"il2p"` oder `"il2p_crc"`; Vorgabe `"none"` |
 | `ptt` | `"none"` (VOX), `"rts"`, `"dtr"` oder `"cm108"`; Vorgabe `"none"` |
 | `ptt_port` | serieller Port oder CM108-Gerät dafür |

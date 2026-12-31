@@ -67,7 +67,7 @@ Das [Handbuch](https://paxon.app/hb/de/index) beschreibt jede davon ausführlich
 
 | Gerät | |
 |---|---|
-| [Soundmodem](https://paxon.app/hb/de/soundmodem) | die Soundkarte als Modem: AFSK 300 und 1200, G3RUH 9600, FX.25, IL2P; PTT über RTS/DTR, CM108 oder CI-V |
+| [Soundmodem](https://paxon.app/hb/de/soundmodem) | die Soundkarte als Modem: AFSK 1200, G3RUH 9600, FX.25, IL2P, Robust Packet; PTT über RTS/DTR, CM108 oder CI-V |
 | [6PACK](https://paxon.app/hb/de/sixpack), [KISS seriell](https://paxon.app/hb/de/kiss) | TNCs an einer seriellen Schnittstelle, auch mit mehreren Ports oder im Ring |
 | [Hostmode](https://paxon.app/hb/de/hostmode) | TNCs mit TheFirmware und andere WA8DED-kompatible |
 | [SCS PACTOR/PR](https://paxon.app/hb/de/pactor) | die PACTOR-Modems von SCS (DR-9400, DR-7x00, PTC-II), PACTOR und Packet, seriell oder im Netzwerk (die DR-Modems noch nicht erprobt) |
@@ -184,7 +184,7 @@ mit TLS.
 | `crates/mailbox` | Die Mailbox von PaxNet: ihre Befehle, Nachrichten und Rubriken (reine Logik, ohne I/O) |
 | `crates/node` | PaxNet, der Knoten: Verbindungen durch ihn, sein Prompt, Baken, FlexNet und NET/ROM (reine Logik, ohne I/O) |
 | `crates/devices` | AXUDP, AXIP, KISS-, 6PACK-, SRP- und IPKISS-TNCs, AATiS-USB-Modems, TNC7multi, PR430, Direwolf, AGWPE, Soundmodem, Hostmode, FlexNet |
-| `crates/soundmodem` | AFSK- und G3RUH-Modulator und -Demodulator mit HDLC, FX.25 und IL2P (reine Logik, ohne I/O) |
+| `crates/soundmodem` | AFSK- und G3RUH-Modulator und -Demodulator mit HDLC, FX.25 und IL2P, Robust Packet (reine Logik, ohne I/O) |
 | `crates/soundcard` | Die Soundkarte für das Soundmodem: Aufnahme und Wiedergabe |
 | `crates/flexnet-api` | Schnittstelle zum PC/FlexNet-Kernel und das Pipe-Protokoll des Hilfsprogramms |
 | `crates/flexnet-helper` | `paxon-flexnet`: 32-Bit-Hilfsprogramm, das `flxapi32.dll` lädt |

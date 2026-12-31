@@ -19,7 +19,7 @@ Pi. Aucune puissance de calcul particulière n’est requise, même pour le soun
 ## Accès au canal radio {#device}
 
 *Carte son*
-:   Paxon module et démodule lui-même : AFSK à 300 et 1200 bit/s, FSK selon G3RUH à 9600 bit/s. Il faut une liaison BF avec PTT, par une
+:   Paxon module et démodule lui-même : AFSK à 1200 bit/s, FSK selon G3RUH à 9600 bit/s. Il faut une liaison BF avec PTT, par une
     interface ou par la carte son USB du transceiver.
 
 *TNC*

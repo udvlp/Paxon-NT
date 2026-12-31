@@ -1,17 +1,17 @@
-//! The AFSK demodulator (1200 baud Bell 202, 300 baud on HF).
+//! The AFSK demodulator (1200 baud, Bell 202).
 //!
 //! The signal is brought down to a lower sample rate and through a band pass around the tones
-//! (at 1200 baud a long one without window: sharp edges). Several paths demodulate it side by
+//! (a long one without window: sharp edges). Several paths demodulate it side by
 //! side, and a frame any of their slicers decodes counts. Each path mixes its signal with an
 //! oscillator at the mark and one at the space frequency (in phase and quadrature each) and
-//! low-pass filters it (at 1200 baud with a root-raised-cosine response): the amplitudes of the
+//! low-pass filters it (with a root-raised-cosine response): the amplitudes of the
 //! two tones. Its slicers, each with its own bit clock and HDLC, cope with tones that arrive at
 //! different levels (the twist of pre- and de-emphasis): one with a decision-feedback AGC (the
 //! level of each tone is tracked while that tone is decided, and each amplitude is taken
 //! relative to its own level), others that compare the mark amplitude with the space amplitude
 //! times fixed gains, spaced evenly on a logarithmic scale.
 //!
-//! The paths at 1200 baud: the signal; the signal hard-limited (only its sign) in front of a
+//! The paths: the signal; the signal hard-limited (only its sign) in front of a
 //! band pass of its own, all levels alike, which gains frames on flat audio; the signal with
 //! both tones taken 100 Hz lower and 100 Hz higher, for senders whose tones are off.
 //!
@@ -46,7 +46,7 @@ pub(crate) struct Path {
     pub(crate) gains: Vec<f32>,
 }
 
-/// The parameters of the demodulator; [`Params::for_baud`] gives those Paxon uses.
+/// The parameters of the demodulator; [`Params::vhf`] gives those Paxon uses.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Params {
     /// The cutoff of the tone filters as a part of the baud rate.
@@ -73,14 +73,10 @@ pub(crate) fn gains(n: usize, lo: f32, hi: f32) -> Vec<f32> {
 
 /// The time constants of the decision-feedback AGC in bits: mark, space.
 const FEEDBACK: (f32, f32) = (2.5, 4.0);
-/// Hz by which the tones of the further paths at 1200 baud lie off.
+/// Hz by which the tones of the further paths lie off.
 const DETUNE: f32 = 100.0;
 
 impl Params {
-    pub(crate) fn for_baud(baud: f32) -> Params {
-        if baud < 600.0 { Params::hf() } else { Params::vhf() }
-    }
-
     /// 1200 baud, as tuned on the test CD.
     pub(crate) fn vhf() -> Params {
         let path = |input, detune| Path {
@@ -102,25 +98,6 @@ impl Params {
                 path(Input::Filtered, -DETUNE),
                 path(Input::Filtered, DETUNE),
             ],
-        }
-    }
-
-    /// 300 baud: a wide band pass, as HF signals come mistuned by some Hz (no recordings to
-    /// tune it on).
-    pub(crate) fn hf() -> Params {
-        Params {
-            lowpass: 0.62,
-            rrc: None,
-            span: 2.5,
-            bandpass: Some(0.3),
-            bandpass_span: 1.5,
-            window: Window::Blackman,
-            paths: vec![Path {
-                input: Input::Filtered,
-                detune: 0.0,
-                feedback: Some(FEEDBACK),
-                gains: vec![0.5, 1.0, 2.0],
-            }],
         }
     }
 }

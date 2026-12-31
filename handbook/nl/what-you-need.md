@@ -19,7 +19,7 @@ rekenkracht is niet nodig, ook niet voor de soundmodem. Op Linux heeft het venst
 ## Toegang tot het radiokanaal {#device}
 
 *Geluidskaart*
-:   Paxon moduleert en demoduleert zelf: AFSK met 300 en 1200 bit/s, FSK volgens G3RUH met 9600 bit/s. Nodig is een LF-verbinding
+:   Paxon moduleert en demoduleert zelf: AFSK met 1200 bit/s, FSK volgens G3RUH met 9600 bit/s. Nodig is een LF-verbinding
     met PTT, via een interface of de USB-geluidskaart in de transceiver.
 
 *TNC*

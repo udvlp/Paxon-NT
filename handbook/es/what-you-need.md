@@ -18,7 +18,7 @@ necesita una potencia de cálculo especial, tampoco para el soundmodem. En Linux
 ## Acceso al canal de radio {#device}
 
 *Tarjeta de sonido*
-:   Paxon modula y demodula por sí mismo: AFSK a 300 y 1200 bit/s, FSK según G3RUH a 9600 bit/s. Hace falta una conexión de audio con
+:   Paxon modula y demodula por sí mismo: AFSK a 1200 bit/s, FSK según G3RUH a 9600 bit/s. Hace falta una conexión de audio con
     PTT, mediante una interfaz o la tarjeta de sonido USB del transceptor.
 
 *TNC*

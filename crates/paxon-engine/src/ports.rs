@@ -97,6 +97,7 @@ impl DeviceFactory for Devices {
             civ_ptt: true,
             sound_channels: true,
             sound_emphasis: true,
+            robust_packet: true,
             cm108: devices::ptt::list_cm108(),
             extensions: self.extensions().map(|f| list_extensions(&f)).unwrap_or_default(),
         }
@@ -252,6 +253,7 @@ fn forward(sink: &PortSink, event: DeviceEvent) -> bool {
         DeviceEvent::Waiting(on) => sink.waiting(on),
         DeviceEvent::FramesOut(f) => sink.frames_out(f),
         DeviceEvent::Signal(s) => sink.signal(s),
+        DeviceEvent::Waterfall(w) => sink.waterfall(w),
         DeviceEvent::Radio(r) => sink.radio(r),
         DeviceEvent::Heard(h) => sink.heard(h),
         DeviceEvent::Status { status, detail } => match status {
@@ -334,6 +336,9 @@ impl Port for DevicePort {
                     }
                     DeviceEvent::Signal(s) => {
                         sink.signal(s);
+                    }
+                    DeviceEvent::Waterfall(w) => {
+                        sink.waterfall(w);
                     }
                     DeviceEvent::Radio(r) => {
                         sink.radio(r);

@@ -20,7 +20,7 @@ use std::time::{Duration, Instant};
 use soundcard::Capture;
 pub use soundcard::Side;
 pub use soundmodem::Fec;
-use soundmodem::{Demodulator, Level, Mode, Modulator, Pattern, PatternSamples};
+use soundmodem::{Demodulator, Level, Mode, Modulator, Pattern, PatternSamples, Spectrum};
 
 use crate::air::{Air, Place};
 use crate::ptt::PttParams;
@@ -28,12 +28,13 @@ use crate::queue::{Queue, expired_note};
 use crate::sixpack::Rng;
 use crate::tnc::{Link, Output, Pending, Protocol, READ_TIMEOUT, SampleRates, TncParams};
 use crate::transmitter::{Health, Keyer, Transmitter};
-use crate::{HeardFrame, OpenError, SignalStats, TestSignal, sender};
+use crate::{HeardFrame, OpenError, SignalStats, TestSignal, Waterfall, sender};
 
 pub use soundcard::{input_devices, output_devices};
 
-/// The modes by baud rate, as the settings store them: 300, 1200 and 9600 baud.
-pub const MODES: [u32; 3] = [300, 1200, 9600];
+/// The modes by baud rate, as the settings store them: 1200 and 9600 baud, Robust Packet R300
+/// (200 bit/s) and R600.
+pub const MODES: [u32; 4] = [1200, 9600, 200, 600];
 
 /// The default transmit level in percent of full scale.
 pub const DEFAULT_LEVEL: u8 = 50;
@@ -80,9 +81,10 @@ impl Default for SoundParams {
 /// The name of a mode ("1200 Bd AFSK").
 pub fn mode_name(baud: u32) -> &'static str {
     match Mode::of_baud(baud) {
-        Mode::Afsk300 => "300 Bd AFSK",
         Mode::Afsk1200 => "1200 Bd AFSK",
         Mode::G3ruh9600 => "9600 Bd G3RUH",
+        Mode::Rpr300 => "Robust Packet R300",
+        Mode::Rpr600 => "Robust Packet R600",
     }
 }
 
@@ -93,7 +95,9 @@ pub fn mode_of_name(name: &str) -> u32 {
 
 /// The test signals of the mode of `baud`.
 pub fn test_signals(baud: u32) -> &'static [TestSignal] {
-    match Mode::of_baud(baud).tones() {
+    let mode = Mode::of_baud(baud);
+    match mode.tones() {
+        None if mode.robust().is_some() => &[TestSignal::Alternating],
         Some(_) => &[TestSignal::Mark, TestSignal::Space, TestSignal::Alternating],
         None => &[TestSignal::Alternating, TestSignal::BitErrors],
     }
@@ -109,7 +113,7 @@ fn device_name(name: &str) -> &str {
 }
 
 /// The radio channel's name: "Soundmodem" with the recording device unless it is the default;
-/// for the right channel with an R, for a further modem on the device with its baud rate.
+/// for the right channel with an R, for a further modem on the device with its baud rate or RPR.
 pub fn radio_name(p: &TncParams) -> String {
     let s = sound(p);
     let mut name = "Soundmodem".to_string();
@@ -120,7 +124,11 @@ pub fn radio_name(p: &TncParams) -> String {
         name += " R";
     }
     if s.number > 0 {
-        name = format!("{name} {} Bd", Mode::of_baud(p.baudrate).baud());
+        let mode = Mode::of_baud(p.baudrate);
+        name = match mode.robust() {
+            Some(_) => format!("{name} RPR"),
+            None => format!("{name} {} Bd", mode.baud()),
+        };
     }
     name
 }
@@ -208,6 +216,9 @@ pub struct Soundmodem {
     /// How the modem receives: the counters, and the level since it was last told.
     signal: SignalStats,
     level_in: Level,
+    /// The spectrum of the recording, and its lines since they were last told.
+    spectrum: Option<Spectrum>,
+    waterfall: Waterfall,
     /// When [`Output::signal`] was given last.
     told: Option<Instant>,
 }
@@ -243,15 +254,28 @@ impl Soundmodem {
             other_sends: false,
             signal: SignalStats::default(),
             level_in: Level::default(),
+            spectrum: None,
+            waterfall: Waterfall::default(),
             told: None,
         }
     }
 
     /// Takes the samples received; says now and then how they came in.
     fn receive(&mut self, samples: &[f32], now: Instant, out: &mut Output) {
-        let Soundmodem { demodulator: Some(d), signal, level_in, .. } = self else { return };
+        let Soundmodem { demodulator: Some(d), modulator, signal, level_in, .. } = self else {
+            return;
+        };
         samples.iter().for_each(|&x| level_in.push(x));
+        if let Some(s) = &mut self.spectrum {
+            s.push(samples, |line| {
+                self.waterfall.next += 1;
+                self.waterfall.lines.extend_from_slice(&line);
+            });
+        }
         d.process_heard(samples, |h| {
+            if let Some(m) = modulator {
+                m.heard(&h);
+            }
             signal.frames = signal.frames.saturating_add(1);
             signal.corrected = signal.corrected.saturating_add(u32::from(h.corrected > 0));
             signal.last = Some(HeardFrame {
@@ -276,6 +300,8 @@ impl Soundmodem {
                 last_errors: e.last_errors,
             });
             out.signal = Some(signal.clone());
+            let empty = Waterfall { lines: Vec::new(), ..self.waterfall.clone() };
+            out.waterfall = Some(std::mem::replace(&mut self.waterfall, empty));
         }
     }
 
@@ -302,6 +328,9 @@ impl Soundmodem {
         {
             d.reset();
             self.air.set_dcd(d.dcd());
+            if let Some(s) = &mut self.spectrum {
+                s.restart();
+            }
         }
         sends
     }
@@ -340,7 +369,7 @@ impl Soundmodem {
     /// The waiting frames as one transmission; false: another modem on the transceiver was
     /// faster, they go on waiting.
     fn transmit(&mut self, now: Instant, out: &mut Output) -> bool {
-        let Some(m) = &self.modulator else {
+        let Some(m) = &mut self.modulator else {
             self.queue.clear();
             return true;
         };
@@ -356,6 +385,7 @@ impl Soundmodem {
         if !self.air.send(now, until) {
             return false;
         }
+        m.sent(&frames);
         self.queue.clear();
         to_bytes(&samples, &mut out.write);
         self.sending_until = Some(until);
@@ -390,6 +420,14 @@ impl Protocol for Soundmodem {
     fn set_sample_rates(&mut self, rates: SampleRates) {
         let SoundParams { fec, emphasis, .. } = sound(&self.params);
         self.demodulator = Some(Demodulator::with_fec(self.mode, rates.input, fec));
+        let spectrum = Spectrum::new(self.mode, rates.input);
+        self.waterfall = Waterfall {
+            top: spectrum.top(),
+            width: Spectrum::WIDTH as u16,
+            marks: Spectrum::marks(self.mode),
+            ..Waterfall::default()
+        };
+        self.spectrum = Some(spectrum);
         let mut m = Modulator::new(self.mode, rates.output);
         m.set_level(self.level);
         m.set_emphasis(emphasis.into());
@@ -667,6 +705,40 @@ mod tests {
         assert_eq!(got.frames, frames);
     }
 
+    /// Robust Packet: a connection begins slow, and goes on with the speed that the other station
+    /// asks for.
+    #[test]
+    fn robust_packet_gets_faster() {
+        let mut now = Instant::now();
+        let modem = |baudrate| {
+            let mut m = alone(&TncParams { baudrate, ..params(false) }, 7);
+            m.set_sample_rates(SampleRates { input: 8000, output: 8000 });
+            m
+        };
+        let link = |to: &str, from: &str| {
+            let (dest, via) = ax25::parse_path(to).unwrap();
+            let mut f = ax25::Frame::decode(&crate::queue::tests::frame(0x00, "link")).unwrap();
+            (f.dest, f.via, f.src) = (dest, via, ax25::parse_path(from).unwrap().0);
+            f.encode()
+        };
+        let mut stations = [modem(200), modem(600)];
+        let frames = [link("DL1ABC", "DG1FAZ"), link("DG1FAZ", "DL1ABC")];
+        let mut lengths = Vec::new();
+        for from in [0, 1, 0, 1] {
+            let mut out = Output::default();
+            stations[from].send(&frames[from..=from], now, &mut out);
+            stations[from].service(now, &mut out);
+            lengths.push(out.write.len());
+            now += Duration::from_secs(20);
+            let mut got = Output::default();
+            out.write.extend(vec![0; 16000]);
+            stations[1 - from].input(&out.write, now, &mut got);
+            assert_eq!(got.frames, frames[from..=from]);
+        }
+        assert!(lengths[0] == lengths[1] && lengths[1] > lengths[2], "{lengths:?}");
+        assert_eq!(lengths[2], lengths[3]);
+    }
+
     /// The modem says how it receives at most every [`SIGNAL_INTERVAL`]: the level since the
     /// last time, the counters, the last frame with the station whose transmitter was heard.
     #[test]
@@ -696,6 +768,35 @@ mod tests {
         assert!(last.quality > 90 && s.level > -12, "{last:?}");
         m.input(&[0; 960], now + 2 * SIGNAL_INTERVAL, &mut o);
         assert_eq!(o.signal.take().map(|s| (s.level, s.frames)), Some((-99, 1)));
+    }
+
+    /// The spectrum of the recording is told line by line, ten a second, together with how the
+    /// modem receives; while it sends there is none.
+    #[test]
+    fn the_spectrum_of_the_recording() {
+        let mut now = Instant::now();
+        let mut m = alone(&TncParams { baudrate: 200, ..params(false) }, 7);
+        m.set_sample_rates(SampleRates { input: 48000, output: 48000 });
+        let mut told = Waterfall::default();
+        let mut run = |m: &mut Soundmodem, now: &mut Instant, blocks| {
+            for _ in 0..blocks {
+                *now += Duration::from_millis(20);
+                let mut o = Output::default();
+                m.input(&[0; 1920], *now, &mut o);
+                if let Some(w) = o.waterfall {
+                    told.add(w, 1000);
+                }
+            }
+            told.clone()
+        };
+        let w = run(&mut m, &mut now, 100);
+        assert!((17..=20).contains(&w.next), "{}", w.next);
+        assert_eq!((w.len() as u64, w.top, &w.marks[..]), (w.next, 3000, &[1290, 1710][..]));
+        assert!(w.lines.iter().all(|&v| v == 0), "silence");
+        m.send(&[frame("wait")], now, &mut Output::default());
+        m.service(now, &mut Output::default());
+        assert!(m.sending(now));
+        assert_eq!(run(&mut m, &mut now, 20).next, w.next);
     }
 
     /// A test signal goes out in one piece, for its time at most, and ends when it is ended;
@@ -1032,6 +1133,10 @@ mod tests {
         p.sound.as_mut().expect("sound").number = 2;
         assert_eq!(radio_name(&p), "Soundmodem USB Audio 9600 Bd");
         assert_eq!(radio_id(&p), "SOUND:USB Audio:2");
+        p.baudrate = 600;
+        assert_eq!(radio_name(&p), "Soundmodem USB Audio RPR");
+        assert_eq!(ready_text(&p), "USB Audio, Robust Packet R600");
+        p.baudrate = 9600;
         p.sound.as_mut().expect("sound").input_side = Side::Right;
         assert_eq!(radio_name(&p), "Soundmodem USB Audio R 9600 Bd");
         assert_eq!(ready_text(&p), "USB Audio (R), 9600 Bd G3RUH");

@@ -19,7 +19,7 @@ computing power is needed, not even for the soundmodem. On Linux the window need
 ## Access to the radio channel {#device}
 
 *Sound card*
-:   Paxon modulates and demodulates itself: AFSK at 300 and 1200 bit/s, FSK (G3RUH) at 9600 bit/s. It takes an audio connection with
+:   Paxon modulates and demodulates itself: AFSK at 1200 bit/s, FSK (G3RUH) at 9600 bit/s. It takes an audio connection with
     PTT, through an interface or the USB sound card in the transceiver.
 
 *TNC*

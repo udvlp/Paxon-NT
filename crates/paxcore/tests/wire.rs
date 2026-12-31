@@ -135,9 +135,10 @@ fn command_kind(c: &Command) -> usize {
         Command::Ping { .. } => 69,
         Command::CheckPort { .. } => 70,
         Command::ModemView { .. } => 71,
+        Command::Waterfall { .. } => 72,
     }
 }
-const COMMANDS: usize = 72;
+const COMMANDS: usize = 73;
 
 /// Every finding of a check, with each verdict.
 fn port_points() -> Vec<paxcore::PortPoint> {
@@ -240,9 +241,10 @@ fn event_kind(e: &Event) -> usize {
         Event::PingResult { .. } => 59,
         Event::PortCheck { .. } => 60,
         Event::ModemView { .. } => 61,
+        Event::Waterfall { .. } => 62,
     }
 }
-const EVENTS: usize = 62;
+const EVENTS: usize = 63;
 
 /// The commands and events of protocol version 2: a message added later without a new
 /// version is in `Command::BEYOND` / `Event::BEYOND`, which a peer gets only if its Hello
@@ -765,6 +767,7 @@ fn commands() -> Vec<Command> {
         },
         Command::CheckPort { request, port: PortId(2) },
         Command::ModemView { request, port: PortId(2) },
+        Command::Waterfall { request, port: PortId(2), from: 1200 },
         Command::Heard { request, revision: 7 },
         Command::Frames { request, after: Some(41) },
         Command::Frames { request, after: None },
@@ -836,6 +839,7 @@ fn events() -> Vec<Event> {
         civ_ptt: true,
         sound_channels: true,
         sound_emphasis: true,
+        robust_packet: true,
         cm108: vec!["AIOC".into()],
         extensions: vec![
             paxcore::ExtensionInfo {
@@ -1037,6 +1041,18 @@ fn events() -> Vec<Event> {
         Event::PingResult { request, ms: None, error: Some(ConnectError::DeviceError) },
         Event::PortCheck { request, port: PortId(2), points: port_points() },
         Event::ModemView { request, port: PortId(2), view: None },
+        Event::Waterfall { request, port: PortId(2), lines: None },
+        Event::Waterfall {
+            request,
+            port: PortId(2),
+            lines: Some(paxcore::Waterfall {
+                next: 1202,
+                top: 3000,
+                width: 2,
+                marks: vec![1290, 1710],
+                lines: vec![90, 91, 180, 92],
+            }),
+        },
         Event::ModemView {
             request,
             port: PortId(2),

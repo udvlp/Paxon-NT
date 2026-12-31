@@ -793,6 +793,9 @@ fn a_modem_with_a_window_of_its_own() {
         Event::SignalStats { stats: told, .. } => assert_eq!(told, Some(stats)),
         _ => unreachable!(),
     }
+    // it is no soundmodem
+    a.cmd(Command::Waterfall { request, port: PortId(0), from: 0 });
+    a.wait("no lines", |e| matches!(e, Event::Waterfall { lines: None, .. }));
     let signal = paxcore::TestSignal::Alternating;
     a.cmd(Command::TestSignal { port: PortId(0), signal, seconds: 60 });
     tnc.expect("test signal", |c| *c == LinkCommand::TestSignal(60));

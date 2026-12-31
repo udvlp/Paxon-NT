@@ -6,10 +6,10 @@
 //! flags and FCS, as the rest of Paxon has them. The modes ([`Mode`]):
 //!
 //! - 1200 baud AFSK (Bell 202, mark 1200 Hz, space 2200 Hz): VHF and UHF, APRS;
-//! - 300 baud AFSK (mark 1600 Hz, space 1800 Hz): HF;
-//! - 9600 baud FSK after G3RUH (scrambled, baseband): the data port of a transceiver.
+//! - 9600 baud FSK after G3RUH (scrambled, baseband): the data port of a transceiver;
+//! - Robust Packet with 200 or 600 bit/s ([`rpr`]): HF, in packets of its own.
 //!
-//! Frames go as AX.25, or with forward error correction ([`Fec`]): FX.25, which AX.25
+//! In the first two frames go as AX.25, or with forward error correction ([`Fec`]): FX.25, which AX.25
 //! receivers still read, or IL2P. The demodulator takes all three at once.
 //!
 //! Written from the published descriptions of these methods (Bell 202, G3RUH's modem, HDLC as
@@ -30,7 +30,9 @@ mod il2p;
 mod meter;
 mod modulator;
 mod pattern;
+pub mod rpr;
 mod rs;
+mod spectrum;
 
 use std::collections::VecDeque;
 
@@ -39,19 +41,23 @@ use decoders::Found;
 pub use meter::{Level, Meter};
 pub use modulator::Modulator;
 pub use pattern::{Pattern, PatternSamples};
+pub use spectrum::Spectrum;
 
 /// The modes of the modem.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Mode {
-    /// 300 baud AFSK, 1600/1800 Hz (HF).
-    Afsk300,
     /// 1200 baud AFSK, 1200/2200 Hz (Bell 202).
     Afsk1200,
     /// 9600 baud FSK after G3RUH.
     G3ruh9600,
+    /// Robust Packet, R300 for frames that belong to no connection (HF).
+    Rpr300,
+    /// Robust Packet, R600 for frames that belong to no connection (HF).
+    Rpr600,
 }
 
-/// Forward error correction of the frames sent; received, all of them are understood.
+/// Forward error correction of the frames sent; received, all of them are understood. Robust
+/// Packet has its own and takes no notice of this.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum Fec {
     /// Plain AX.25.
@@ -74,14 +80,16 @@ pub struct Tones {
 }
 
 impl Mode {
-    /// The modes, slowest first.
-    pub const ALL: [Mode; 3] = [Mode::Afsk300, Mode::Afsk1200, Mode::G3ruh9600];
+    pub const ALL: [Mode; 4] = [Mode::Afsk1200, Mode::G3ruh9600, Mode::Rpr300, Mode::Rpr600];
 
+    /// The bits per second, by which the settings store the mode as well: those of the frames,
+    /// for Robust Packet without those of its error correction.
     pub fn baud(self) -> u32 {
         match self {
-            Mode::Afsk300 => 300,
             Mode::Afsk1200 => 1200,
             Mode::G3ruh9600 => 9600,
+            Mode::Rpr300 => 200,
+            Mode::Rpr600 => 600,
         }
     }
 
@@ -90,37 +98,41 @@ impl Mode {
         Mode::ALL.into_iter().find(|m| m.baud() == baud).unwrap_or(Mode::Afsk1200)
     }
 
-    /// The tones of AFSK; None for G3RUH.
+    /// The speed of Robust Packet for frames that belong to no connection; None for the others.
+    pub fn robust(self) -> Option<rpr::Speed> {
+        match self {
+            Mode::Rpr300 => Some(rpr::Speed::R300),
+            Mode::Rpr600 => Some(rpr::Speed::R600),
+            _ => None,
+        }
+    }
+
+    /// The tones of AFSK; None for the others.
     pub fn tones(self) -> Option<Tones> {
         match self {
-            Mode::Afsk300 => Some(Tones { mark: 1600.0, space: 1800.0 }),
             Mode::Afsk1200 => Some(Tones { mark: 1200.0, space: 2200.0 }),
-            Mode::G3ruh9600 => None,
+            Mode::G3ruh9600 | Mode::Rpr300 | Mode::Rpr600 => None,
         }
     }
 
     /// The lowest sample rate of the sound card the mode works with.
     pub fn min_sample_rate(self) -> u32 {
         match self {
-            Mode::Afsk300 | Mode::Afsk1200 => 8000,
+            Mode::Afsk1200 | Mode::Rpr300 | Mode::Rpr600 => 8000,
             Mode::G3ruh9600 => 38400,
         }
     }
-
-    /// The sample rate the AFSK demodulator works at (the sound card's is brought down to
-    /// about this).
-    fn work_rate(self) -> f32 {
-        match self {
-            Mode::Afsk300 => 6000.0,
-            _ => 12000.0,
-        }
-    }
 }
+
+/// The sample rate the AFSK demodulator works at (the sound card's is brought down to about
+/// this).
+const AFSK_RATE: f32 = 12000.0;
 
 #[derive(Debug, Clone)]
 enum Inner {
     Afsk(Box<afsk::Afsk>),
     G3ruh(Box<g3ruh::G3ruh>),
+    Rpr(Box<rpr::Receiver>),
 }
 
 /// Frames that several slicers decode alike within this many bits are one frame (also the
@@ -139,8 +151,10 @@ pub struct Heard {
     /// How regular the bits of the frame came, in percent: a clean signal has about 100, one
     /// hardly decoded little.
     pub quality: u8,
-    /// The bytes the error correction (FX.25, IL2P) has corrected.
+    /// The bytes the error correction (FX.25, IL2P, Robust Packet) has corrected.
     pub corrected: usize,
+    /// Robust Packet: the speeds for [`Modulator::heard`].
+    pub speeds: Option<rpr::Speeds>,
 }
 
 /// A frame decoded, with the samples between which it came.
@@ -188,25 +202,28 @@ impl Demodulator {
     /// As [`Demodulator::new`], for a station that sends with `fec`: with [`Fec::Il2pCrc`]
     /// IL2P packets must carry the trailing CRC.
     pub fn with_fec(mode: Mode, fs: u32, fec: Fec) -> Demodulator {
-        Self::with_params(mode, fs, &afsk::Params::for_baud(mode.baud() as f32), fec)
+        Self::with_params(mode, fs, &afsk::Params::vhf(), fec)
     }
 
     fn with_params(mode: Mode, fs: u32, params: &afsk::Params, fec: Fec) -> Demodulator {
         let rate = fs as f32;
         let baud = mode.baud() as f32;
         let crc = fec == Fec::Il2pCrc;
+        // what the slicers find is told in bits, by Robust Packet in samples of its receiver
+        let unit = if mode.robust().is_some() { rpr::RATE } else { mode.baud() };
         let inner = match mode.tones() {
+            None if mode.robust().is_some() => Inner::Rpr(Box::new(rpr::Receiver::new(fs))),
             Some(t) => Inner::Afsk(Box::new(afsk::Afsk::new(
                 t.mark,
                 t.space,
                 baud,
-                (rate, mode.work_rate()),
+                (rate, AFSK_RATE),
                 params,
                 crc,
             ))),
             None => Inner::G3ruh(Box::new(g3ruh::G3ruh::new(baud, rate, crc))),
         };
-        let same = SAME_FRAME_BITS * u64::from(fs) / u64::from(mode.baud());
+        let same = SAME_FRAME_BITS * u64::from(fs) / u64::from(unit);
         Demodulator {
             fs,
             inner,
@@ -239,6 +256,7 @@ impl Demodulator {
             match &mut self.inner {
                 Inner::Afsk(a) => a.push(x, &mut found),
                 Inner::G3ruh(g) => g.push(x, &mut found),
+                Inner::Rpr(r) => r.push(x, &mut found),
             }
             for f in found.drain(..) {
                 if let Some(h) = self.take(f) {
@@ -289,10 +307,16 @@ impl Demodulator {
                 let (regularity, none, clean) = match &self.inner {
                     Inner::Afsk(a) => (a.regularity(), 0.5, 0.92),
                     Inner::G3ruh(g) => (g.regularity(), 0.45, 0.82),
+                    Inner::Rpr(r) => (r.quality(), 0.0, 1.0),
+                };
+                let speeds = match &self.inner {
+                    Inner::Rpr(r) => r.speeds(),
+                    _ => None,
                 };
                 let part = ((regularity - none) / (clean - none)).clamp(0.0, 1.0);
                 let quality = (100.0 * part).round() as u8;
-                Some(Heard { frame, level: self.meter.since(now - start), quality, corrected })
+                let level = self.meter.since(now - start);
+                Some(Heard { frame, level, quality, corrected, speeds })
             }
         }
     }
@@ -321,7 +345,7 @@ impl Demodulator {
     /// channel; None: there was none.
     pub fn bit_errors(&self) -> Option<BitErrors> {
         match &self.inner {
-            Inner::Afsk(_) => None,
+            Inner::Afsk(_) | Inner::Rpr(_) => None,
             Inner::G3ruh(g) => g.errors.errors(),
         }
     }
@@ -331,6 +355,7 @@ impl Demodulator {
         match &self.inner {
             Inner::Afsk(a) => a.dcd(),
             Inner::G3ruh(g) => g.dcd(),
+            Inner::Rpr(r) => r.dcd(),
         }
     }
 
@@ -339,6 +364,7 @@ impl Demodulator {
         match &mut self.inner {
             Inner::Afsk(a) => a.reset(),
             Inner::G3ruh(g) => g.reset(),
+            Inner::Rpr(r) => r.reset(),
         }
         self.recent.clear();
         self.broken.clear();

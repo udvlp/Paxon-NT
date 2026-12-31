@@ -120,7 +120,7 @@ Paxon in de browser
 ## Afkortingen {#glossary}
 
 AFSK, FSK
-:   (Audio) Frequency Shift Keying. AFSK verschuift LF-tonen (300 en 1200 bit/s), FSK volgens G3RUH rechtstreeks de draaggolf
+:   (Audio) Frequency Shift Keying. AFSK verschuift LF-tonen (1200 bit/s), FSK volgens G3RUH rechtstreeks de draaggolf
     (9600 bit/s).
 
 DAMA

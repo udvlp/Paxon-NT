@@ -22,6 +22,6 @@ value = "1200"
 label = { de = "1200 Baud", en = "1200 baud" }
 
 [[setting.choice]]
-value = "300"
-label = { de = "300 Baud", en = "300 baud" }
-hint = { de = "Für Kurzwelle.", en = "For short wave." }
+value = "9600"
+label = { de = "9600 Baud", en = "9600 baud" }
+hint = { de = "Über die Datenbuchse.", en = "Through the data jack." }

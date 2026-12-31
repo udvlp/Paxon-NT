@@ -33,6 +33,13 @@ neueste zuerst, wie in den (englischen) Release-Notizen auf GitHub
   und Programme sie da ist und was sie voraussetzt. Die Gerätearten KISS und Direwolf heißen jetzt
   KISS seriell und KISS über TCP, da letztere jedes Programm und jeden TNC mit KISS über TCP
   erreicht.
+- Das Soundmodem beherrscht Robust Packet für Kurzwelle, R300 und R600, wie die Modems von SCS:
+  AX.25 auf acht Trägern mit einer Fehlerkorrektur, die noch deutlich unter dem Rauschen
+  funktioniert. Empfangen werden beide Geschwindigkeiten, und Verbindungen wählen von selbst die
+  schnellere, wo der Empfang es zulässt. Mit einem Modem von SCS noch nicht erprobt.
+  AFSK mit 300 Baud entfällt: Ein so eingestelltes Soundmodem läuft mit R300 weiter.
+- Ansicht › Wasserfall zeigt das Spektrum der Aufnahme des Soundmodems über die Zeit, mit Marken am
+  Platz seines Signals: eine Hilfe beim Abstimmen, vor allem bei Robust Packet.
 - Bei mehreren Rechnern in der Liste der Menüzeile bietet der Dialog Verbinden die Stationen und
   Rufzeichen an, die auf dem Rechner zuletzt benutzt wurden, mit dem das Fenster arbeitet. Die
   bisherige Liste erhält der Rechner, mit dem Paxon beim ersten Start arbeitet.

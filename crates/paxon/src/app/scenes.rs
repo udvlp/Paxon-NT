@@ -48,7 +48,7 @@ pub struct Scene {
 }
 
 /// All scenes.
-pub const ALL: [Scene; 52] = [
+pub const ALL: [Scene; 53] = [
     Scene { id: "connect", draw: connect_dialog },
     Scene { id: "main-connected", draw: main_connected },
     Scene { id: "update-question", draw: update_question },
@@ -73,6 +73,7 @@ pub const ALL: [Scene; 52] = [
     Scene { id: "port-check", draw: port_check },
     Scene { id: "soundmodem", draw: soundmodem },
     Scene { id: "soundmodem-reception", draw: soundmodem_reception },
+    Scene { id: "waterfall", draw: waterfall },
     Scene { id: "kiss-mode", draw: kiss_mode },
     Scene { id: "axudp", draw: axudp },
     Scene { id: "pr430", draw: pr430 },
@@ -1298,6 +1299,7 @@ fn hardware(r: &mut Rig) {
             civ_ptt: true,
             sound_channels: true,
             sound_emphasis: true,
+            robust_packet: true,
             ..Default::default()
         },
     });
@@ -1389,6 +1391,53 @@ fn soundmodem_reception(fonts: &Fonts, scale: Scale) -> Picture {
         stats: Some(stats),
     });
     picture(&mut r, fonts, d, scale, &[])
+}
+
+/// View › Waterfall with packets of Robust Packet: a strong station, one that is 90 Hz too high,
+/// and a weak one.
+fn waterfall(fonts: &Fonts, scale: Scale) -> Picture {
+    use crate::forms::waterfall::id as fall;
+    const WIDTH: usize = 256;
+    let mut c = with_devices();
+    if let config::DeviceKind::Soundmodem(s) = &mut c.devices[0].kind {
+        (s.baudrate, s.name, s.input) = (200, "30 m".into(), sound_input().into());
+    }
+    let mut r = program_with(fonts, c);
+    r.menu(main_win::WATERFALL_ITEM);
+    let w = r.form(fall::FORM);
+    let asked = |c: &Command| match c {
+        Command::Waterfall { request, .. } => Some(*request),
+        _ => None,
+    };
+    let request = r.core.take_sent().iter().find_map(asked).expect("asked");
+    // from which line to which, by how much too high (Hz), how strong
+    let packets = [(8, 72, 0.0, 128.0), (92, 128, 90.0, 104.0), (150, 214, 0.0, 86.0)];
+    let mut random = 1u32;
+    let mut noise = |spread: u32| {
+        random = random.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (random >> 16) % spread
+    };
+    let mut lines = Vec::new();
+    for n in 0..240 {
+        for x in 0..WIDTH {
+            let hz = (x as f32 + 0.5) * 3000.0 / WIDTH as f32;
+            // the filter of the transceiver lets 200 to 2800 Hz pass
+            let edge = (hz - 200.0).min(2800.0 - hz).min(0.0) / 5.0;
+            let mut v = 72.0 + edge + (noise(12) + noise(12)) as f32;
+            for (from, to, high, strength) in packets {
+                let carrier = (hz - 1290.0 - high) / 60.0;
+                let off = (carrier - carrier.round().clamp(0.0, 7.0)).abs();
+                if (from..to).contains(&n) && off < 0.6 {
+                    v = v.max(strength - 40.0 * off + noise(14) as f32);
+                }
+            }
+            lines.push(v.clamp(0.0, 255.0) as u8);
+        }
+    }
+    let (next, marks) = (240, vec![1290, 1710]);
+    let lines = paxcore::Waterfall { next, top: 3000, width: WIDTH as u16, marks, lines };
+    r.core(CoreEvent::Waterfall { request, port: PortId(0), lines: Some(lines) });
+    picture(&mut r, fonts, w, scale, &[])
 }
 
 /// The KISS TNC's page with the lines into KISS.

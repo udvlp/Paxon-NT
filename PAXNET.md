@@ -493,7 +493,7 @@ is needed on both ([Experiments](#experiments)):
 | `input`, `output` | recording and playing device as the system names them; empty: the default ones |
 | `name` | short name |
 | `input_channel`, `output_channel` | `"left"` or `"right"`; default left, and both for playing |
-| `baudrate` | 300, 1200 or 9600; default 1200 |
+| `baudrate` | 1200 or 9600, for Robust Packet 200 (R300) or 600 (R600); default 1200 |
 | `fec` | `"none"`, `"fx25"`, `"il2p"` or `"il2p_crc"`; default `"none"` |
 | `ptt` | `"none"` (VOX), `"rts"`, `"dtr"` or `"cm108"`; default `"none"` |
 | `ptt_port` | serial port or CM108 device for it |

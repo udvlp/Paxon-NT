@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 use crate::line::Peers;
 use crate::{
     AgwpeFault, Detail, DeviceStatus, FramesOut, RadioSetting, RadioState, SignalStats, TestSignal,
+    Waterfall,
 };
 
 /// What a protocol step produced.
@@ -20,6 +21,8 @@ pub struct Output {
     pub status: Option<(DeviceStatus, Detail)>,
     /// How the modem receives (the soundmodem).
     pub signal: Option<SignalStats>,
+    /// New lines of the spectrum of the recording (the soundmodem).
+    pub waterfall: Option<Waterfall>,
     /// Which of the frames sent have gone out (KISS with ACKMODE).
     pub frames_out: Vec<FramesOut>,
     /// How the transceiver stands (the PR430).

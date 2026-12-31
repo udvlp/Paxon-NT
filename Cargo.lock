@@ -2934,6 +2934,7 @@ name = "paxtypes"
 version = "4.0.4069"
 dependencies = [
  "serde",
+ "serde_bytes",
  "serde_json",
 ]
 

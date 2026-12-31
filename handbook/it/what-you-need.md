@@ -19,7 +19,7 @@ calcolo particolare, nemmeno per il soundmodem. Su Linux la finestra richiede X1
 ## Collegamento al canale radio {#device}
 
 *Scheda audio*
-:   Paxon modula e demodula da sé: AFSK a 300 e 1200 bit/s, FSK secondo G3RUH a 9600 bit/s. Serve un collegamento audio con PTT,
+:   Paxon modula e demodula da sé: AFSK a 1200 bit/s, FSK secondo G3RUH a 9600 bit/s. Serve un collegamento audio con PTT,
     attraverso un’interfaccia o la scheda audio USB del ricetrasmettitore.
 
 *TNC*

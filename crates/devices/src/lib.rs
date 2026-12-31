@@ -71,7 +71,7 @@ pub const DEFAULT_AX25_PARAMS: &str =
 
 pub use paxtypes::{
     HeardFrame, KissChecksum, ModemLevel, ModemStage, ModemView, RadioSetting, RadioState,
-    SignalStats, TestSignal,
+    SignalStats, TestSignal, Waterfall,
 };
 
 /// What a device thread reports.
@@ -93,6 +93,8 @@ pub enum DeviceEvent {
     FramesOut(FramesOut),
     /// How the soundmodem receives, some times a second while it runs.
     Signal(SignalStats),
+    /// The spectrum of the soundmodem's recording: the lines since the last ones.
+    Waterfall(Waterfall),
     /// How the transceiver stands, when that has changed (PR430).
     Radio(RadioState),
     /// How the last [`DeviceEvent::Frame`] came in at the station that has passed it on (AXUDP

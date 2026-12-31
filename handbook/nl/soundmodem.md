@@ -3,7 +3,6 @@ extra programma is niet nodig.
 
 | Modus | Modulatie | Gebruik |
 |---|---|---|
-| 300 bit/s | AFSK, 1600/1800 Hz | HF |
 | 1200 bit/s | AFSK, 1200/2200 Hz | 2 m, APRS |
 | 9600 bit/s | FSK volgens G3RUH | 70 cm |
 
@@ -82,7 +81,7 @@ Compressor, ruisonderdrukking en klankverbeteringen in de transceiver en in het 
 
 **Kalibreren** in de lijst met apparaten zendt het gekozen signaal een minuut lang of tot **Stoppen** uit:
 
-- 300 en 1200 bit/s: `Mark`, `Space` of de afwisseling van beide,
+- 1200 bit/s: `Mark`, `Space` of de afwisseling van beide,
 - 9600 bit/s: wisseltoon of bitfouttest. De bitfouten telt een tegenstation met Paxon NT op de pagina **Ontvangst**.
 
 ## Overige parameters {#settings}

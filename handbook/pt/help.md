@@ -122,7 +122,7 @@ O Paxon no browser
 ## Abreviaturas {#glossary}
 
 AFSK, FSK
-:   (Audio) Frequency Shift Keying. AFSK comuta tons de áudio (300 e 1200 bit/s), FSK segundo G3RUH comuta diretamente a portadora
+:   (Audio) Frequency Shift Keying. AFSK comuta tons de áudio (1200 bit/s), FSK segundo G3RUH comuta diretamente a portadora
     (9600 bit/s).
 
 DAMA

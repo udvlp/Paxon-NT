@@ -368,6 +368,7 @@ fn hello() -> Hello {
     knows.push(paxcore::knows::CIV_PTT.into());
     knows.push(paxcore::knows::SOUND_CHANNELS.into());
     knows.push(paxcore::knows::SOUND_EMPHASIS.into());
+    knows.push(paxcore::knows::ROBUST_PACKET.into());
     knows.push(paxcore::knows::MONITOR_FILTER.into());
     knows.push(paxcore::knows::AWAY_GREETING.into());
     knows.push(paxcore::knows::NODE_PORTS.into());
@@ -615,6 +616,12 @@ impl CoreLink for RemoteLink {
 
     fn checks_ports(&self) -> bool {
         let command = Command::CheckPort { request: Default::default(), port: paxcore::PortId(0) };
+        self.shared.conn().as_ref().is_some_and(|c| command.known_by(&c.knows))
+    }
+
+    fn tells_waterfall(&self) -> bool {
+        let (request, port) = (Default::default(), paxcore::PortId(0));
+        let command = Command::Waterfall { request, port, from: 0 };
         self.shared.conn().as_ref().is_some_and(|c| command.known_by(&c.knows))
     }
 

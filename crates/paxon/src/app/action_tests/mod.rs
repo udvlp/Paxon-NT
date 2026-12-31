@@ -24,3 +24,4 @@ mod send_wizard;
 mod settings_dialog;
 mod station_database;
 mod update_packages;
+mod waterfall;

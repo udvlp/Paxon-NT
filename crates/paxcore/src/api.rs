@@ -21,7 +21,7 @@ pub use paxtypes::SoundEvent;
 pub use paxtypes::{
     BinaryProtocol, BitErrors, Calibration, Charset, HeardFrame, IncomingConnect, ModemLevel,
     ModemStage, ModemView, RadioSetting, RadioState, SignalStats, StationType, TestSignal,
-    TextKind,
+    TextKind, Waterfall,
 };
 /// A station of the station database.
 pub use stationdb::Entry as Station;
@@ -350,6 +350,9 @@ pub struct Hardware {
     /// ([`config::SoundmodemSettings::emphasis`]).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub sound_emphasis: bool,
+    /// The core's soundmodem has Robust Packet ([`config::is_robust`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub robust_packet: bool,
     /// USB sound chips of the CM108 family, which key the transmitter. Empty from a core of
     /// before too, which did not tell them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -555,6 +558,7 @@ impl Command {
             | Command::Ping { request, .. }
             | Command::CheckPort { request, .. }
             | Command::ModemView { request, .. }
+            | Command::Waterfall { request, .. }
             | Command::Heard { request, .. }
             | Command::Frames { request, .. }
             | Command::NodeState { request }
@@ -584,6 +588,7 @@ impl Event {
             | Event::PingResult { request, .. }
             | Event::PortCheck { request, .. }
             | Event::ModemView { request, .. }
+            | Event::Waterfall { request, .. }
             | Event::Heard { request, .. }
             | Event::Frames { request, .. }
             | Event::NodeState { request, .. }
@@ -769,6 +774,15 @@ pub enum Command {
     ModemView {
         request: RequestId,
         port: PortId,
+    },
+    /// Asks for the spectrum of what the soundmodem of `port` records, line by line, for a
+    /// window that shows it ([`Event::Waterfall`]): the lines from number `from` on (0: all
+    /// that the core keeps, those of the last half minute; from 4.0.4070, beyond protocol
+    /// version 2).
+    Waterfall {
+        request: RequestId,
+        port: PortId,
+        from: u64,
     },
     /// Asks for the stations heard ([`Event::Heard`]); `revision`: that of the list the client
     /// has, 0 without one.
@@ -1770,6 +1784,13 @@ pub enum Event {
         request: RequestId,
         port: PortId,
         view: Option<Box<ModemView>>,
+    },
+    /// Answer to [`Command::Waterfall`]; None: the device does not run, or is no soundmodem
+    /// (from 4.0.4070, beyond protocol version 2).
+    Waterfall {
+        request: RequestId,
+        port: PortId,
+        lines: Option<Waterfall>,
     },
     /// Answer to [`Command::Heard`]: the stations heard, the last one first; None: nothing has
     /// changed since `revision`.

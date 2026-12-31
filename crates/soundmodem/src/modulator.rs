@@ -6,8 +6,8 @@ use std::time::Duration;
 use crate::filter::{Fir, lowpass, odd_taps};
 use crate::g3ruh::Scrambler;
 use crate::pattern::{G3RUH_PEAK, Pattern, PatternSamples};
-use crate::{Fec, Mode, Tones};
-use crate::{fx25, hdlc, il2p};
+use crate::{Fec, Heard, Mode, Tones};
+use crate::{fx25, hdlc, il2p, rpr};
 
 /// The transmit filter of G3RUH: cutoff as a part of the baud rate, length in bits.
 const G3RUH_LOWPASS: f32 = 0.55;
@@ -25,6 +25,8 @@ pub struct Modulator {
     /// dB by which 2200 Hz are louder than 1200 Hz.
     emphasis: f32,
     fec: Fec,
+    /// The speeds of the connections with Robust Packet.
+    links: rpr::Links,
 }
 
 /// The oscillator of AFSK, without jumps of the phase, each tone with a level of its own.
@@ -43,8 +45,7 @@ pub(crate) struct TwoTones {
 
 impl TwoTones {
     pub(crate) fn new(m: &Modulator, tones: Tones) -> TwoTones {
-        // (the tones of 300 baud are too close together for a filter to tell them apart)
-        let db = if m.mode == Mode::Afsk1200 { m.emphasis } else { 0.0 };
+        let db = m.emphasis;
         let quiet = 10.0f32.powf(-db.abs() / 20.0);
         TwoTones {
             tones,
@@ -73,7 +74,8 @@ impl TwoTones {
 impl Modulator {
     /// For `mode` at the sample rate `fs` of the sound card, at full level, plain AX.25.
     pub fn new(mode: Mode, fs: u32) -> Modulator {
-        Modulator { mode, fs, level: 1.0, emphasis: 0.0, fec: Fec::None }
+        let links = rpr::Links::default();
+        Modulator { mode, fs, level: 1.0, emphasis: 0.0, fec: Fec::None, links }
     }
 
     /// Frames go with this forward error correction.
@@ -97,6 +99,19 @@ impl Modulator {
         self.fs
     }
 
+    /// A frame has come in: with Robust Packet it says how fast to send to its station.
+    pub fn heard(&mut self, h: &Heard) {
+        if let Some(speeds) = h.speeds {
+            self.links.heard(&h.frame, speeds);
+        }
+    }
+
+    /// The transmission with these frames is on the air: with Robust Packet the next one to the
+    /// same stations goes slower unless they are heard before.
+    pub fn sent(&mut self, frames: &[Vec<u8>]) {
+        self.links.sent(frames);
+    }
+
     /// A signal to adjust the transceiver by; None: the mode does not have it.
     pub fn pattern(&self, pattern: Pattern) -> Option<PatternSamples> {
         PatternSamples::new(self, pattern)
@@ -104,13 +119,21 @@ impl Modulator {
 
     /// The samples of one transmission: flags for `tx_delay` (at least two; the receivers find
     /// the bit clock in them), the frames, flags for `tx_tail` (at least one). With IL2P
-    /// alternating bits take the place of the flags.
+    /// alternating bits take the place of the flags, with Robust Packet carriers with data that
+    /// say nothing; there frames of a connection share packets, those whose addresses are no
+    /// callsigns are left out, and after the last packet there is silence.
     pub fn transmission(
         &self,
         frames: &[Vec<u8>],
         tx_delay: Duration,
         tx_tail: Duration,
     ) -> Vec<f32> {
+        if let Some(ui) = self.mode.robust() {
+            let mut samples =
+                rpr::transmission(self.fs, ui, &self.links, frames, tx_delay, tx_tail);
+            samples.iter_mut().for_each(|x| *x *= self.level);
+            return samples;
+        }
         let baud = f64::from(self.mode.baud());
         let bytes = |d: Duration| (d.as_secs_f64() * baud / 8.0).ceil() as usize;
         let (lead, tail) = (bytes(tx_delay).max(2), bytes(tx_tail).max(1));

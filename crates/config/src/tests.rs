@@ -946,8 +946,8 @@ fn a_device_of_a_kind_that_is_gone_is_left_out() {
     assert_eq!(l.warnings.len(), 1, "{:?}", l.warnings);
 }
 
-/// A soundmodem as the settings file holds it; a mode it does not have becomes 1200 baud, the
-/// numbers are limited.
+/// A soundmodem as the settings file holds it; a mode it does not have becomes 1200 baud, that
+/// of 300 baud there was before Robust Packet R300; the numbers are limited.
 #[test]
 fn soundmodem_in_the_file() {
     let text = "version = 1\n\n[[devices]]\ntype = \"soundmodem\"\ninput = \"USB Audio\"\n\
@@ -959,6 +959,10 @@ fn soundmodem_in_the_file() {
     kind.normalize();
     let DeviceKind::Soundmodem(n) = &kind else { unreachable!() };
     assert_eq!((n.baudrate, n.gpio, n.level), (1200, 8, 1));
+    let old = SoundmodemSettings { baudrate: 300, ..Default::default() };
+    let mut kind = DeviceKind::Soundmodem(old);
+    kind.normalize();
+    assert!(matches!(kind, DeviceKind::Soundmodem(s) if s.baudrate == 200));
     let mut c2 = Config::default();
     c2.devices.push(Device::new(DeviceKind::Soundmodem(SoundmodemSettings::default())));
     let back = Config::from_toml(&c2.to_toml().unwrap()).unwrap();

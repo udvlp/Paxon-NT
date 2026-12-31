@@ -19,7 +19,7 @@ necessária especial capacidade de cálculo, nem mesmo para o soundmodem. No Lin
 ## Acesso ao canal de rádio {#device}
 
 *Placa de som*
-:   O próprio Paxon modula e desmodula: AFSK a 300 e 1200 bit/s, FSK segundo G3RUH a 9600 bit/s. É necessária uma ligação de áudio
+:   O próprio Paxon modula e desmodula: AFSK a 1200 bit/s, FSK segundo G3RUH a 9600 bit/s. É necessária uma ligação de áudio
     com PTT, através de uma interface ou da placa de som USB do transcetor.
 
 *TNC*

@@ -707,7 +707,7 @@ about-paxon = "Funkport eines Paxon auf einem anderen Rechner, als wäre das Ger
 about-flexnet = "Funkkanäle einer PC/FlexNet-Installation (FlexNet32) unter Windows. Sinnvoll für Modems, die Paxon nicht direkt ansteuert: BayCom, USCC, YAM. AX.25 läuft in FlexNet.\n\nVoraussetzungen: FlexNet32 mit mindestens einem eingerichteten Kanal. Es ist nicht Bestandteil von Paxon."
 about-pr430 = "Datentransceiver PR430 von SR-Systems (70 cm) und Quansheng UV-K5 V3 (2 m und 70 cm) mit der Firmware Paxon-Modem. Paxon stellt auch Frequenz, Ablage, Betriebsart und Sendeleistung ein.\n\nVoraussetzungen: für den PR430 eine serielle Schnittstelle oder ein USB-Adapter, für den UV-K5 V3 ein USB-C-Kabel."
 about-pactor = "PACTOR-Modems von SCS für Kurzwelle: DR-9400, DR-7000, DR-7400, DR-7800 und PTC-II. PACTOR und Packet sind getrennte Funkkanäle eines Geräts.\n\nVoraussetzungen: serielle Schnittstelle, USB oder beim DR-9400 das Netzwerk und die Baudrate, auf die das Modem eingestellt ist."
-about-soundmodem = "Funkgeräte ohne TNC: Paxon moduliert und demoduliert selbst über die Soundkarte, 300 und 1200 Bit/s AFSK, 9600 Bit/s FSK. Zum Beispiel mit Icom IC-705, IC-7300 und IC-9700, SignaLink USB, Digirig oder AIOC.\n\nVoraussetzungen: Transceiver mit USB-Soundkarte oder ein Interface mit Soundkarte und PTT-Steuerung; für 9600 Bit/s ein Datenanschluss mit direktem Zugang zu Diskriminator und Modulator."
+about-soundmodem = "Funkgeräte ohne TNC: Paxon moduliert und demoduliert selbst über die Soundkarte, 1200 Bit/s AFSK, 9600 Bit/s FSK, auf Kurzwelle auch Robust Packet. Zum Beispiel mit Icom IC-705, IC-7300 und IC-9700, SignaLink USB, Digirig oder AIOC.\n\nVoraussetzungen: Transceiver mit USB-Soundkarte oder ein Interface mit Soundkarte und PTT-Steuerung; für 9600 Bit/s ein Datenanschluss mit direktem Zugang zu Diskriminator und Modulator."
 about-srp = "Mehrere TNCs mit zusammen bis zu 16 Funkports im Ring an einer seriellen Schnittstelle: TNC2 und TNC3 mit TRKISS, SCS PTC-IIpro und DR-7800. Jeder Funkport ist ein eigenes Gerät. Für einen einzelnen TNC sind 6PACK oder KISS einfacher.\n\nVoraussetzungen: serielle Schnittstelle oder USB-Adapter, Ringverkabelung und gleiche Baudrate bei allen TNCs."
 about-tnc7multi = "TNC7multi in der Stellung für FlexNet: 1200 Baud AFSK und 9600 Baud FSK, mit Zusatzmodem bis 115200 Baud. Paxon stellt auch das Modem des TNC ein.\n\nVoraussetzungen: Schalter des TNC in Stellung 1, USB-Kabel oder serielle Schnittstelle; über 9600 Baud ein Zusatzmodem und TOS 1.16 oder neuer."
 
@@ -1095,6 +1095,7 @@ view-menu = "&Ansicht"
 node-view = "&PaxNet-Status"
 radio-view = "&Funkgerät"
 modem-view = "&Modem"
+waterfall = "&Wasserfall"
 ping = "Pi&ng..."
 toolbar-menu = "&Befehlsleiste"
 tools-menu = "E&xtras"
@@ -2056,6 +2057,13 @@ waiting-bytes = "Noch zu senden"
 duration = "Verbindungsdauer"
 frames = "Frames empfangen"
 frames-value = "{}, dazu {} gestört"
+on-top = "&Immer im Vordergrund"
+
+[form.waterfall]
+title = "Wasserfall"
+device-label = "&Soundmodem"
+picture = "Spektrum der Aufnahme, neueste Zeile oben"
+closed = "Das Soundmodem läuft nicht."
 on-top = "&Immer im Vordergrund"
 
 [form.addon_device]

@@ -31,8 +31,8 @@ pub struct Series {
     pub filled: bool,
 }
 
-/// A picture of values (not in Paxon 3): a curve filled down to the bottom, or points on a
-/// square. The caption is written top left.
+/// A picture of values (not in Paxon 3): a curve filled down to the bottom, points on a
+/// square, or lines of colours. The caption is written top left.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Plot {
     pub caption: String,
@@ -51,6 +51,10 @@ pub enum PlotShape {
     Curve(Vec<f32>),
     /// To the right and up from the middle, each from -1 to 1.
     Points(Vec<[f32; 2]>),
+    /// Rows of `width` values each, one after the other, the oldest first: the newest is drawn
+    /// at the top, a pixel high, from dark (0) to bright (255). The upright lines at `marks`,
+    /// parts of the width, lie over them.
+    Rows { width: usize, values: Vec<u8>, marks: Vec<f32> },
 }
 
 /// The top of a chart's scale: the least round number (1, 2 or 5 times a power of ten) not
@@ -153,6 +157,17 @@ pub fn plot(bmp: &mut Bitmap, r: Rect, p: &Plot, face: &Face) {
         bmp.hline(area.x, area.right(), area.bottom() - 1 - part(area.h, *at), GRID);
     }
     match &p.shape {
+        PlotShape::Rows { width, values, marks } => {
+            rows(bmp, area, *width, values);
+            for at in marks {
+                let x = area.x + part(area.w, *at);
+                bmp.with_dark(false, |bmp| {
+                    for y in (area.y..area.bottom()).step_by(4) {
+                        bmp.blend(x, y, color::WINDOW, 0xA0);
+                    }
+                });
+            }
+        }
         PlotShape::Curve(values) if !values.is_empty() => {
             for x in 0..area.w {
                 let v = values[x as usize * values.len() / area.w as usize];
@@ -171,6 +186,42 @@ pub fn plot(bmp: &mut Bitmap, r: Rect, p: &Plot, face: &Face) {
             }
         }
     }
+}
+
+/// The rows of [`PlotShape::Rows`]; `area` below the last one is dark. Their colours are the same
+/// in dark windows.
+fn rows(bmp: &mut Bitmap, area: Rect, width: usize, values: &[u8]) {
+    let px = bmp.px_rect(area);
+    let rows = values.chunks_exact(width.max(1)).rev();
+    let mut colors = vec![heat(0); px.w as usize];
+    let mut shown = rows.map(Some).chain(std::iter::repeat(None));
+    for y in area.y..area.bottom() {
+        let row = shown.next().flatten();
+        for (x, c) in colors.iter_mut().enumerate() {
+            *c = heat(row.map_or(0, |r| r[x * width / px.w as usize]));
+        }
+        for py in bmp.px_y(y)..bmp.px_y(y + 1) {
+            for (px, &c) in (px.x..).zip(&colors) {
+                bmp.put_px(px, py, c);
+            }
+        }
+    }
+}
+
+/// The colour of a value of [`PlotShape::Rows`]: from a dark blue over blue, green and yellow to
+/// red.
+fn heat(v: u8) -> Rgb {
+    const STEPS: [Rgb; 6] = [
+        Rgb::hex(0x04_0830),
+        Rgb::hex(0x10_3A9E),
+        Rgb::hex(0x18_A0B8),
+        Rgb::hex(0x5C_D060),
+        Rgb::hex(0xF8_E040),
+        Rgb::hex(0xF0_4820),
+    ];
+    let at = usize::from(v) * (STEPS.len() - 1);
+    let next = STEPS[(at / 255 + 1).min(STEPS.len() - 1)];
+    color::mix(STEPS[at / 255], next, (at % 255) as f32 / 255.0)
 }
 
 /// The grid lines of a chart.
@@ -215,6 +266,13 @@ mod tests {
         let b = draw(PlotShape::Points(vec![[0.0, 0.0]]));
         let side = bottom + 1 - top;
         assert_eq!(b.get(left + (200 - side) / 2 + side / 2, top + side / 2), Some(ink));
+        // the newer row at the top, the older one below it, then nothing
+        let values = vec![255, 0, 0, 255];
+        let b = draw(PlotShape::Rows { width: 2, values, marks: Vec::new() });
+        let (hot, cold) = (Some(heat(255)), Some(heat(0)));
+        assert_eq!((b.get(left, top), b.get(left + 199, top)), (cold, hot));
+        assert_eq!((b.get(left, top + 1), b.get(left + 199, top + 1)), (hot, cold));
+        assert_eq!((b.get(left, top + 2), b.get(left, bottom)), (cold, cold));
         let far = draw(PlotShape::Points(vec![[9.0, -9.0]]));
         assert_eq!(far.get(left + (200 + side) / 2 - 1, bottom), Some(ink), "kept on the edge");
     }

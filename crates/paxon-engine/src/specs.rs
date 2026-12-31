@@ -402,6 +402,10 @@ pub fn ax25_params(kind: &DeviceKind) -> Option<ax25::Params> {
         DeviceKind::Direwolf(d) => (&d.parameters, AirTime::Learn),
         DeviceKind::Agwpe(a) => (&a.parameters, AirTime::Learn),
         DeviceKind::Paxon(p) => (&p.parameters, AirTime::Learn),
+        // (a connection with Robust Packet begins slow and may become so again)
+        DeviceKind::Soundmodem(s) if config::is_robust(s.baudrate) => {
+            (&s.parameters, AirTime::Rate(200))
+        }
         DeviceKind::Soundmodem(s) => (&s.parameters, AirTime::Rate(s.baudrate)),
         _ => return None,
     };
@@ -600,6 +604,14 @@ mod tests {
         let pr430 = |mode| DeviceKind::Pr430(Pr430Settings { mode, ..Default::default() });
         assert_eq!(air(pr430(2)), Some(AirTime::Rate(1200)));
         assert_eq!(air(pr430(0)), Some(AirTime::Learn), "mode left as it is");
+        let sound = |baudrate| {
+            air(DeviceKind::Soundmodem(config::SoundmodemSettings {
+                baudrate,
+                ..Default::default()
+            }))
+        };
+        assert_eq!(sound(9600), Some(AirTime::Rate(9600)));
+        assert_eq!(sound(600), Some(AirTime::Rate(200)), "Robust Packet");
         // the stored text is read as before
         let p = ax25_params(&DeviceKind::Kiss(TncSettings::default())).unwrap();
         assert_eq!(p.to_text(), ax25::Params::parse(config::DEFAULT_AX25_PARAMETERS).to_text());

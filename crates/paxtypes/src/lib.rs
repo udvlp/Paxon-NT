@@ -16,6 +16,7 @@ mod signal;
 mod sound;
 mod station;
 mod text;
+mod waterfall;
 
 pub use binary::BinaryProtocol;
 pub use call::{Callsign, NoCallsign, parse_ssid, strip_ssid};
@@ -27,6 +28,7 @@ pub use signal::{BitErrors, Calibration, HeardFrame, SignalStats, TestSignal};
 pub use sound::{Announcement, DEFAULT_SOUNDS, Signal, SoundEvent, SoundEventInfo};
 pub use station::{IncomingConnect, StationType};
 pub use text::TextKind;
+pub use waterfall::Waterfall;
 
 #[cfg(test)]
 mod tests;

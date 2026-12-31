@@ -3,7 +3,6 @@ necessário nem um TNC nem outro programa.
 
 | Modo | Modulação | Utilização |
 |---|---|---|
-| 300 bit/s | AFSK, 1600/1800 Hz | HF |
 | 1200 bit/s | AFSK, 1200/2200 Hz | 2 m, APRS |
 | 9600 bit/s | FSK segundo G3RUH | 70 cm |
 
@@ -82,7 +81,7 @@ O compressor, a redução de ruído e os melhoramentos de som no rádio e no sis
 
 **Calibrar**, na lista de dispositivos, envia o sinal escolhido durante um minuto ou até **Terminar**:
 
-- 300 e 1200 bit/s: `Mark`, `Space` ou a alternância entre os dois,
+- 1200 bit/s: `Mark`, `Space` ou a alternância entre os dois,
 - 9600 bit/s: tom alternado ou teste de erros de bit. Os erros de bit são contados por uma estação remota com o Paxon NT na página
   **Receção**.
 

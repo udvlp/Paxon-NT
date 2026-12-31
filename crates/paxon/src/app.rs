@@ -94,6 +94,7 @@ mod tests;
 mod textbuffers;
 mod ui;
 pub(crate) mod updates;
+mod waterfall;
 
 pub use dialogs::restore_columns;
 #[cfg(target_family = "wasm")]
@@ -271,6 +272,7 @@ impl App {
                 self.node_view_wake(cx);
                 self.radio_view_wake(cx);
                 self.modem_view_wake(cx);
+                self.waterfall_wake(cx);
                 self.ping_wake(cx);
                 self.port_check_wake();
                 self.program_servers_wake();

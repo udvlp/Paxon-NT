@@ -3,9 +3,13 @@ nor another program is needed.
 
 | Mode | Modulation | Use |
 |---|---|---|
-| 300 bit/s | AFSK, 1600/1800 Hz | HF |
 | 1200 bit/s | AFSK, 1200/2200 Hz | 2 m, APRS |
 | 9600 bit/s | FSK (G3RUH) | 70 cm |
+
+::: since 4.0.4070
+On HF there is also [Robust Packet](page:soundmodem#robust-packet) with 200 or 600 bit/s. It replaces AFSK at 300 bit/s: a soundmodem set to that
+goes on with R300.
+:::
 
 ## Requirements {#needs}
 
@@ -67,6 +71,45 @@ were received, corrected by FEC and damaged. The list of devices shows this in s
 If **Frames damaged** grows strongly in relation to **Frames received**, the input is overdriven, the level is too low or the signal is
 too weak.
 
+## Waterfall {#waterfall}
+
+::: since 4.0.4070
+**View › Waterfall** shows the spectrum of the recording over time, ten lines a second, the newest at the top:
+
+![Packets of three stations, the middle one 90 Hz too high](scene:waterfall)
+
+The dashed lines mark the place of the signal: with Robust Packet the two outer carriers (1290 and 1710 Hz), with AFSK the two tones.
+Tune the transceiver so that the packets of the other station lie between them. At 9600 bit/s there are no lines.
+
+The colours follow the noise. If the upper part of the spectrum is dark throughout, the filter of the transceiver limits it. While
+sending the picture stands still, except with **Full duplex**.
+:::
+
+## Robust Packet {#robust-packet}
+
+::: since 4.0.4070
+Robust Packet (RPR) by SCS carries AX.25 on HF in packets with an error correction of their own: eight carriers of 50 Bd each between 1290
+and 1710 Hz, with a convolutional code and an interleaver over the whole packet. In noise, a signal-to-noise ratio of about −5 dB (in 3 kHz)
+is enough for R300 and 1 dB for R600. Layer 2 remains AX.25.
+
+| **Mode** | Net | Beacons, APRS and other UI frames |
+|---|---|---|
+| `Robust Packet R300` | 200 bit/s | go with R300 |
+| `Robust Packet R600` | 600 bit/s | go with R600 |
+
+- Both speeds are always received.
+- Connections begin with R300. After that, each station recommends to the other in every packet the speed its reception allows; if an
+  answer fails to come, R300 follows.
+- Frames of a connection share a packet: up to eight, at most 300 bytes with R300 and 560 with R600.
+- **Error correction** and **2200 Hz boost** do not apply here.
+- Both stations use the same sideband, usually USB. The middle of the signal is 1500 Hz above the carrier frequency in the display; the
+  receiver makes up for an offset of up to 180 Hz. The [waterfall](page:soundmodem#waterfall) helps with tuning.
+
+With R300 a packet takes up to 13 seconds. On the page [**AX.25**](page:ax25#page), reduce **Maxframe (1-7)** to 2 or 3.
+
+The mode has been checked with simulated channels, but not yet been tried with modems by SCS.
+:::
+
 ## Transmit level and deviation {#transmit-level}
 
 With FM the transmit level determines the deviation. Guide values are 3 to 3.5 kHz for AFSK at 1200 bit/s in 25 kHz channel spacing and
@@ -93,9 +136,13 @@ other one becomes quieter.
 
 **Calibrate** in the list of devices sends the chosen signal for a minute or until **Stop**:
 
-- 300 and 1200 bit/s: `Mark`, `Space` or the change between both,
+- 1200 bit/s: `Mark`, `Space` or the change between both,
 - 9600 bit/s: alternating tones or a bit error test. The bit errors are counted by a remote station with Paxon NT on its page
   **Reception**.
+
+::: since 4.0.4070
+With Robust Packet, the alternating tone sends all eight carriers at the same level as packets, to adjust the ALC.
+:::
 
 ## Other parameters {#settings}
 

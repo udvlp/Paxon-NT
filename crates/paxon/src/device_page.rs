@@ -335,6 +335,7 @@ static NO_HARDWARE: Hardware = Hardware {
     civ_ptt: false,
     sound_channels: false,
     sound_emphasis: false,
+    robust_packet: false,
     cm108: Vec::new(),
     extensions: Vec::new(),
 };
@@ -2790,11 +2791,15 @@ fn soundmodem_ptt_changed(dialog: &mut Control, hardware: &Hardware) {
     }
 }
 
-/// The balance of the tones is for 1200 baud alone.
+/// The balance of the tones is for 1200 baud alone; Robust Packet has an error correction of its
+/// own.
 pub fn soundmodem_mode_changed(dialog: &mut Control) {
     let mode = selected(dialog, soundmodem::MODE).and_then(|i| devices::soundmodem::MODES.get(i));
     for c in [soundmodem::EMPHASIS_LABEL, soundmodem::EMPHASIS] {
         set_enabled(dialog, c, mode == Some(&1200));
+    }
+    for c in [soundmodem::FEC_LABEL, soundmodem::FEC] {
+        set_enabled(dialog, c, !mode.is_some_and(|&m| config::is_robust(m)));
     }
 }
 
@@ -2907,10 +2912,12 @@ fn read_card(s: &mut SoundmodemSettings, dialog: &Control) {
 impl DeviceDialog for SoundmodemSettings {
     fn show(&self, form: &mut Control, shown: &Shown) {
         show_card(self, form, shown);
-        let modes: Vec<&str> =
-            devices::soundmodem::MODES.iter().map(|&b| devices::soundmodem::mode_name(b)).collect();
+        // (Robust Packet, last in the list, for a core that has it, or if it is set)
+        let robust = shown.hardware.robust_packet || config::is_robust(self.baudrate);
+        let modes = devices::soundmodem::MODES.iter().filter(|&&b| robust || !config::is_robust(b));
+        let modes: Vec<&str> = modes.map(|&b| devices::soundmodem::mode_name(b)).collect();
         let mode = devices::soundmodem::MODES.iter().position(|&b| b == self.baudrate);
-        set_items(form, soundmodem::MODE, &modes, mode.or(Some(1)));
+        set_items(form, soundmodem::MODE, &modes, mode.or(Some(0)));
         // (a core that does not know it does not get it, unless it is set)
         set_text(form, soundmodem::EMPHASIS, &self.emphasis.to_string());
         for c in [soundmodem::EMPHASIS_LABEL, soundmodem::EMPHASIS] {
@@ -3822,7 +3829,7 @@ mod pr430_tests {
         set_selected(&mut form, soundmodem::PTT, Some(3));
         soundmodem_ptt_changed(&mut form, &NO_HARDWARE);
         assert!(form.find(soundmodem::GPIO).expect("gpio").enabled);
-        set_selected(&mut form, soundmodem::MODE, Some(2));
+        set_selected(&mut form, soundmodem::MODE, Some(1));
         set_text(&mut form, soundmodem::LEVEL, "300");
         set_selected(&mut form, soundmodem::FEC, Some(3));
         set_text(&mut form, soundmodem::GPIO, "4");
@@ -3918,7 +3925,7 @@ mod pr430_tests {
             assert_eq!(s.emphasis, read, "{typed}");
         }
         assert_eq!(state(&load(&s, &NO_HARDWARE)), (true, true));
-        set_selected(&mut form, soundmodem::MODE, Some(2));
+        set_selected(&mut form, soundmodem::MODE, Some(1));
         soundmodem_mode_changed(&mut form);
         assert_eq!(state(&form), (true, false));
         let Some(crate::specs::DeviceSpec::Tnc(_, p)) =
@@ -3927,6 +3934,37 @@ mod pr430_tests {
             panic!("no soundmodem");
         };
         assert_eq!(p.sound.expect("sound").emphasis, -12);
+    }
+
+    /// Robust Packet, for a core that has it: without the error correction of the other modes.
+    #[test]
+    fn the_soundmodem_dialog_offers_robust_packet() {
+        let build = crate::forms::by_name(soundmodem::FORM).expect("form");
+        let load = |s: &SoundmodemSettings, hardware: &Hardware| {
+            let mut form = build(i18n::Language::German, &crate::resources::fonts());
+            let class = DeviceClass::Soundmodem;
+            let shown = Shown { class, status: String::new(), state: None, view: None, hardware };
+            s.show(&mut form, &shown);
+            form
+        };
+        let fec = |f: &Control| f.find(soundmodem::FEC).expect("fec").enabled;
+        let mut s = SoundmodemSettings::default();
+        assert_eq!(items(&load(&s, &NO_HARDWARE), soundmodem::MODE).len(), 2);
+        let hardware = Hardware { robust_packet: true, ..NO_HARDWARE.clone() };
+        let mut form = load(&s, &hardware);
+        assert!(fec(&form));
+        assert_eq!(
+            items(&form, soundmodem::MODE)[2..],
+            ["Robust Packet R300", "Robust Packet R600"]
+        );
+        set_selected(&mut form, soundmodem::MODE, Some(3));
+        soundmodem_mode_changed(&mut form);
+        assert!(!fec(&form));
+        s.read(&form, DeviceClass::Soundmodem, &hardware);
+        assert_eq!(s.baudrate, 600);
+        let form = load(&s, &NO_HARDWARE);
+        assert_eq!(selected(&form, soundmodem::MODE), Some(3));
+        assert_eq!(soundmodem_text(&s), "default, Robust Packet R600");
     }
 
     /// The channels of the sound card, for a core that knows them; a second modem on the

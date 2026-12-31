@@ -493,7 +493,7 @@ fn the_device_with_its_program() {
         let (tx, events) = mpsc::channel();
         let start = move || Process::start(program.as_ref()?).map_err(|e| e.to_string());
         let device = AddonDevice::open_with(
-            params("300"),
+            params("9600"),
             startup("DL1XYZ"),
             LinkSink::channel(0, tx),
             Air::join_in(&Default::default(), Place::default()),
@@ -517,7 +517,7 @@ fn the_device_with_its_program() {
         }
         _ => None,
     };
-    assert_eq!(p.wait("ready", text), Detail::Text("USB, 300 baud".into()));
+    assert_eq!(p.wait("ready", text), Detail::Text("USB, 9600 baud".into()));
     let log = |e: &LinkEvent| match e {
         LinkEvent::Device(DeviceEvent::Debug(text)) => Some(text.clone()),
         _ => None,

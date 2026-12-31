@@ -19,7 +19,7 @@ Rechenleistung ist nicht erforderlich, auch nicht für das Soundmodem. Unter Lin
 ## Anbindung an den Funkkanal {#device}
 
 *Soundkarte*
-:   Paxon moduliert und demoduliert selbst: AFSK mit 300 und 1200 Bit/s, FSK nach G3RUH mit 9600 Bit/s. Nötig ist eine
+:   Paxon moduliert und demoduliert selbst: AFSK mit 1200 Bit/s, FSK nach G3RUH mit 9600 Bit/s. Nötig ist eine
     NF-Verbindung mit PTT, über ein Interface oder die USB-Soundkarte im Transceiver.
 
 *TNC*

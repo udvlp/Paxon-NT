@@ -260,6 +260,11 @@ pub trait CoreLink {
     fn checks_ports(&self) -> bool {
         true
     }
+    /// Whether the core tells the spectrum of its soundmodems: one of before does not
+    /// ([`Command::Waterfall`]).
+    fn tells_waterfall(&self) -> bool {
+        true
+    }
     /// Whether the core sends a beacon: one of before does not ([`Command::Beacon`]).
     fn sends_beacon(&self) -> bool {
         true

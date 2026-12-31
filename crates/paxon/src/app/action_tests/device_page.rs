@@ -166,7 +166,7 @@ fn the_device_page_sends_test_signals() {
         }))
     };
     let addon = config::Device::new(config::DeviceKind::Addon(Default::default()));
-    config.devices = vec![modem(1200), modem(9600), modem(300), addon];
+    config.devices = vec![modem(1200), modem(9600), modem(200), addon];
     config.devices[2].disabled = true;
     // what the menu of the button has; none if it is grey
     let shown = |r: &mut Rig, s, row: usize| -> Vec<String> {

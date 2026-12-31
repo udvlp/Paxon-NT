@@ -65,6 +65,7 @@ impl Core {
                 | Command::Snapshot { .. }
                 | Command::CheckPort { .. }
                 | Command::ModemView { .. }
+                | Command::Waterfall { .. }
                 | Command::Subscribe { .. }
                 | Command::LentPorts { .. }
                 | Command::BorrowPort { .. }
@@ -241,6 +242,15 @@ impl Core {
             Command::CheckPort { request, port } => {
                 let points = self.check_port(port);
                 self.events.push(Event::PortCheck { request, port, points });
+            }
+            Command::Waterfall { request, port, from } => {
+                let lines = self
+                    .port_index(port)
+                    .map(|pi| &self.ports[pi])
+                    .filter(|p| p.running)
+                    .and_then(|p| p.waterfall.as_ref())
+                    .map(|w| w.since(from));
+                self.events.push(Event::Waterfall { request, port, lines });
             }
             Command::ModemView { request, port } => {
                 let d = self.port_index(port).filter(|&pi| self.ports[pi].running);

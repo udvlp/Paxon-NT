@@ -59,6 +59,10 @@ pub const SOUND_CHANNELS: &str = "sound-channels";
 /// after the protocol version, as [`CIV_PTT`].
 pub const SOUND_EMPHASIS: &str = "sound-emphasis";
 
+/// The modes of Robust Packet of a soundmodem ([`config::is_robust`]), added after the protocol
+/// version, as [`CIV_PTT`].
+pub const ROBUST_PACKET: &str = "robust-packet";
+
 /// The numbers of the ports of PaxNet and the ports for it alone
 /// ([`config::NodeSettings::port_numbers`], [`config::NodeSettings::only_ports`]), added after
 /// the protocol version, as the `Hello` of both sides names them: as [`MONITOR_FILTER`].
@@ -169,6 +173,7 @@ impl Command {
         "Ping",
         "CheckPort",
         "ModemView",
+        "Waterfall",
     ];
 
     /// The command's tag, as it goes over the wire (`t`).
@@ -246,6 +251,7 @@ impl Command {
             Command::Ping { .. } => "Ping",
             Command::CheckPort { .. } => "CheckPort",
             Command::ModemView { .. } => "ModemView",
+            Command::Waterfall { .. } => "Waterfall",
         }
     }
 
@@ -285,6 +291,7 @@ impl Event {
         "PingResult",
         "PortCheck",
         "ModemView",
+        "Waterfall",
     ];
 
     /// The event's tag, as it goes over the wire (`t`).
@@ -352,6 +359,7 @@ impl Event {
             Event::PingResult { .. } => "PingResult",
             Event::PortCheck { .. } => "PortCheck",
             Event::ModemView { .. } => "ModemView",
+            Event::Waterfall { .. } => "Waterfall",
         }
     }
 

@@ -18,7 +18,7 @@ es/first-start 0f9d080f17918e1d
 es/flexnet 8ebd6ae97d60cc18
 es/from-paxon3 e7b2684946404ac5
 es/heard-follow ee5b98304c775eb5
-es/help 4d7e50a2d825d973
+es/help ccb1e8d4f35a15ab
 es/hostmode f340e5cff5b613a2
 es/incoming 2235e01ec041d1d8
 es/index b7a9670e29f6802e
@@ -63,7 +63,7 @@ es/stations f0fc00b1e2cbb646
 es/texts 406a9920a1c30823
 es/tnc7multi ec25121656ea715c
 es/updates 549138278f1d1684
-es/what-you-need 7cf1717466e636c7
+es/what-you-need c557cb73083e151b
 es/without-window d029dad3196b1eda
 es/working-remotely 996383f4994c319b
 fr/aatis 418cff85caa39c3e
@@ -86,7 +86,7 @@ fr/first-start 0f9d080f17918e1d
 fr/flexnet 8ebd6ae97d60cc18
 fr/from-paxon3 e7b2684946404ac5
 fr/heard-follow ee5b98304c775eb5
-fr/help 4d7e50a2d825d973
+fr/help ccb1e8d4f35a15ab
 fr/hostmode f340e5cff5b613a2
 fr/incoming 2235e01ec041d1d8
 fr/index b7a9670e29f6802e
@@ -131,7 +131,7 @@ fr/stations f0fc00b1e2cbb646
 fr/texts 406a9920a1c30823
 fr/tnc7multi ec25121656ea715c
 fr/updates 549138278f1d1684
-fr/what-you-need 7cf1717466e636c7
+fr/what-you-need c557cb73083e151b
 fr/without-window d029dad3196b1eda
 fr/working-remotely 996383f4994c319b
 it/aatis 418cff85caa39c3e
@@ -154,7 +154,7 @@ it/first-start 0f9d080f17918e1d
 it/flexnet 8ebd6ae97d60cc18
 it/from-paxon3 e7b2684946404ac5
 it/heard-follow ee5b98304c775eb5
-it/help 4d7e50a2d825d973
+it/help ccb1e8d4f35a15ab
 it/hostmode f340e5cff5b613a2
 it/incoming 2235e01ec041d1d8
 it/index b7a9670e29f6802e
@@ -199,7 +199,7 @@ it/stations f0fc00b1e2cbb646
 it/texts 406a9920a1c30823
 it/tnc7multi ec25121656ea715c
 it/updates 549138278f1d1684
-it/what-you-need 7cf1717466e636c7
+it/what-you-need c557cb73083e151b
 it/without-window d029dad3196b1eda
 it/working-remotely 996383f4994c319b
 nl/aatis 418cff85caa39c3e
@@ -222,7 +222,7 @@ nl/first-start 0f9d080f17918e1d
 nl/flexnet 8ebd6ae97d60cc18
 nl/from-paxon3 e7b2684946404ac5
 nl/heard-follow ee5b98304c775eb5
-nl/help 4d7e50a2d825d973
+nl/help ccb1e8d4f35a15ab
 nl/hostmode f340e5cff5b613a2
 nl/incoming 2235e01ec041d1d8
 nl/index b7a9670e29f6802e
@@ -267,7 +267,7 @@ nl/stations f0fc00b1e2cbb646
 nl/texts 406a9920a1c30823
 nl/tnc7multi ec25121656ea715c
 nl/updates 549138278f1d1684
-nl/what-you-need 7cf1717466e636c7
+nl/what-you-need c557cb73083e151b
 nl/without-window d029dad3196b1eda
 nl/working-remotely 996383f4994c319b
 pt/aatis 418cff85caa39c3e
@@ -290,7 +290,7 @@ pt/first-start 0f9d080f17918e1d
 pt/flexnet 8ebd6ae97d60cc18
 pt/from-paxon3 e7b2684946404ac5
 pt/heard-follow ee5b98304c775eb5
-pt/help 4d7e50a2d825d973
+pt/help ccb1e8d4f35a15ab
 pt/hostmode f340e5cff5b613a2
 pt/incoming 2235e01ec041d1d8
 pt/index b7a9670e29f6802e
@@ -335,6 +335,6 @@ pt/stations f0fc00b1e2cbb646
 pt/texts 406a9920a1c30823
 pt/tnc7multi ec25121656ea715c
 pt/updates 549138278f1d1684
-pt/what-you-need 7cf1717466e636c7
+pt/what-you-need c557cb73083e151b
 pt/without-window d029dad3196b1eda
 pt/working-remotely 996383f4994c319b

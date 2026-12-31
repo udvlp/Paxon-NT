@@ -143,6 +143,7 @@ impl App {
         self.node_view_lost();
         self.radio_view_lost();
         self.modem_view_lost();
+        self.waterfall_lost();
         self.ping_lost(cx);
         self.port_check_lost(cx);
         self.program_servers_lost();
@@ -185,6 +186,7 @@ impl App {
             matches!(
                 e,
                 CoreEvent::ModemView { .. }
+                    | CoreEvent::Waterfall { .. }
                     | CoreEvent::NodeState { .. }
                     | CoreEvent::Frames { .. }
                     | CoreEvent::LinkStats { .. }
@@ -278,6 +280,9 @@ impl App {
                 }
                 CoreEvent::ModemView { request, port, view } => {
                     self.modem_told(cx, request, port, view.map(|v| *v))
+                }
+                CoreEvent::Waterfall { request, port, lines } => {
+                    self.waterfall_told(cx, request, port, lines)
                 }
                 CoreEvent::PortCheck { port, points, .. } => {
                     self.port_check_told(cx, port, points)

@@ -3,7 +3,6 @@ ni autre programme ne sont nécessaires.
 
 | Mode | Modulation | Usage |
 |---|---|---|
-| 300 bit/s | AFSK, 1600/1800 Hz | ondes courtes |
 | 1200 bit/s | AFSK, 1200/2200 Hz | 2 m, APRS |
 | 9600 bit/s | FSK selon G3RUH | 70 cm |
 
@@ -82,7 +81,7 @@ Compresseur, réduction de bruit et améliorations sonores doivent être désact
 
 **Calibrer** dans la liste des périphériques émet le signal choisi pendant une minute ou jusqu’à **Arrêter** :
 
-- 300 et 1200 bit/s : `Mark`, `Space` ou l’alternance des deux,
+- 1200 bit/s : `Mark`, `Space` ou l’alternance des deux,
 - 9600 bit/s : signal alterné ou test d’erreurs de bits. Une station distante avec Paxon NT compte les erreurs de bits sur la page
   **Réception**.
 

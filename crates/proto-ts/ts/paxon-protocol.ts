@@ -211,6 +211,13 @@ export type Command =
 	 */
 	| { t: 'ModemView'; request: RequestId; port: PortId }
 	/**
+	 * Asks for the spectrum of what the soundmodem of `port` records, line by line, for a
+	 * window that shows it (`Event::Waterfall`): the lines from number `from` on (0: all
+	 * that the core keeps, those of the last half minute; from 4.0.4070, beyond protocol
+	 * version 2).
+	 */
+	| { t: 'Waterfall'; request: RequestId; port: PortId; from: number }
+	/**
 	 * Asks for the stations heard (`Event::Heard`); `revision`: that of the list the client
 	 * has, 0 without one.
 	 */
@@ -1146,7 +1153,10 @@ export interface SoundmodemSettings {
 	output?: string;
 	/** The name shown after the device's status ("Ready - name"); empty for none */
 	name?: string;
-	/** The mode by its baud rate (`SOUNDMODEM_MODES`), default 1200 */
+	/**
+	 * The mode by its baud rate (`SOUNDMODEM_MODES`: 200 and 600 are Robust Packet), default
+	 * 1200
+	 */
 	baudrate?: number;
 	/** Forward error correction of the frames sent, default none */
 	fec?: SoundmodemFec;
@@ -1822,6 +1832,11 @@ export type Event =
 	 */
 	| { t: 'ModemView'; request: RequestId; port: PortId; view: ModemView | null }
 	/**
+	 * Answer to `Command::Waterfall`; None: the device does not run, or is no soundmodem
+	 * (from 4.0.4070, beyond protocol version 2).
+	 */
+	| { t: 'Waterfall'; request: RequestId; port: PortId; lines: Waterfall | null }
+	/**
 	 * Answer to `Command::Heard`: the stations heard, the last one first; None: nothing has
 	 * changed since `revision`.
 	 */
@@ -2289,6 +2304,26 @@ export interface ModemView {
 	points?: number[][];
 }
 
+/** Lines of the spectrum of a recording, about ten a second. */
+export interface Waterfall {
+	/**
+	 * The number of the line after the last one here: they are counted from the start of the
+	 * device.
+	 */
+	next?: number;
+	/** The end of a line in Hz; it begins at 0. */
+	top?: number;
+	/** The values of a line. */
+	width?: number;
+	/** Where the signal of the modem lies, in Hz: its two tones, or the outer ones of several. */
+	marks?: number[];
+	/**
+	 * The lines one after the other, the oldest first, in steps of half a dB: 255 is the end of
+	 * the sound card's range.
+	 */
+	lines?: Uint8Array;
+}
+
 /** A station heard on a radio channel (`Event::Heard`). */
 export interface HeardStation {
 	call: string;
@@ -2437,6 +2472,8 @@ export interface Hardware {
 	 * (`config::SoundmodemSettings::emphasis`).
 	 */
 	sound_emphasis?: boolean;
+	/** The core's soundmodem has Robust Packet (`config::is_robust`). */
+	robust_packet?: boolean;
 	/**
 	 * USB sound chips of the CM108 family, which key the transmitter. Empty from a core of
 	 * before too, which did not tell them.

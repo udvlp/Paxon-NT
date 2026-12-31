@@ -682,7 +682,7 @@ about-paxon = "Port radio d’un Paxon sur un autre ordinateur, comme si le pér
 about-flexnet = "Canaux radio d’une installation PC/FlexNet (FlexNet32) sous Windows. Utile pour les modems que Paxon ne commande pas directement\u00A0: BayCom, USCC, YAM. AX.25 fonctionne dans FlexNet.\n\nPrérequis\u00A0: FlexNet32 avec au moins un canal configuré. Il ne fait pas partie de Paxon."
 about-pr430 = "Transceiver de données PR430 de SR-Systems (70 cm) et Quansheng UV-K5 V3 (2 m et 70 cm) avec le firmware Paxon-Modem. Paxon règle aussi la fréquence, le décalage, le mode et la puissance d’émission.\n\nPrérequis\u00A0: un port série ou un adaptateur USB pour le PR430, un câble USB-C pour l’UV-K5 V3."
 about-pactor = "Modems PACTOR de SCS pour les ondes courtes\u00A0: DR-9400, DR-7000, DR-7400, DR-7800 et PTC-II. PACTOR et packet sont des canaux radio distincts d’un même périphérique.\n\nPrérequis\u00A0: port série, USB ou, pour le DR-9400, le réseau, et le débit réglé dans le modem."
-about-soundmodem = "Transceivers sans TNC\u00A0: Paxon module et démodule lui-même à travers la carte son, 300 et 1200 bit/s AFSK, 9600 bit/s FSK. Par exemple avec Icom IC-705, IC-7300 et IC-9700, SignaLink USB, Digirig ou AIOC.\n\nPrérequis\u00A0: transceiver à carte son USB, ou interface à carte son avec commande du PTT\u00A0; pour 9600 bit/s, une prise de données avec accès direct au discriminateur et au modulateur."
+about-soundmodem = "Transceivers sans TNC\u00A0: Paxon module et démodule lui-même à travers la carte son, 1200 bit/s AFSK, 9600 bit/s FSK, en ondes courtes aussi Robust Packet. Par exemple avec Icom IC-705, IC-7300 et IC-9700, SignaLink USB, Digirig ou AIOC.\n\nPrérequis\u00A0: transceiver à carte son USB, ou interface à carte son avec commande du PTT\u00A0; pour 9600 bit/s, une prise de données avec accès direct au discriminateur et au modulateur."
 about-srp = "Plusieurs TNC totalisant jusqu’à 16 ports radio en anneau sur un même port série\u00A0: TNC2 et TNC3 avec TRKISS, SCS PTC-IIpro et DR-7800. Chaque port radio est un périphérique à part. Pour un seul TNC, 6PACK ou KISS est plus simple.\n\nPrérequis\u00A0: port série ou adaptateur USB, câblage en anneau et même débit pour tous les TNC."
 about-tnc7multi = "TNC7multi dans la position pour FlexNet\u00A0: 1200 bauds AFSK et 9600 bauds FSK, jusqu’à 115200 bauds avec un modem supplémentaire. Paxon règle aussi le modem du TNC.\n\nPrérequis\u00A0: commutateur du TNC en position 1, câble USB ou port série\u00A0; au-delà de 9600 bauds, un modem supplémentaire et TOS 1.16 ou plus récent."
 
@@ -1034,6 +1034,7 @@ view-menu = "Affic&hage"
 node-view = "État de &PaxNet"
 radio-view = "&Transceiver"
 modem-view = "&Modem"
+waterfall = "&Cascade"
 ping = "Pi&ng..."
 toolbar-menu = "&Barre d’outils"
 tools-menu = "&Outils"
@@ -1941,6 +1942,13 @@ waiting-bytes = "Reste à envoyer"
 duration = "Connecté depuis"
 frames = "Trames reçues"
 frames-value = "{}, plus {} perturbées"
+on-top = "&Toujours au premier plan"
+
+[form.waterfall]
+title = "Cascade"
+device-label = "&Soundmodem"
+picture = "Spectre de l’enregistrement, ligne la plus récente en haut"
+closed = "Le soundmodem ne fonctionne pas."
 on-top = "&Toujours au premier plan"
 
 [form.addon_device]

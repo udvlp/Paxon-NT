@@ -65,6 +65,7 @@ use crate::api::Subscription;
 use crate::api::{
     Calibration, ChannelNo, Command, Console, Event, Hardware, HeardFrame, LinkHandle, LoanEvent,
     MAX_CHANNELS, MIN_CHANNELS, OutputKind, RadioState, RawFrame, SavedLink, Settings, SignalStats,
+    Waterfall,
 };
 use crate::channel::{Channel, Out};
 use crate::clock::Now;
@@ -167,6 +168,12 @@ pub(crate) enum Input {
         port: PortId,
         generation: u64,
         stats: SignalStats,
+    },
+    /// [`PortSink::waterfall`].
+    Waterfall {
+        port: PortId,
+        generation: u64,
+        lines: Waterfall,
     },
     /// [`PortSink::heard`].
     Heard {
@@ -299,6 +306,9 @@ impl Layer {
     }
 }
 
+/// The lines of the spectrum kept of each soundmodem, for a window that opens: half a minute.
+const WATERFALL_KEPT: usize = 300;
+
 struct PortEntry {
     no: PortId,
     generation: u64,
@@ -310,6 +320,8 @@ struct PortEntry {
     lost: bool,
     /// How its modem receives, as it said last while the port runs (the soundmodem).
     signal: Option<SignalStats>,
+    /// The last lines of its spectrum.
+    waterfall: Option<Waterfall>,
     /// What the check of the port goes by.
     watch: port_check::Watch,
     /// How its transceiver stands, as it said last while the port runs (the PR430).
@@ -333,6 +345,7 @@ impl PortEntry {
             status: (DeviceStatus::Init, now),
             lost: false,
             signal: None,
+            waterfall: None,
             watch: Default::default(),
             radio: None,
             info: None,
@@ -911,6 +924,12 @@ impl Core {
             Input::Signal { port, generation, stats } => {
                 if let Some(pi) = self.port_of(port, generation) {
                     self.signal_told(pi, stats);
+                }
+            }
+            Input::Waterfall { port, generation, lines } => {
+                if let Some(pi) = self.port_of(port, generation) {
+                    let kept = self.ports[pi].waterfall.get_or_insert_default();
+                    kept.add(lines, WATERFALL_KEPT);
                 }
             }
             Input::Radio { port, generation, state } => {

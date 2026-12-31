@@ -66,6 +66,8 @@ pub(crate) enum MainAction {
     /// View, the transceiver the settings tune (not in Paxon 3).
     RadioView,
     ModemView,
+    /// View, the spectrum of what the soundmodem records (not in Paxon 3).
+    Waterfall,
     ToolbarNoText,
     ToolbarTextRight,
     ToolbarTextBottom,
@@ -94,7 +96,7 @@ pub(crate) enum MainAction {
 }
 
 impl MainAction {
-    pub(crate) const ALL: [MainAction; 54] = [
+    pub(crate) const ALL: [MainAction; 55] = [
         MainAction::Send,
         MainAction::Save,
         MainAction::Stop,
@@ -131,6 +133,7 @@ impl MainAction {
         MainAction::NodeView,
         MainAction::RadioView,
         MainAction::ModemView,
+        MainAction::Waterfall,
         MainAction::ToolbarNoText,
         MainAction::ToolbarTextRight,
         MainAction::ToolbarTextBottom,
@@ -191,6 +194,7 @@ impl MainAction {
             MainAction::NodeView => main_win::NODE_VIEW,
             MainAction::RadioView => main_win::RADIO_VIEW,
             MainAction::ModemView => main_win::MODEM_VIEW,
+            MainAction::Waterfall => main_win::WATERFALL,
             MainAction::ToolbarNoText => main_win::TOOLBAR_NO_TEXT,
             MainAction::ToolbarTextRight => main_win::TOOLBAR_TEXT_RIGHT,
             MainAction::ToolbarTextBottom => main_win::TOOLBAR_TEXT_BOTTOM,
@@ -270,6 +274,9 @@ pub(crate) struct ChannelFacts {
     /// There is a modem that tells how it stands; its window is open.
     pub modem: bool,
     pub modem_view: bool,
+    /// There is a soundmodem whose spectrum the core tells; its window is open.
+    pub soundmodem: bool,
+    pub waterfall: bool,
     /// The core sends TEST frames.
     pub pings: bool,
 }
@@ -301,6 +308,9 @@ pub(crate) struct ActionStates {
     /// A modem tells how it stands: the item of its window shows.
     pub modem_visible: bool,
     pub modem_view_checked: bool,
+    /// There is a soundmodem: the item of its waterfall shows.
+    pub waterfall_visible: bool,
+    pub waterfall_checked: bool,
     pub ping_visible: bool,
 }
 
@@ -331,6 +341,8 @@ pub(crate) fn action_states(f: &ChannelFacts) -> ActionStates {
         radio_view_checked: f.radio_view,
         modem_visible: f.modem,
         modem_view_checked: f.modem_view,
+        waterfall_visible: f.soundmodem,
+        waterfall_checked: f.waterfall,
         ping_visible: f.pings,
     }
 }
@@ -359,11 +371,14 @@ pub(crate) fn apply_action_states(root: &mut Control, s: &ActionStates) {
     ui::set_action_enabled(root, A::RadioView.name(), s.radio_enabled);
     ui::set_action_checked(root, A::RadioView.name(), s.radio_view_checked);
     ui::set_action_checked(root, A::ModemView.name(), s.modem_view_checked);
+    ui::set_action_checked(root, A::Waterfall.name(), s.waterfall_checked);
     root.for_each_item_mut(&mut |i| {
         if [main_win::NODE_VIEW_ITEM, main_win::NODE_SETTINGS_BUTTON].contains(&i.name.as_str()) {
             i.visible = s.node_visible;
         } else if i.name == main_win::MODEM_VIEW_ITEM {
             i.visible = s.modem_visible;
+        } else if i.name == main_win::WATERFALL_ITEM {
+            i.visible = s.waterfall_visible;
         } else if i.name == main_win::PING_ITEM {
             i.visible = s.ping_visible;
         }
@@ -558,6 +573,8 @@ mod tests {
             radio_view_checked: true,
             modem_visible: true,
             modem_view_checked: true,
+            waterfall_visible: true,
+            waterfall_checked: true,
             ping_visible: true,
         };
         for s in [on, ActionStates::default()] {
@@ -585,6 +602,9 @@ mod tests {
             assert_eq!(checked(&form, MainAction::ModemView), s.modem_view_checked);
             let modem = form.find_item(main_win::MODEM_VIEW_ITEM).unwrap();
             assert_eq!(modem.visible, s.modem_visible);
+            assert_eq!(checked(&form, MainAction::Waterfall), s.waterfall_checked);
+            let waterfall = form.find_item(main_win::WATERFALL_ITEM).unwrap();
+            assert_eq!(waterfall.visible, s.waterfall_visible);
             assert_eq!(form.find_item(main_win::PING_ITEM).unwrap().visible, s.ping_visible);
             assert_eq!(enabled(&form, MainAction::RadioView), s.radio_enabled);
             for name in [main_win::NODE_VIEW_ITEM, main_win::NODE_SETTINGS_BUTTON] {

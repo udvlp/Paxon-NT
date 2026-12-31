@@ -122,7 +122,7 @@ Paxon im Browser
 ## Abkürzungen {#glossary}
 
 AFSK, FSK
-:   (Audio) Frequency Shift Keying. AFSK tastet NF-Töne um (300 und 1200 Bit/s), FSK nach G3RUH direkt den Träger (9600 Bit/s).
+:   (Audio) Frequency Shift Keying. AFSK tastet NF-Töne um (1200 Bit/s), FSK nach G3RUH direkt den Träger (9600 Bit/s).
 
 DAMA
 :   Demand Assigned Multiple Access: Der Digipeater teilt den Stationen per Polling den Kanal zu.

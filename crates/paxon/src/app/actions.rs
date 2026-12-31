@@ -136,6 +136,7 @@ pub(super) struct Ui {
     /// The window of the transceivers, and a connect from it that the core has not answered.
     pub(super) radio_view: Option<super::radio_view::RadioView>,
     pub(super) modem_view: Option<super::modem_view::ModemWindow>,
+    pub(super) waterfall: Option<super::waterfall::WaterfallWindow>,
     pub(super) radio_connect: Option<super::PendingConnect>,
     /// The core's beacons.
     pub(super) beacons: Vec<super::beacon::Shown>,
@@ -230,6 +231,7 @@ impl Ui {
             node_view: None,
             radio_view: None,
             modem_view: None,
+            waterfall: None,
             radio_connect: None,
             beacons: Vec::new(),
             link_band: Default::default(),
@@ -390,6 +392,8 @@ impl App {
             radio_view: self.ui.radio_view.is_some(),
             modem: !self.view_modems().is_empty(),
             modem_view: self.ui.modem_view.is_some(),
+            soundmodem: !self.waterfall_modems().is_empty(),
+            waterfall: self.ui.waterfall.is_some(),
             pings: self.core.pings(),
         }
     }
@@ -513,6 +517,7 @@ impl App {
             A::NodeView => self.toggle_node_view(forms, cx),
             A::RadioView => self.toggle_radio_view(forms, cx),
             A::ModemView => self.toggle_modem_view(forms, cx),
+            A::Waterfall => self.toggle_waterfall(forms, cx),
             A::NodeSettings => self.open_node_settings(forms, cx),
             A::Ping => self.open_ping(forms, cx),
             A::HeardConnect => self.connect_heard(forms, cx),

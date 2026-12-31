@@ -121,7 +121,7 @@ Paxon en el navegador
 ## Abreviaturas {#glossary}
 
 AFSK, FSK
-:   (Audio) Frequency Shift Keying, modulación por desplazamiento de frecuencia. AFSK conmuta tonos de audio (300 y 1200 bit/s); FSK según
+:   (Audio) Frequency Shift Keying, modulación por desplazamiento de frecuencia. AFSK conmuta tonos de audio (1200 bit/s); FSK según
     G3RUH, directamente la portadora (9600 bit/s).
 
 DAMA

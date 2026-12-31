@@ -295,6 +295,7 @@ impl Core {
             p.running = false;
             p.lost = true;
             p.signal = None;
+            p.waterfall = None;
             p.watch = Default::default();
             p.radio = None;
         }
@@ -533,7 +534,7 @@ impl Core {
                     self.signal_told(pi, stats);
                 }
             }
-            LinkEvent::Device(DeviceEvent::Frame(_)) => {}
+            LinkEvent::Device(DeviceEvent::Frame(_) | DeviceEvent::Waterfall(_)) => {}
             _ if !running => {}
             LinkEvent::Pinged { request, result } => self.ping_told(port, request, result),
             LinkEvent::View { request, view } => {

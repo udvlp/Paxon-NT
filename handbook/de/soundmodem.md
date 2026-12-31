@@ -3,9 +3,13 @@ TNC oder ein weiteres Programm ist nicht nötig.
 
 | Betriebsart | Modulation | Anwendung |
 |---|---|---|
-| 300 Bit/s | AFSK, 1600/1800 Hz | Kurzwelle |
 | 1200 Bit/s | AFSK, 1200/2200 Hz | 2 m, APRS |
 | 9600 Bit/s | FSK nach G3RUH | 70 cm |
+
+::: since 4.0.4070
+Auf Kurzwelle kommt [Robust Packet](page:soundmodem#robust-packet) mit 200 oder 600 Bit/s dazu. Es ersetzt AFSK mit 300 Bit/s: Ein so eingestelltes
+Soundmodem läuft mit R300 weiter.
+:::
 
 ## Voraussetzungen {#needs}
 
@@ -68,6 +72,46 @@ Frames empfangen, durch FEC korrigiert und beschädigt wurden. Die Geräteliste 
 Wächst **Frames beschädigt** im Verhältnis zu **Frames empfangen** stark an, ist der Eingang übersteuert, der Pegel zu niedrig
 oder das Signal zu schwach.
 
+## Wasserfall {#waterfall}
+
+::: since 4.0.4070
+**Ansicht › Wasserfall** zeigt das Spektrum der Aufnahme über die Zeit, zehn Zeilen je Sekunde, die neueste oben:
+
+![Pakete von drei Stationen, die mittlere liegt 90 Hz zu hoch](scene:waterfall)
+
+Die gestrichelten Linien markieren den Platz des Signals: bei Robust Packet die beiden äußeren Träger (1290 und 1710 Hz), bei AFSK
+die beiden Töne. Stell den Transceiver so ein, dass die Pakete der Gegenstation dazwischen liegen. Bei 9600 Bit/s gibt es keine Linien.
+
+Die Farben richten sich nach dem Rauschen. Ist der obere Teil des Spektrums durchgehend dunkel, begrenzt das Filter des Transceivers. Beim
+Senden steht das Bild still, außer bei **Vollduplex**.
+:::
+
+## Robust Packet {#robust-packet}
+
+::: since 4.0.4070
+Robust Packet (RPR) von SCS überträgt AX.25 auf Kurzwelle in Paketen mit eigener Fehlerkorrektur: acht Träger mit je 50 Bd zwischen 1290 und
+1710 Hz, Faltungscode und Interleaver über das ganze Paket. Bei Rauschen genügen etwa −5 dB Störabstand (in 3 kHz) für R300 und 1 dB für
+R600. Layer 2 bleibt AX.25.
+
+| **Betriebsart** | Netto | Baken, APRS und andere UI-Frames |
+|---|---|---|
+| `Robust Packet R300` | 200 Bit/s | gehen mit R300 |
+| `Robust Packet R600` | 600 Bit/s | gehen mit R600 |
+
+- Empfangen werden stets beide Geschwindigkeiten.
+- Verbindungen beginnen mit R300. Danach empfiehlt jede Station der anderen in jedem Paket die Geschwindigkeit, die ihr Empfang zulässt;
+  bleibt eine Antwort aus, geht es mit R300 weiter.
+- Frames einer Verbindung teilen sich ein Paket: bis zu acht, bei R300 höchstens 300 Bytes, bei R600 560.
+- **Fehlerkorrektur** und **2200 Hz anheben** gelten hier nicht.
+- Beide Stationen verwenden dasselbe Seitenband, üblich ist USB. Die Mitte des Signals liegt 1500 Hz über der Trägerfrequenz im Display;
+  der Empfänger gleicht eine Ablage bis 180 Hz aus. Beim Abstimmen hilft der [Wasserfall](page:soundmodem#waterfall).
+
+Ein Paket dauert bei R300 bis zu 13 Sekunden. Verringere auf der Seite [**AX.25**](page:ax25#page) **Maxframe (1-7)** auf 2
+oder 3.
+
+Das Verfahren ist mit simulierten Kanälen geprüft, mit Modems von SCS noch nicht erprobt.
+:::
+
 ## Sendepegel und Hub {#transmit-level}
 
 Der Sendepegel bestimmt bei FM den Hub. Richtwerte sind 3 bis 3,5 kHz bei AFSK mit 1200 Bit/s im 25-kHz-Raster und rund 3 kHz bei
@@ -94,8 +138,12 @@ behält den **Sendepegel**, der andere wird leiser.
 
 **Kalibrieren** in der Geräteliste sendet das gewählte Signal eine Minute lang oder bis **Stoppen**:
 
-- 300 und 1200 Bit/s: `Mark`, `Space` oder den Wechsel zwischen beiden,
+- 1200 Bit/s: `Mark`, `Space` oder den Wechsel zwischen beiden,
 - 9600 Bit/s: Wechselton oder Bitfehlertest. Die Bitfehler zählt eine Gegenstation mit Paxon NT auf der Seite **Empfang**.
+
+::: since 4.0.4070
+Bei Robust Packet sendet der Wechselton alle acht Träger mit derselben Aussteuerung wie bei Paketen, um die ALC einzustellen.
+:::
 
 ## Weitere Parameter {#settings}
 

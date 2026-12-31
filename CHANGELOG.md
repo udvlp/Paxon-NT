@@ -32,6 +32,12 @@ Changes since 4.0.4069.
 - Add in the settings of the devices describes the kind of device selected: which TNCs, modems and
   programs it is for, and what it requires. The kinds KISS and Direwolf are now called KISS serial
   and KISS over TCP, as the latter reaches every program and TNC with KISS over TCP.
+- The soundmodem has Robust Packet for HF, R300 and R600, as the modems by SCS do: AX.25 on eight
+  carriers with an error correction that still works well below the noise. Both speeds are
+  received, and connections choose the faster one by themselves where reception allows it. Not yet
+  tried with a modem by SCS. AFSK with 300 baud is gone: a soundmodem set to it goes on with R300.
+- View › Waterfall shows the spectrum of what the soundmodem records over time, with marks where its
+  signal lies: to tune the transceiver by, above all with Robust Packet.
 - With several computers in the list of the menu bar, the dialog Connect offers the stations and
   callsigns used last on the computer the window works with. The list kept so far goes to the
   computer Paxon works with at the first start.

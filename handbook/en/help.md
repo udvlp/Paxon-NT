@@ -120,7 +120,7 @@ Paxon in the browser
 ## Abbreviations {#glossary}
 
 AFSK, FSK
-:   (Audio) frequency shift keying. AFSK shifts audio tones (300 and 1200 bit/s), FSK by G3RUH the carrier directly (9600 bit/s).
+:   (Audio) frequency shift keying. AFSK shifts audio tones (1200 bit/s), FSK by G3RUH the carrier directly (9600 bit/s).
 
 DAMA
 :   Demand assigned multiple access: the digipeater assigns the channel to the stations by polling.

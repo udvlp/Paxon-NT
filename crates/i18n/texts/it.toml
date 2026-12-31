@@ -685,7 +685,7 @@ about-paxon = "Porta radio di un Paxon su un altro computer, come se il disposit
 about-flexnet = "Canali radio di un’installazione PC/FlexNet (FlexNet32) su Windows. Utile per i modem che Paxon non comanda direttamente: BayCom, USCC, YAM. AX.25 gira in FlexNet.\n\nRequisiti: FlexNet32 con almeno un canale configurato. Non fa parte di Paxon."
 about-pr430 = "Ricetrasmettitore dati PR430 di SR-Systems (70 cm) e Quansheng UV-K5 V3 (2 m e 70 cm) con il firmware Paxon-Modem. Paxon imposta anche frequenza, shift, modalità e potenza di trasmissione.\n\nRequisiti: porta seriale o adattatore USB per il PR430, cavo USB-C per l’UV-K5 V3."
 about-pactor = "Modem PACTOR di SCS per le onde corte: DR-9400, DR-7000, DR-7400, DR-7800 e PTC-II. PACTOR e packet sono canali radio distinti di un solo dispositivo.\n\nRequisiti: porta seriale, USB o, con il DR-9400, la rete, e il baud rate impostato nel modem."
-about-soundmodem = "Radio senza TNC: è Paxon stesso a modulare e demodulare attraverso la scheda audio, 300 e 1200 bit/s AFSK, 9600 bit/s FSK. Per esempio con Icom IC-705, IC-7300 e IC-9700, SignaLink USB, Digirig o AIOC.\n\nRequisiti: ricetrasmettitore con scheda audio USB o un’interfaccia con scheda audio e comando del PTT; per 9600 bit/s una presa dati con accesso diretto a discriminatore e modulatore."
+about-soundmodem = "Radio senza TNC: è Paxon stesso a modulare e demodulare attraverso la scheda audio, 1200 bit/s AFSK, 9600 bit/s FSK, in onde corte anche Robust Packet. Per esempio con Icom IC-705, IC-7300 e IC-9700, SignaLink USB, Digirig o AIOC.\n\nRequisiti: ricetrasmettitore con scheda audio USB o un’interfaccia con scheda audio e comando del PTT; per 9600 bit/s una presa dati con accesso diretto a discriminatore e modulatore."
 about-srp = "Più TNC con in tutto fino a 16 porte radio ad anello su una porta seriale: TNC2 e TNC3 con TRKISS, SCS PTC-IIpro e DR-7800. Ogni porta radio è un dispositivo a sé. Per un singolo TNC è più semplice 6PACK o KISS.\n\nRequisiti: porta seriale o adattatore USB, cablaggio ad anello e lo stesso baud rate per tutti i TNC."
 about-tnc7multi = "TNC7multi nella posizione per FlexNet: 1200 baud AFSK e 9600 baud FSK, con un modem aggiuntivo fino a 115200 baud. Paxon imposta anche il modem del TNC.\n\nRequisiti: commutatore del TNC in posizione 1, cavo USB o porta seriale; oltre 9600 baud, un modem aggiuntivo e TOS 1.16 o successivo."
 
@@ -1039,6 +1039,7 @@ view-menu = "&Visualizza"
 node-view = "Stato di &PaxNet"
 radio-view = "&Ricetrasmettitore"
 modem-view = "&Modem"
+waterfall = "&Waterfall"
 ping = "Pi&ng..."
 toolbar-menu = "&Barra dei comandi"
 tools-menu = "S&trumenti"
@@ -1948,6 +1949,13 @@ waiting-bytes = "Ancora da inviare"
 duration = "Connesso da"
 frames = "Frame ricevuti"
 frames-value = "{}, più {} disturbati"
+on-top = "Sempre in &primo piano"
+
+[form.waterfall]
+title = "Waterfall"
+device-label = "S&oundmodem"
+picture = "Spettro della registrazione, riga più recente in alto"
+closed = "Il soundmodem non è in funzione."
 on-top = "Sempre in &primo piano"
 
 [form.addon_device]

@@ -8,7 +8,9 @@ use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use crate::api::{Calibration, HeardFrame, RadioSetting, RadioState, SignalStats, TestSignal};
+use crate::api::{
+    Calibration, HeardFrame, RadioSetting, RadioState, SignalStats, TestSignal, Waterfall,
+};
 use crate::core::Input;
 use crate::ids::PortId;
 use devices::FramesOut;
@@ -186,6 +188,12 @@ impl PortSink {
     /// How the modem of the port receives, for whoever asks ([`crate::Command::SignalStats`]).
     pub fn signal(&self, stats: SignalStats) -> bool {
         self.put(Input::Signal { port: self.port, generation: self.generation, stats })
+    }
+
+    /// New lines of the spectrum of the recording, for whoever asks
+    /// ([`crate::Command::Waterfall`]).
+    pub fn waterfall(&self, lines: Waterfall) -> bool {
+        self.put(Input::Waterfall { port: self.port, generation: self.generation, lines })
     }
 
     /// How the transceiver of the port stands, for whoever asks ([`crate::Command::RadioState`]).
