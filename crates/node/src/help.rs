@@ -3,42 +3,29 @@
 //! connected: a terminal would take that for a message of the node.
 
 use crate::commands::{Command, WORDS};
-use crate::{LinkId, Node, remote};
+use crate::{LinkId, Node};
 
 /// A line on the screen of a visitor at most.
 #[cfg(test)]
 const WIDTH: usize = 78;
 
-/// The answer to HELP if the sysop has not written one.
-const LIST: &str = "\
-Commands, the capitals are enough:\r\
-C [port:]call [digipeaters]  connect\r\
-C -ssid                      connect to this callsign with another SSID\r\
-CONVERS [channel]            talk to others, /quit ends it\r\
-DEST [pattern] [< call]      destinations of FlexNet\r\
-DEST call [*]                its costs and route; > call: route with costs\r\
-NODES [*] [pattern]          nodes of NET/ROM\r\
-NODES node                   the way to one and back\r\
-LINKS [*]                    links to other nodes; *: with the last RTTs\r\
-FIND call [digipeaters]      look for a station\r\
-SETSEARCH                    where FIND looks\r\
-MHEARD [port] [pattern]      stations heard\r\
-USERS                        who is connected\r\
-TALK call text               a line for somebody at the prompt\r\
-PARMS [*]                    ports; *: with repeated frames\r\
-STAT                         state of the node\r\
-INFO                         about this node\r\
-AKTUELL                      news\r\
-BEACONS                      beacons of this node\r\
-MYCALL                       calls of this node\r\
-VERSION                      version\r\
-WIDTH [n], CHARSET [name]    your screen, for the convers as well\r\
-SYSOP                        the sysop logs in\r\
-HELP command                 more about a command\r\
-QUIT                         disconnect\r";
+/// The answer to HELP begins with it if the sysop has not written one.
+const HEAD: &str = "Commands, the capitals are enough:\r";
+
+/// The list of the commands for everybody, without those of the mailbox.
+fn list() -> String {
+    HEAD.to_string() + &airtext::help(&WORDS, |c| c != Command::Mail)
+}
 
 /// ... with a mailbox.
-const MAIL: &str = "MAIL                         the mailbox: messages for others\r";
+fn mail() -> String {
+    airtext::help(&WORDS, |c| c == Command::Mail)
+}
+
+/// What HELP says besides to a sysop.
+fn sysop_list() -> String {
+    WORDS.iter().fold("Sysop:\r".to_string(), |s, w| s + w.sysop)
+}
 
 /// What a change over the air has in common with others.
 const TRIAL: &str = "Over the air a change is on trial for 10 minutes, see HELP OK.\r";
@@ -368,9 +355,9 @@ impl Node {
                 let own = self.config.commands.iter();
                 let own = own.map(|c| format!("{:<28} connect to {}\r", c.name, c.station));
                 let own: String = own.collect();
-                self.say(link, &capitals(LIST));
+                self.say(link, &capitals(&list()));
                 if self.has_mailbox() {
-                    self.say(link, &capitals(MAIL));
+                    self.say(link, &capitals(&mail()));
                 }
                 self.say(link, &own);
             }
@@ -378,7 +365,7 @@ impl Node {
         }
         if self.is_sysop(link) {
             self.say(link, "\r");
-            self.say(link, &capitals(remote::HELP));
+            self.say(link, &capitals(&sysop_list()));
         }
     }
 
@@ -407,8 +394,7 @@ impl Node {
 
     /// The words for a command and the shortest one: "MONITOR or TRACE, short MO".
     fn names(&self, command: Command) -> String {
-        let all = || WORDS.iter().chain(&crate::commands::WHOLE);
-        let words = || all().filter(|(_, c)| *c == command).map(|(w, _)| *w);
+        let words = || WORDS.iter().filter(|w| w.command == command).map(|w| w.word);
         let stands =
             |w: &&str| Command::find(w) == Some(command) && self.config.command(w, false).is_none();
         let short = words().flat_map(|w| (1..w.len()).map(move |n| &w[..n])).filter(stands);
@@ -423,10 +409,11 @@ mod tests {
 
     #[test]
     fn every_line_fits_a_terminal() {
-        let commands = || WORDS.iter().map(|&(_, c)| c);
+        let commands = || WORDS.iter().map(|w| w.command);
         let texts = commands().map(Command::detail);
         let texts = texts.chain(commands().filter_map(Command::sysop_detail));
-        for text in texts.chain([LIST, MAIL, TRIAL, remote::HELP]) {
+        let texts = texts.chain([TRIAL]).map(str::to_string);
+        for text in texts.chain([list(), mail(), sysop_list()]) {
             assert!(text.ends_with('\r') && !text.contains("\r\r"), "{text}");
             for line in text.split_terminator('\r') {
                 assert!(line.len() <= WIDTH, "{} characters: {line}", line.len());
@@ -441,7 +428,7 @@ mod tests {
     /// it follows a comma.
     #[test]
     fn the_list_has_every_command() {
-        let all = [LIST, MAIL, remote::HELP].concat();
+        let all = [list(), mail(), sysop_list()].concat();
         let words = all.split('\r').flat_map(|line| {
             let syntax = line.split("  ").next().unwrap_or_default();
             let behind = syntax.split(", ").skip(1);
@@ -449,15 +436,15 @@ mod tests {
             first.chain(behind.filter_map(|part| part.split(' ').next())).collect::<Vec<_>>()
         });
         let listed: Vec<Command> = words.filter_map(Command::find).collect();
-        for (word, command) in WORDS {
-            assert!(listed.contains(&command), "{word}");
+        for w in WORDS {
+            assert!(listed.contains(&w.command), "{}", w.word);
         }
     }
 
     /// The capitals of the list are what is enough: typed alone they mean the command.
     #[test]
     fn the_capitals_are_enough() {
-        let list = capitals(&[LIST, MAIL, remote::HELP].concat());
+        let list = capitals(&[list(), mail(), sysop_list()].concat());
         assert!(list.contains("\rMHeard [port] [pattern]  ") && list.contains("\rSETSearch  "));
         for line in list.split('\r').filter(|l| l.contains("  ") && !l.starts_with(' ')) {
             let word = line.split(' ').next().unwrap();
@@ -471,14 +458,14 @@ mod tests {
     fn lines_that_go_on_are_set_in() {
         let indent = format!("\r{}", " ".repeat(29));
         let set_in = |text: &str| text.contains(&indent);
-        assert!(set_in(Command::Set.detail()) && set_in(remote::HELP));
+        assert!(set_in(Command::Set.detail()) && set_in(&sysop_list()));
         assert!(Command::Mode.detail().contains("\r   each other"));
     }
 
     /// What the texts name is there: the letters of WRITE and MODE, the values of SET.
     #[test]
     fn the_texts_name_what_there_is() {
-        for (name, _) in remote::Item::ALL {
+        for (name, _) in crate::remote::Item::ALL {
             assert!(Command::Set.detail().contains(&format!("SET {name} ")), "{name}");
         }
         for letter in "abchimstvx".chars() {

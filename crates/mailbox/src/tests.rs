@@ -1,6 +1,6 @@
 use super::*;
 use crate::commands::{Command, WORDS};
-use crate::help::{LIST, WIDTH};
+use crate::help::{WIDTH, list};
 
 /// 30 December 2026, 08:02 in Germany.
 const UNIX: i64 = 1_798_614_120;
@@ -300,8 +300,9 @@ fn every_byte_of_a_text() {
 /// Every command stands in the list of HELP, or on the page of SYSOP.
 #[test]
 fn the_help_has_every_command() {
-    let all = format!("{LIST}{}", Command::Sysop.detail());
-    for (word, command) in WORDS {
+    let all = format!("{}{}", list(), Command::Sysop.detail());
+    assert_eq!(airtext::faults(&WORDS), Vec::<String>::new());
+    for airtext::Word { word, command, .. } in WORDS {
         let named =
             all.split(['\r', ' ', ',']).any(|w| Command::find(w) == Some(command) && w.len() > 2);
         assert!(named || command == Command::Elsewhere, "{word}");
@@ -436,7 +437,7 @@ fn the_handbook_has_the_commands() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../handbook");
     for lang in ["de", "en", "fr", "es", "it", "pt", "nl"] {
         let page = std::fs::read_to_string(root.join(lang).join("paxnet-mailbox.md")).unwrap();
-        for (word, command) in WORDS {
+        for airtext::Word { word, command, .. } in WORDS {
             // (PRIV is SYSOP; the last ones say that this mailbox is local)
             if word != "PRIV" && command != Command::Elsewhere {
                 assert!(page.contains(&format!("`{word}")), "{lang}: no {word}");
@@ -448,7 +449,7 @@ fn the_handbook_has_the_commands() {
 #[test]
 fn the_help() {
     let letters = "B C D E H I L N Q R S U";
-    let short: Vec<String> = WORDS.iter().map(|(w, _)| w[..1].to_string()).collect();
+    let short: Vec<String> = WORDS.iter().map(|w| w.word[..1].to_string()).collect();
     assert!(letters.split(' ').all(|l| short.iter().any(|s| s == l)));
     for (word, command) in [
         ("un", Command::Unerase),
@@ -462,7 +463,8 @@ fn the_help() {
     ] {
         assert_eq!(Command::find(word), Some(command));
     }
-    for text in WORDS.iter().map(|(_, c)| c.detail()).chain([LIST]) {
+    let details = WORDS.iter().map(|w| w.command.detail().to_string());
+    for text in details.chain([list()]) {
         assert!(text.ends_with('\r'));
         for line in text.split_terminator('\r') {
             assert!(line.len() <= WIDTH && !line.starts_with("***"), "{line}");

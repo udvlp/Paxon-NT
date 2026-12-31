@@ -3,6 +3,7 @@
 
 use std::fmt::Write;
 
+use airtext::Word;
 use ax25::{Callsign, via_to_string};
 
 use crate::flexnet::PeerKind;
@@ -69,57 +70,147 @@ impl Command {
     }
 }
 
-/// The words, in the order in which a shortened one is looked for: "M" is MYCALL, "MH" MHEARD.
-/// Users know it from FlexNet.
-pub(crate) const WORDS: [(&str, Command); 35] = [
-    ("MYCALL", Command::MyCall),
-    ("DESTINATIONS", Command::Destinations),
-    ("MHEARD", Command::Heard),
-    ("HELP", Command::Help),
-    ("INFO", Command::Info),
-    ("AKTUELL", Command::News),
-    ("ACTUAL", Command::News),
-    ("BEACONS", Command::Beacons),
-    ("BAKEN", Command::Beacons),
-    ("STAT", Command::Stat),
-    ("QUIT", Command::Quit),
-    ("CONNECT", Command::Connect),
-    ("CONVERS", Command::Convers),
-    ("FIND", Command::Find),
-    ("LINKS", Command::Links),
-    ("NODES", Command::Nodes),
-    ("PARMS", Command::Parms),
-    ("PING", Command::Ping),
-    ("SYSOP", Command::Sysop),
-    ("USERS", Command::Users),
-    ("VERSION", Command::Version),
-    ("KILL", Command::Kill),
-    ("CAL", Command::Calibrate),
-    ("RESET", Command::Reset),
-    ("MODE", Command::Mode),
-    ("MONITOR", Command::Monitor),
-    ("TALK", Command::Talk),
-    ("TRACE", Command::Monitor),
-    ("SET", Command::Set),
-    // (FlexNet shows the ways of FIND with it: SETS, as SET is a command here)
-    ("SETSEARCH", Command::SetSearch),
-    ("READ", Command::Read),
-    ("WRITE", Command::Write),
-    ("OK", Command::Keep),
-    // (behind all others: they are none without a mailbox)
-    ("MAIL", Command::Mail),
-    ("BBS", Command::Mail),
-];
-
-/// Words that count only whole: those of the mailbox and of the convers, for whoever has them
-/// in mind. No shortened one means anything else than before.
-pub(crate) const WHOLE: [(&str, Command); 6] = [
-    ("WIDTH", Command::Width),
-    ("CHARSET", Command::Charset),
-    ("BYE", Command::Quit),
-    ("EXIT", Command::Quit),
-    ("MSG", Command::Talk),
-    ("WHO", Command::Users),
+/// The words with what HELP says of each, in the order of its list. Behind a word the letters
+/// that are enough for it: users know them from FlexNet, where "M" is MYCALL and "MH" MHEARD.
+/// The words of the mailbox and of the convers count only whole, for whoever has them in mind.
+pub(crate) const WORDS: [Word<Command>; 41] = [
+    Word::new(
+        "CONNECT",
+        1,
+        Command::Connect,
+        "\
+C [port:]call [digipeaters]  connect\r\
+C -ssid                      connect to this callsign with another SSID\r",
+    ),
+    Word::new(
+        "CONVERS",
+        4,
+        Command::Convers,
+        "CONVERS [channel]            talk to others, /quit ends it\r",
+    ),
+    Word::new(
+        "DESTINATIONS",
+        1,
+        Command::Destinations,
+        "\
+DEST [pattern] [< call]      destinations of FlexNet\r\
+DEST call [*]                its costs and route; > call: route with costs\r",
+    ),
+    Word::new(
+        "NODES",
+        1,
+        Command::Nodes,
+        "\
+NODES [*] [pattern]          nodes of NET/ROM\r\
+NODES node                   the way to one and back\r",
+    ),
+    Word::new(
+        "LINKS",
+        1,
+        Command::Links,
+        "LINKS [*]                    links to other nodes; *: with the last RTTs\r",
+    )
+    .sysop(
+        "\
+L port call [digipeaters] [FLEXNET|NETROM|INP3|LOCAL] [number] [option]\r\
+L - [port] call              a neighbour less\r",
+    ),
+    Word::new("FIND", 1, Command::Find, "FIND call [digipeaters]      look for a station\r"),
+    Word::new(
+        "SETSEARCH",
+        4,
+        Command::SetSearch,
+        "SETSEARCH                    where FIND looks\r",
+    ),
+    Word::new("MHEARD", 2, Command::Heard, "MHEARD [port] [pattern]      stations heard\r"),
+    Word::new("USERS", 1, Command::Users, "USERS                        who is connected\r"),
+    Word::new(
+        "TALK",
+        1,
+        Command::Talk,
+        "TALK call text               a line for somebody at the prompt\r",
+    )
+    .sysop("TALK * text                  a line for everybody at the prompt\r"),
+    Word::new(
+        "PARMS",
+        1,
+        Command::Parms,
+        "PARMS [*]                    ports; *: with repeated frames\r",
+    )
+    .sysop(
+        "\
+P I minutes                  idle visitors, 0 never\r\
+P N number port              another number for a port\r\
+P T|P|W value port           TX delay, persistence, slot time\r",
+    ),
+    Word::new("STAT", 1, Command::Stat, "STAT                         state of the node\r")
+        .sysop("STAT R                       counters of STAT and PARMS begin anew\r"),
+    Word::new("INFO", 1, Command::Info, "INFO                         about this node\r"),
+    Word::new("AKTUELL", 1, Command::News, "AKTUELL                      news\r"),
+    Word::new("ACTUAL", 2, Command::News, ""),
+    Word::new(
+        "BEACONS",
+        1,
+        Command::Beacons,
+        "BEACONS                      beacons of this node\r",
+    ),
+    Word::new("BAKEN", 2, Command::Beacons, ""),
+    Word::new("MYCALL", 1, Command::MyCall, "MYCALL                       calls of this node\r")
+        .sysop("MY call [low [high]]         calls of this node\r"),
+    Word::new("VERSION", 1, Command::Version, "VERSION                      version\r"),
+    Word::new(
+        "WIDTH",
+        5,
+        Command::Width,
+        "WIDTH [n], CHARSET [name]    your screen, for the convers as well\r",
+    ),
+    Word::new("CHARSET", 7, Command::Charset, ""),
+    Word::new("SYSOP", 2, Command::Sysop, "SYSOP                        the sysop logs in\r"),
+    Word::new("HELP", 1, Command::Help, "HELP command                 more about a command\r"),
+    Word::new("QUIT", 1, Command::Quit, "QUIT                         disconnect\r"),
+    Word::new("BYE", 3, Command::Quit, ""),
+    Word::new("EXIT", 4, Command::Quit, ""),
+    Word::new("MSG", 3, Command::Talk, ""),
+    Word::new("WHO", 3, Command::Users, ""),
+    // (they are no commands without a mailbox)
+    Word::new(
+        "MAIL",
+        2,
+        Command::Mail,
+        "MAIL                         the mailbox: messages for others\r",
+    ),
+    Word::new("BBS", 2, Command::Mail, ""),
+    // the sysop's
+    Word::new("MODE", 2, Command::Mode, "").sysop(
+        "\
+MODE [port [letters]]        - off, + on, a find neighbours, m DAMA master,\r\
+\x20                            n NODES, k nodes only, p PaxNet only\r",
+    ),
+    Word::new("MONITOR", 3, Command::Monitor, "")
+        .sysop("MONITOR [ports] [pattern]    frames as they come, an empty line ends it\r"),
+    Word::new("TRACE", 2, Command::Monitor, ""),
+    Word::new("PING", 2, Command::Ping, "")
+        .sysop("PING [port:]call [digis]     TEST frames to a station and back\r"),
+    // (FlexNet shows the ways of FIND with SETSEARCH: SETS, as SET is a command here)
+    Word::new("SET", 2, Command::Set, "")
+        .sysop("SET [name value]             ALIAS NODES HORIZON CONNECTS TIMEOUT\r"),
+    Word::new("READ", 3, Command::Read, "").sysop(
+        "\
+READ letter, WRITE letter    a news, b beacons, c greeting, h help, i info,\r\
+\x20                            m own commands (name [port:]call),\r\
+\x20                            s ways of FIND, t transmitters,\r\
+\x20                            v convers servers, x blocked\r\
+READ r, WRITE r              boards of the mailbox (name [days] [S] text)\r",
+    ),
+    Word::new("WRITE", 1, Command::Write, ""),
+    Word::new("OK", 1, Command::Keep, "")
+        .sysop("OK                           keeps what is on trial\r"),
+    Word::new("KILL", 1, Command::Kill, "")
+        .sysop("KILL number                  ends a connection, USERS has the numbers\r"),
+    Word::new("RESET", 1, Command::Reset, "")
+        .sysop("RESET port [call]            starts a port anew, or the link to a neighbour\r"),
+    Word::new("CAL", 2, Command::Calibrate, "")
+        .sysop("CAL port [minutes]           calibrates the modem, 0 ends it\r"),
 ];
 
 /// The stations MHEARD shows at most.
@@ -139,9 +230,7 @@ impl Command {
         if word == "?" {
             return Some(Command::Help);
         }
-        let found = WORDS.iter().find(|(w, _)| !word.is_empty() && w.starts_with(&word));
-        let whole = || WHOLE.iter().find(|(w, _)| *w == word);
-        found.or_else(whole).map(|&(_, c)| c)
+        airtext::find(&WORDS, &word).map(|w| w.command)
     }
 
     /// Whether no command of the sysop's own may have the name `word` (in capitals): the whole
@@ -149,7 +238,7 @@ impl Command {
     /// lead to one at another station, and did so before the node had its own.
     pub fn is_taken(word: &str) -> bool {
         matches!(word, "C" | "H" | "Q" | "SY")
-            || WORDS.iter().any(|&(w, c)| w == word && c != Command::Mail)
+            || WORDS.iter().any(|w| w.word == word && !w.is_whole() && w.command != Command::Mail)
     }
 }
 
@@ -713,6 +802,7 @@ mod tests {
         for none in ["", "connects", "x", "mm"] {
             assert_eq!(Command::find(none), None, "{none}");
         }
+        assert_eq!(airtext::faults(&WORDS), Vec::<String>::new());
     }
 
     /// The words the tables of a page of the handbook begin their rows with, those below
@@ -752,7 +842,7 @@ mod tests {
                     assert!(sysop || !listed.last().unwrap().is_locked(), "{page}: {word}");
                 }
             }
-            for (word, command) in WORDS {
+            for Word { word, command, .. } in WORDS {
                 assert!(listed.contains(&command), "{lang}: no {word}");
             }
         }

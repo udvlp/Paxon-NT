@@ -3,6 +3,8 @@
 
 use std::collections::VecDeque;
 
+use airtext::Word;
+
 use crate::mail::{self, Head, is_call};
 use crate::session::{Draft, END, Item, Reading, Session, Step};
 use crate::text::{clean, has};
@@ -41,44 +43,97 @@ pub(crate) enum Command {
     Elsewhere,
 }
 
-/// The words, in the order in which a shortened one is looked for.
-pub(crate) const WORDS: [(&str, Command); 24] = [
-    ("BYE", Command::Bye),
-    ("CHECK", Command::Check),
-    ("DIR", Command::Dir),
-    ("ERASE", Command::Erase),
-    ("HELP", Command::Help),
-    ("INFO", Command::Info),
-    ("KILL", Command::Kill),
-    ("LIST", Command::List),
-    ("MSG", Command::Msg),
-    ("NAME", Command::Name),
-    ("PRIV", Command::Sysop),
-    ("QUIT", Command::Quit),
-    ("READ", Command::Read),
-    ("REPLY", Command::Reply),
-    ("SEND", Command::Send),
-    ("SETLIFETIME", Command::Lifetime),
-    ("SYSOP", Command::Sysop),
-    ("TRANSFER", Command::Transfer),
-    ("USERS", Command::Users),
-    ("UNERASE", Command::Unerase),
-    ("MYBBS", Command::Elsewhere),
-    ("FORWARD", Command::Elsewhere),
-    ("FIND", Command::Elsewhere),
-    ("TELL", Command::Elsewhere),
-];
-
-/// Words that count only whole: those of the prompt of the node and of its convers, for whoever
-/// has them in mind. No shortened one means anything else than before.
-pub(crate) const WHOLE: [(&str, Command); 7] = [
-    ("WIDTH", Command::Width),
-    ("CHARSET", Command::Charset),
-    ("EXIT", Command::Quit),
-    ("TALK", Command::Msg),
-    ("WHO", Command::Users),
-    ("VERSION", Command::Version),
-    ("CONVERS", Command::Convers),
+/// The words with what HELP says of each, in the order of its list. Behind a word the letters
+/// that are enough for it, as DieBox has them. The words of the prompt of the node and of its
+/// convers count only whole, for whoever has them in mind.
+pub(crate) const WORDS: [Word<Command>; 31] = [
+    Word::new("CHECK", 1, Command::Check, "CHECK [range] [< text]       what is new\r"),
+    Word::new(
+        "LIST",
+        1,
+        Command::List,
+        "LIST [board] [range]         the messages of a board, also with < text\r",
+    ),
+    Word::new("READ", 1, Command::Read, "READ [board] [range]         read them\r"),
+    Word::new("SEND", 1, Command::Send, "SEND call|board [title]      write one\r"),
+    Word::new(
+        "REPLY",
+        3,
+        Command::Reply,
+        "REPLY [board number]         answer the one read last, or this one\r",
+    ),
+    Word::new(
+        "ERASE",
+        1,
+        Command::Erase,
+        "ERASE [board] [range]        erase what is from or to you\r",
+    ),
+    Word::new(
+        "UNERASE",
+        2,
+        Command::Unerase,
+        "UNERASE                      bring back what you have erased\r",
+    ),
+    Word::new("DIR", 1, Command::Dir, "DIR [INFO|ALL]               the boards\r"),
+    Word::new("NAME", 1, Command::Name, "NAME [name]                  your name\r"),
+    Word::new("TRANSFER", 1, Command::Transfer, "TRANSFER board number > board  move a message\r"),
+    Word::new(
+        "USERS",
+        1,
+        Command::Users,
+        "USERS [call|*]               who is here; *: at the whole node\r",
+    ),
+    Word::new("WHO", 3, Command::Users, ""),
+    Word::new(
+        "MSG",
+        1,
+        Command::Msg,
+        "MSG call text                a line to somebody who is here now\r",
+    ),
+    Word::new("TALK", 4, Command::Msg, ""),
+    Word::new("INFO", 1, Command::Info, "INFO                         about this mailbox\r"),
+    Word::new(
+        "VERSION",
+        7,
+        Command::Version,
+        "VERSION                      the version of the node\r",
+    ),
+    Word::new(
+        "WIDTH",
+        5,
+        Command::Width,
+        "WIDTH [n], CHARSET [name]    your screen, for the convers as well\r",
+    ),
+    Word::new("CHARSET", 7, Command::Charset, ""),
+    Word::new(
+        "CONVERS",
+        7,
+        Command::Convers,
+        "CONVERS [channel]            leave for the convers of the node\r",
+    ),
+    Word::new("QUIT", 1, Command::Quit, "QUIT                         leave, all is seen\r"),
+    Word::new("EXIT", 4, Command::Quit, ""),
+    Word::new(
+        "BYE",
+        1,
+        Command::Bye,
+        "BYE                          leave, what is new stays new\r",
+    ),
+    Word::new("HELP", 1, Command::Help, "HELP command                 more about a command\r"),
+    Word::new(
+        "SYSOP",
+        2,
+        Command::Sysop,
+        "SYSOP                        for the sysop: KILL, SETLIFETIME\r",
+    ),
+    Word::new("PRIV", 1, Command::Sysop, ""),
+    Word::new("KILL", 1, Command::Kill, ""),
+    Word::new("SETLIFETIME", 3, Command::Lifetime, ""),
+    // (of mailboxes that forward messages)
+    Word::new("MYBBS", 2, Command::Elsewhere, ""),
+    Word::new("FORWARD", 1, Command::Elsewhere, ""),
+    Word::new("FIND", 2, Command::Elsewhere, ""),
+    Word::new("TELL", 2, Command::Elsewhere, ""),
 ];
 
 /// The commands the answer to an empty line names.
@@ -110,9 +165,7 @@ impl Command {
         if word == "?" {
             return Some(Command::Help);
         }
-        let found = WORDS.iter().find(|(w, _)| !word.is_empty() && w.starts_with(&word));
-        let whole = || WHOLE.iter().find(|(w, _)| *w == word);
-        found.or_else(whole).map(|&(_, c)| c)
+        airtext::find(&WORDS, &word).map(|w| w.command)
     }
 
     /// Whether what follows it is text, in which a `;` means nothing.

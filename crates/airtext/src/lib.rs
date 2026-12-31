@@ -116,6 +116,64 @@ pub fn page(text: &str) -> String {
     out
 }
 
+/// A word of a part of PaxNet in the table of its commands: the command it stands for, how
+/// many of its letters are enough, and the lines of the help that tell of it. The table is in
+/// the order of the help; a word without lines is told of by those of another.
+#[derive(Clone, Copy, Debug)]
+pub struct Word<C> {
+    pub word: &'static str,
+    /// The letters that are enough; all of them for a word that counts only whole.
+    pub enough: usize,
+    pub command: C,
+    pub help: &'static str,
+    /// What the help says of it to the sysop besides.
+    pub sysop: &'static str,
+}
+
+impl<C: Copy> Word<C> {
+    pub const fn new(word: &'static str, enough: usize, command: C, help: &'static str) -> Self {
+        Self { word, enough, command, help, sysop: "" }
+    }
+
+    /// ... with lines for the sysop.
+    pub const fn sysop(self, sysop: &'static str) -> Self {
+        Self { sysop, ..self }
+    }
+
+    /// Whether it counts only written in full.
+    pub fn is_whole(&self) -> bool {
+        self.enough == self.word.len()
+    }
+}
+
+/// The word `typed` stands for, shortened or not; `typed` in the letters of the table.
+pub fn find<'a, C>(words: &'a [Word<C>], typed: &str) -> Option<&'a Word<C>> {
+    words.iter().find(|w| typed.len() >= w.enough && w.word.starts_with(typed))
+}
+
+/// The lines of the help, in the order of the table: of the words `shown` lets through.
+pub fn help<C: Copy>(words: &[Word<C>], shown: impl Fn(C) -> bool) -> String {
+    words.iter().filter(|w| shown(w.command)).map(|w| w.help).collect()
+}
+
+/// What breaks the rules of a table, for the test of a part: a shortened word must stand for
+/// one word only, and a word for itself.
+pub fn faults<C>(words: &[Word<C>]) -> Vec<String> {
+    let mut faults = Vec::new();
+    for (i, w) in words.iter().enumerate() {
+        if w.enough == 0 || w.enough > w.word.len() {
+            faults.push(format!("{}: {} letters", w.word, w.enough));
+        }
+        for n in w.enough..=w.word.len() {
+            let typed = &w.word[..n];
+            let claim = |o: &&Word<C>| typed.len() >= o.enough && o.word.starts_with(typed);
+            let others = words.iter().enumerate().filter(|(j, o)| *j != i && claim(o));
+            faults.extend(others.map(|(_, o)| format!("{typed}: {} and {}", w.word, o.word)));
+        }
+    }
+    faults
+}
+
 /// A line of a list whose last column is text of any length: cut to [`WIDTH`], with its end.
 pub fn row(line: &str) -> String {
     row_at(line, WIDTH)
@@ -257,6 +315,30 @@ impl Table {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn words_of_a_table() {
+        let words = [
+            Word::new("STAT", 1, 1, "STAT  state\r"),
+            Word::new("SET", 2, 2, "").sysop("SET name value\r"),
+            Word::new("SETSEARCH", 4, 3, "SETSEARCH  ways\r"),
+            Word::new("WHO", 3, 4, ""),
+        ];
+        let found = |typed| find(&words, typed).map(|w| w.command);
+        assert_eq!(
+            (found("S"), found("SE"), found("SET"), found("SETS")),
+            (Some(1), Some(2), Some(2), Some(3))
+        );
+        assert_eq!(
+            (found("W"), found("WHO"), found(""), found("STATS")),
+            (None, Some(4), None, None)
+        );
+        assert!(words[3].is_whole() && !words[1].is_whole());
+        assert_eq!(help(&words, |c| c != 3), "STAT  state\r");
+        assert_eq!(faults(&words), Vec::<String>::new());
+        let twice = [Word::new("SET", 1, 1, ""), Word::new("STAT", 1, 2, "")];
+        assert_eq!(faults(&twice), ["S: SET and STAT", "S: STAT and SET"]);
+    }
 
     #[test]
     fn lines_for_a_narrow_screen() {

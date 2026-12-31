@@ -4,6 +4,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
+use airtext::Word;
+
 use crate::text::{Charset, MESSAGE_INDENT, cut, wrapped};
 use crate::{
     Action, Clock, Convers, End, FLAGS, LinkId, MAX_CHANNEL, MAX_MESSAGE, MAX_NAME, MAX_TEXT,
@@ -98,89 +100,162 @@ enum Command {
     Width,
 }
 
-/// The words in the order in which a shortened one is looked for.
-const WORDS: [(&str, Command); 42] = [
-    ("?", Command::Help),
-    ("away", Command::Away),
-    ("action", Command::Me),
-    ("all", Command::All),
-    ("beep", Command::Beep),
-    ("bell", Command::Beep),
-    ("bye", Command::Quit),
-    ("channel", Command::Channel),
-    ("charset", Command::Charset),
-    ("cstat", Command::Links),
-    ("destinations", Command::Hosts),
-    ("exit", Command::Quit),
-    ("filter", Command::Filter),
-    ("help", Command::Help),
-    ("hosts", Command::Hosts),
-    ("invite", Command::Invite),
-    ("ignore", Command::Filter),
-    ("join", Command::Channel),
-    ("links", Command::Links),
-    ("leave", Command::Leave),
-    ("list", Command::List),
-    ("msg", Command::Msg),
-    ("me", Command::Me),
-    ("mode", Command::Mode),
-    ("notify", Command::Notify),
-    ("note", Command::Personal),
-    ("online", Command::Online),
-    ("personal", Command::Personal),
-    ("quit", Command::Quit),
-    ("query", Command::Query),
-    ("realnames", Command::Real),
-    ("send", Command::Msg),
-    ("sysinfo", Command::SysInfo),
-    ("topic", Command::Topic),
-    ("time", Command::Time),
-    ("users", Command::Who),
-    ("uptime", Command::Uptime),
-    ("verbose", Command::Verbose),
-    ("version", Command::Version),
-    ("who", Command::Who),
-    ("whois", Command::Whois),
-    ("width", Command::Width),
-];
-/// Another word for MSG, behind the others: "/w" is WHO.
-const WRITE: &str = "write";
-
-/// The answer to `/help`: no line longer than 78 characters, the explanations in column 30.
-const HELP: &str = "\
-Commands, the capitals are enough; anything else goes to your channel:\r\
-/channel [n]                 join channel n or make it the current one\r\
-/leave [n]                   leave a channel\r\
-/msg user text               a private message; /msg #n text: to channel n\r\
-/query [user]                everything goes to this user; without: no more\r\
-/me text                     says what you do\r\
-/all text                    to all channels you are on\r\
-/invite user [n]             invite somebody to a channel\r\
-/who [*|n|a|@host|user]      who is there: channel, long, away, host\r\
-/list                        channels with topics and users\r\
-/online                      all users in one line each\r\
-/whois user                  about a user\r\
-/topic [#n] [text]           show or set the topic; @ removes it\r\
+/// The words with what `/help` says of each, in the order of its list: no line longer than 78
+/// characters, the explanations in column 30. Behind a word the letters that are enough for it.
+const WORDS: [Word<Command>; 43] = [
+    Word::new(
+        "channel",
+        1,
+        Command::Channel,
+        "/channel [n]                 join channel n or make it the current one\r",
+    ),
+    Word::new("join", 1, Command::Channel, ""),
+    Word::new("leave", 2, Command::Leave, "/leave [n]                   leave a channel\r"),
+    Word::new(
+        "msg",
+        1,
+        Command::Msg,
+        "/msg user text               a private message; /msg #n text: to channel n\r",
+    ),
+    Word::new("send", 1, Command::Msg, ""),
+    // ("/w" is WHO)
+    Word::new("write", 2, Command::Msg, ""),
+    Word::new(
+        "query",
+        3,
+        Command::Query,
+        "/query [user]                everything goes to this user; without: no more\r",
+    ),
+    Word::new("me", 2, Command::Me, "/me text                     says what you do\r"),
+    Word::new("action", 2, Command::Me, ""),
+    Word::new("all", 2, Command::All, "/all text                    to all channels you are on\r"),
+    Word::new(
+        "invite",
+        1,
+        Command::Invite,
+        "/invite user [n]             invite somebody to a channel\r",
+    ),
+    Word::new(
+        "who",
+        1,
+        Command::Who,
+        "/who [*|n|a|@host|user]      who is there: channel, long, away, host\r",
+    ),
+    Word::new("users", 1, Command::Who, ""),
+    Word::new(
+        "list",
+        3,
+        Command::List,
+        "/list                        channels with topics and users\r",
+    ),
+    Word::new(
+        "online",
+        1,
+        Command::Online,
+        "/online                      all users in one line each\r",
+    ),
+    Word::new("realnames", 1, Command::Real, ""),
+    Word::new("whois", 4, Command::Whois, "/whois user                  about a user\r"),
+    Word::new(
+        "topic",
+        1,
+        Command::Topic,
+        "/topic [#n] [text]           show or set the topic; @ removes it\r",
+    ),
+    Word::new(
+        "mode",
+        2,
+        Command::Mode,
+        "\
 /mode [n] +-flags            s secret, p private, t topic by operators only,\r\
 \x20                            i invisible, m moderated, l local\r\
-/mode [n] o user             makes somebody an operator\r\
-/personal [text]             your name and town; @ removes it\r\
-/away [text]                 you are away; without: back again\r\
-/notify [+-user]             tells you when somebody signs on\r\
-/filter [+-user]             hide what somebody writes\r\
-/hosts [host]                servers; with a name the way to it\r\
+/mode [n] o user             makes somebody an operator\r",
+    ),
+    Word::new(
+        "personal",
+        1,
+        Command::Personal,
+        "/personal [text]             your name and town; @ removes it\r",
+    ),
+    Word::new("note", 4, Command::Personal, ""),
+    Word::new(
+        "away",
+        1,
+        Command::Away,
+        "/away [text]                 you are away; without: back again\r",
+    ),
+    Word::new(
+        "notify",
+        1,
+        Command::Notify,
+        "/notify [+-user]             tells you when somebody signs on\r",
+    ),
+    Word::new(
+        "filter",
+        1,
+        Command::Filter,
+        "/filter [+-user]             hide what somebody writes\r",
+    ),
+    Word::new("ignore", 2, Command::Filter, ""),
+    Word::new(
+        "hosts",
+        2,
+        Command::Hosts,
+        "/hosts [host]                servers; with a name the way to it\r",
+    ),
+    Word::new("destinations", 1, Command::Hosts, ""),
+    Word::new(
+        "links",
+        1,
+        Command::Links,
+        "\
 /links [host]                links of this server or another\r\
-/links + | - call            sysop: a link to another server, or no more\r\
-/sysinfo [host]              about a server\r\
-/verbose                     show who comes and goes, or not\r\
-/width [n]                   columns of your screen, 0: no line breaks\r\
-/charset [name]              iso, ibm, utf8, ascii; both for the whole node\r\
-/beep                        rings your bell\r\
-/time                        the time here\r\
-/uptime                      how long this server runs\r\
-/version                     its version\r\
-/help [command]              this list, or the lines about a command\r\
-/quit [text]                 leave the convers\r";
+/links + | - call            sysop: a link to another server, or no more\r",
+    ),
+    Word::new("cstat", 2, Command::Links, ""),
+    Word::new("sysinfo", 2, Command::SysInfo, "/sysinfo [host]              about a server\r"),
+    Word::new(
+        "verbose",
+        1,
+        Command::Verbose,
+        "/verbose                     show who comes and goes, or not\r",
+    ),
+    Word::new(
+        "width",
+        2,
+        Command::Width,
+        "/width [n]                   columns of your screen, 0: no line breaks\r",
+    ),
+    Word::new(
+        "charset",
+        4,
+        Command::Charset,
+        "/charset [name]              iso, ibm, utf8, ascii; both for the whole node\r",
+    ),
+    Word::new("beep", 1, Command::Beep, "/beep                        rings your bell\r"),
+    Word::new("bell", 3, Command::Beep, ""),
+    Word::new("time", 2, Command::Time, "/time                        the time here\r"),
+    Word::new(
+        "uptime",
+        2,
+        Command::Uptime,
+        "/uptime                      how long this server runs\r",
+    ),
+    Word::new("version", 4, Command::Version, "/version                     its version\r"),
+    Word::new(
+        "help",
+        1,
+        Command::Help,
+        "/help [command]              this list, or the lines about a command\r",
+    ),
+    Word::new("?", 1, Command::Help, ""),
+    Word::new("quit", 1, Command::Quit, "/quit [text]                 leave the convers\r"),
+    Word::new("bye", 2, Command::Quit, ""),
+    Word::new("exit", 1, Command::Quit, ""),
+];
+
+/// The answer to `/help` begins with it.
+const HEAD: &str = "Commands, the capitals are enough; anything else goes to your channel:\r";
 
 /// The letters of `word` that are enough for its command.
 fn enough(word: &str) -> Option<usize> {
@@ -191,7 +266,8 @@ fn enough(word: &str) -> Option<usize> {
 /// The answer to `/help [command]`.
 fn help(word: &str) -> String {
     let written = |w: &str| w.bytes().all(|b| b.is_ascii_lowercase());
-    let all = airtext::capitals(HELP, |w| enough(w).filter(|_| written(w)));
+    let list = HEAD.to_string() + &airtext::help(&WORDS, |_| true);
+    let all = airtext::capitals(&list, |w| enough(w).filter(|_| written(w)));
     let word = word.trim_start_matches('/');
     if word.is_empty() {
         return all;
@@ -204,12 +280,7 @@ fn help(word: &str) -> String {
 
 impl Command {
     fn find(word: &str) -> Option<Command> {
-        let word = word.to_ascii_lowercase();
-        if word.is_empty() {
-            return None;
-        }
-        let found = WORDS.iter().find(|(w, _)| w.starts_with(&word)).map(|(_, c)| *c);
-        found.or_else(|| WRITE.starts_with(&word).then_some(Command::Msg))
+        airtext::find(&WORDS, &word.to_ascii_lowercase()).map(|w| w.command)
     }
 }
 
@@ -1256,12 +1327,13 @@ mod tests {
         for line in all.split_terminator('\r') {
             assert!(line.len() <= 78 && line.is_ascii(), "{line}");
         }
-        for (word, command) in WORDS.iter().filter(|(w, _)| *w != "?") {
+        assert_eq!(airtext::faults(&WORDS), Vec::<String>::new());
+        for Word { word, command, .. } in WORDS.into_iter().filter(|w| w.word != "?") {
             let lines = help(word);
             assert!(!lines.starts_with("***"), "{word}");
             let first = lines.split(' ').next().unwrap().trim_start_matches('/');
             let short: String = first.chars().take_while(char::is_ascii_uppercase).collect();
-            let same = *command == Command::Real || Command::find(&short) == Some(*command);
+            let same = command == Command::Real || Command::find(&short) == Some(command);
             assert!(same, "{word}: {lines}");
         }
         assert!(help("xyz").starts_with("*** unknown command /xyz, /help for help"));
@@ -1282,8 +1354,8 @@ mod tests {
                 listed.push(command.unwrap_or_else(|| panic!("{page}: {word}")));
             }
             // (`/realnames` is `/online`)
-            for (word, command) in WORDS.iter().filter(|(w, _)| *w != "realnames") {
-                assert!(listed.contains(command), "{lang}: no /{word}");
+            for Word { word, command, .. } in WORDS.into_iter().filter(|w| w.word != "realnames") {
+                assert!(listed.contains(&command), "{lang}: no /{word}");
             }
         }
     }

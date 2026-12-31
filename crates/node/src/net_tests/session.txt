@@ -365,16 +365,18 @@ DL1AAA> h
 | MAil                         the mailbox: messages for others
 |
 | Sysop:
-| My call [low [high]]         calls of this node
 | L port call [digipeaters] [FLEXNET|NETROM|INP3|LOCAL] [number] [option]
 | L - [port] call              a neighbour less
+| Talk * text                  a line for everybody at the prompt
+| P I minutes                  idle visitors, 0 never
+| P N number port              another number for a port
+| P T|P|W value port           TX delay, persistence, slot time
+| Stat R                       counters of STAT and PARMS begin anew
+| My call [low [high]]         calls of this node
 | MOde [port [letters]]        - off, + on, a find neighbours, m DAMA master,
 |                              n NODES, k nodes only, p PaxNet only
 | MONitor [ports] [pattern]    frames as they come, an empty line ends it
 | PIng [port:]call [digis]     TEST frames to a station and back
-| P I minutes                  idle visitors, 0 never
-| P N number port              another number for a port
-| P T|P|W value port           TX delay, persistence, slot time
 | SEt [name value]             ALIAS NODES HORIZON CONNECTS TIMEOUT
 | REAd letter, Write letter    a news, b beacons, c greeting, h help, i info,
 |                              m own commands (name [port:]call),
@@ -385,8 +387,6 @@ DL1AAA> h
 | Kill number                  ends a connection, USERS has the numbers
 | Reset port [call]            starts a port anew, or the link to a neighbour
 | CAl port [minutes]           calibrates the modem, 0 ends it
-| Talk * text                  a line for everybody at the prompt
-| Stat R                       counters of STAT and PARMS begin anew
 |
 : =>
 DL1AAA> h ok

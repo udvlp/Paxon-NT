@@ -10,32 +10,6 @@ use crate::{Action, ConversLink, LinkConfig, LinkId, Node};
 /// The longest text the sysop writes, in bytes.
 const MAX_TEXT: usize = 8000;
 
-/// What HELP says besides to a sysop.
-pub(crate) const HELP: &str = "\
-Sysop:\r\
-MY call [low [high]]         calls of this node\r\
-L port call [digipeaters] [FLEXNET|NETROM|INP3|LOCAL] [number] [option]\r\
-L - [port] call              a neighbour less\r\
-MODE [port [letters]]        - off, + on, a find neighbours, m DAMA master,\r\
-\x20                            n NODES, k nodes only, p PaxNet only\r\
-MONITOR [ports] [pattern]    frames as they come, an empty line ends it\r\
-PING [port:]call [digis]     TEST frames to a station and back\r\
-P I minutes                  idle visitors, 0 never\r\
-P N number port              another number for a port\r\
-P T|P|W value port           TX delay, persistence, slot time\r\
-SET [name value]             ALIAS NODES HORIZON CONNECTS TIMEOUT\r\
-READ letter, WRITE letter    a news, b beacons, c greeting, h help, i info,\r\
-\x20                            m own commands (name [port:]call),\r\
-\x20                            s ways of FIND, t transmitters,\r\
-\x20                            v convers servers, x blocked\r\
-READ r, WRITE r              boards of the mailbox (name [days] [S] text)\r\
-OK                           keeps what is on trial\r\
-KILL number                  ends a connection, USERS has the numbers\r\
-RESET port [call]            starts a port anew, or the link to a neighbour\r\
-CAL port [minutes]           calibrates the modem, 0 ends it\r\
-TALK * text                  a line for everybody at the prompt\r\
-STAT R                       counters of STAT and PARMS begin anew\r";
-
 /// A text of the settings, or a list with a line for each entry.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Text {

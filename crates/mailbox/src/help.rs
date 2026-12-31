@@ -1,40 +1,24 @@
 //! HELP, English as all the mailbox says. No line is longer than [`WIDTH`], none begins with `***`.
 
-use crate::commands::Command;
+use crate::commands::{Command, WORDS};
 
 /// A line on the screen of a visitor at most.
 #[cfg(test)]
 pub(crate) const WIDTH: usize = 78;
 
-pub(crate) const LIST: &str = "\
-The capitals of a command are enough, several stand in a line: R ALL 3;L\r\
-CHECK [range] [< text]       what is new\r\
-LIST [board] [range]         the messages of a board, also with < text\r\
-READ [board] [range]         read them\r\
-SEND call|board [title]      write one\r\
-REPLY [board number]         answer the one read last, or this one\r\
-ERASE [board] [range]        erase what is from or to you\r\
-UNERASE                      bring back what you have erased\r\
-DIR [INFO|ALL]               the boards\r\
-NAME [name]                  your name\r\
-TRANSFER board number > board  move a message\r\
-USERS [call|*]               who is here; *: at the whole node\r\
-MSG call text                a line to somebody who is here now\r\
-INFO                         about this mailbox\r\
-VERSION                      the version of the node\r\
-WIDTH [n], CHARSET [name]    your screen, for the convers as well\r\
-CONVERS [channel]            leave for the convers of the node\r\
-QUIT                         leave, all is seen\r\
-BYE                          leave, what is new stays new\r\
-HELP command                 more about a command\r\
-SYSOP                        for the sysop: KILL, SETLIFETIME\r\
-A range is 7, 3-9, 20- or -5. An empty line ends a long output.\r";
+/// The list of HELP: the lines of the commands between these two.
+const HEAD: &str = "The capitals of a command are enough, several stand in a line: R ALL 3;L\r";
+const FOOT: &str = "A range is 7, 3-9, 20- or -5. An empty line ends a long output.\r";
+
+pub(crate) fn list() -> String {
+    format!("{HEAD}{}{FOOT}", airtext::help(&WORDS, |_| true))
+}
 
 /// The answer to HELP with what follows it.
 pub(crate) fn text(args: &str) -> String {
     let word = args.split_whitespace().next().unwrap_or_default();
     if word.is_empty() {
-        return capitals(LIST);
+        return capitals(&list());
     }
     match Command::find(word) {
         Some(c) => airtext::page(&capitals(c.detail())),
