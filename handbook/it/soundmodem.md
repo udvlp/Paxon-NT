@@ -105,7 +105,7 @@ per R600. Il layer 2 resta AX.25.
 
 - In ricezione sono sempre accettate entrambe le velocità.
 - Le connessioni iniziano con R300. Poi, in ogni pacchetto, ciascuna stazione raccomanda all’altra la velocità consentita dalla propria
-  ricezione; se una risposta manca, si continua con R300.
+  ricezione; se una risposta manca, si continua con R300. Nel rumore Paxon raccomanda R600 da un rapporto segnale/rumore di circa −1,5 dB.
 - I frame di una connessione condividono un pacchetto: fino a otto, al massimo 300 byte con R300 e 560 con R600.
 - **Correzione errori** ed **Enfasi 2200 Hz** qui non valgono.
 - Entrambe le stazioni usano la stessa banda laterale, di solito USB. Il centro del segnale è 1500 Hz sopra la frequenza portante indicata

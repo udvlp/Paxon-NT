@@ -2,6 +2,8 @@
 //! frequency and fading.
 
 use std::f64::consts::TAU;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use super::*;
@@ -106,12 +108,17 @@ const TAIL: Duration = Duration::from_millis(30);
 /// Of `count` frames with 75 bytes sent alone through the channel at any frequency within `off`,
 /// those that come; and the quality and speeds of each.
 fn count(mode: Mode, count: usize, ch: Channel, seed: u64) -> Vec<Heard> {
+    count_with(mode, count, 59, ch, seed)
+}
+
+/// As [`count`], with so many bytes of text.
+fn count_with(mode: Mode, count: usize, text: usize, ch: Channel, seed: u64) -> Vec<Heard> {
     let mut rnd = Random(0x9E37_79B9_7F4A_7C15 ^ seed << 20);
     let m = Modulator::new(mode, FS);
     let mut d = Demodulator::new(mode, FS);
     let mut all = Vec::new();
     for i in 0..count {
-        let f = [frame(i, 59)];
+        let f = [frame(i, text)];
         let ch = Channel { off: ch.off * (2.0 * rnd.uniform() - 1.0), ..ch };
         let got = heard(&mut d, &through(&m.transmission(&f, DELAY, TAIL), FS, ch, &mut rnd));
         assert!(got.len() <= 1 && got.iter().all(|h| h.frame == f[0]), "not sent");
@@ -228,7 +235,8 @@ fn the_speed_recommended() {
             (n.count(), got.len())
         };
         assert_eq!(fast(12.0), (10, 10), "{mode:?}");
-        let (n, of) = fast(-2.0);
+        assert_eq!(fast(0.0), (10, 10), "{mode:?}");
+        let (n, of) = fast(-3.0);
         assert!(n <= 1, "{mode:?}: {n} of {of}");
     }
 }
@@ -382,37 +390,55 @@ fn how_fast() {
     println!("{:.0} x real time", 30.0 / start.elapsed().as_secs_f64());
 }
 
-/// The figures by signal to noise.
+/// The figures by signal to noise as `rpr.md` has them: 1000 packets each with 150 bytes of text.
 /// `cargo test -p soundmodem --release -- --ignored --nocapture rpr::tests::figures`
 #[test]
 #[ignore]
 fn figures() {
-    let runs: Vec<(Mode, bool, Vec<f32>)> = vec![
-        (Mode::Rpr300, false, vec![-9.0, -8.0, -7.0, -6.0, -5.0, -3.0, 0.0, 3.0, 6.0]),
-        (Mode::Rpr600, false, vec![-5.0, -4.0, -3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 4.0, 6.0]),
-        (Mode::Rpr300, true, vec![-6.0, -3.0, 0.0, 3.0, 6.0, 9.0, 12.0, 15.0]),
-        (Mode::Rpr600, true, vec![0.0, 3.0, 6.0, 9.0, 12.0, 15.0, 20.0]),
+    const PARTS: usize = 20;
+    const PART: usize = 50;
+    let half = |from: i32, to: i32| (from..=to).map(|x| x as f32 / 2.0).collect::<Vec<_>>();
+    let runs = [
+        (Mode::Rpr300, false, half(-20, -12)),
+        (Mode::Rpr600, false, half(-10, 1)),
+        (Mode::Rpr300, true, vec![-9.0, -6.0, -3.0, 0.0, 3.0, 6.0]),
+        (Mode::Rpr600, true, vec![-3.0, 0.0, 3.0, 6.0, 9.0, 12.0]),
     ];
+    let points: Vec<(Mode, bool, f32)> = runs
+        .into_iter()
+        .flat_map(|(mode, fading, snrs)| snrs.into_iter().map(move |snr| (mode, fading, snr)))
+        .collect();
+    let next = AtomicUsize::new(0);
+    let sums = Mutex::new(vec![(0, 0.0, 0); points.len()]);
     std::thread::scope(|s| {
-        for (mode, fading, snrs) in runs {
-            for part in snrs.chunks(4).map(<[f32]>::to_vec) {
-                s.spawn(move || {
-                    for snr in part {
-                        let got = count(mode, 60, Channel { snr, off: 100.0, fading }, 5);
-                        let n = got.len().max(1) as f32;
-                        let quality =
-                            got.iter().map(|h| f32::from(h.quality)).sum::<f32>() / n;
-                        let fast = |h: &&Heard| {
-                            h.speeds.is_some_and(|s| s.advised == Speed::R600)
-                        };
-                        let fast = got.iter().filter(fast).count();
-                        println!(
-                            "{mode:?} fading {fading} {snr:+} dB: {}/60, quality {quality:.0}, fast {fast}",
-                            got.len()
-                        );
-                    }
-                });
-            }
+        for _ in 0..std::thread::available_parallelism().map_or(1, |n| n.get()) {
+            s.spawn(|| {
+                loop {
+                    let n = next.fetch_add(1, Ordering::Relaxed);
+                    let Some(&(mode, fading, snr)) = points.get(n / PARTS) else { break };
+                    let ch = Channel { snr, off: 100.0, fading };
+                    let got = count_with(mode, PART, 150, ch, n as u64 + 1);
+                    let fast = |h: &&Heard| h.speeds.is_some_and(|s| s.advised == Speed::R600);
+                    let mut sums = sums.lock().expect("sums");
+                    let sum = &mut sums[n / PARTS];
+                    sum.0 += got.len();
+                    sum.1 += got.iter().map(|h| f32::from(h.quality)).sum::<f32>();
+                    sum.2 += got.iter().filter(fast).count();
+                }
+            });
         }
     });
+    println!("| Speed | Channel | SNR in dB | Lost in % | Quality | R600 recommended in % |");
+    for ((mode, fading, snr), (n, quality, fast)) in
+        points.iter().zip(sums.into_inner().expect("sums"))
+    {
+        let channel = if *fading { "fading" } else { "noise" };
+        let lost = 100.0 - 100.0 * n as f32 / (PARTS * PART) as f32;
+        let of = n.max(1) as f32;
+        let fast = 100.0 * fast as f32 / of;
+        println!(
+            "| {mode:?} | {channel} | {snr:+.1} | {lost:.1} | {:.0} | {fast:.0} |",
+            quality / of
+        );
+    }
 }

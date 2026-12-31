@@ -104,7 +104,7 @@ R300 e de −3 dB para R600. A camada 2 continua a ser AX.25.
 
 - São sempre recebidas as duas velocidades.
 - As ligações começam com R300. Depois, em cada pacote, cada estação recomenda à outra a velocidade que a sua receção permite; se faltar uma
-  resposta, continua-se com R300.
+  resposta, continua-se com R300. Com ruído, o Paxon recomenda R600 a partir de uma relação sinal/ruído de cerca de −1,5 dB.
 - As tramas de uma ligação partilham um pacote: até oito, com um máximo de 300 bytes em R300 e de 560 em R600.
 - **Correção de erros** e **Realce 2200 Hz** não se aplicam aqui.
 - As duas estações usam a mesma banda lateral, habitualmente USB. O centro do sinal fica 1500 Hz acima da frequência da portadora indicada

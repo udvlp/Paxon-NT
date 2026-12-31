@@ -105,7 +105,7 @@ suffit ainsi en R300, et de −3 dB en R600. La couche 2 reste AX.25.
 
 - Les deux vitesses sont toujours reçues.
 - Les connexions commencent en R300. Ensuite, chaque station recommande à l’autre dans chaque paquet la vitesse que permet sa réception ; si
-  une réponse manque, la suite se fait en R300.
+  une réponse manque, la suite se fait en R300. Dans le bruit, Paxon recommande R600 à partir d’un rapport signal/bruit d’environ −1,5 dB.
 - Les trames d’une connexion se partagent un paquet : jusqu’à huit, au plus 300 octets en R300 et 560 en R600.
 - **Correction d’erreurs** et **Accentuation 2200 Hz** ne s’appliquent pas ici.
 - Les deux stations emploient la même bande latérale, d’ordinaire l’USB. Le milieu du signal se trouve 1500 Hz au-dessus de la fréquence

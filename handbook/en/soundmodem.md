@@ -104,7 +104,7 @@ for R600. Layer 2 remains AX.25.
 
 - Both speeds are always received.
 - Connections begin with R300. After that, each station recommends to the other in every packet the speed its reception allows; if an
-  answer fails to come, R300 follows.
+  answer fails to come, R300 follows. In noise, Paxon recommends R600 from a signal-to-noise ratio of about −1.5 dB.
 - Frames of a connection share a packet: up to eight, at most 300 bytes with R300 and 560 with R600.
 - **Error correction** and **2200 Hz boost** do not apply here.
 - Both stations use the same sideband, usually USB. The middle of the signal is 1500 Hz above the carrier frequency in the display; the
