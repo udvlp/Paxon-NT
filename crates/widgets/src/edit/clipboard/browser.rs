@@ -57,10 +57,10 @@ impl Clipboard for SystemClipboard {
             };
             let text =
                 asked.and_then(|t| t.as_string()).or_else(|| COPIED.with_borrow(Clone::clone));
-            if let Some(text) = text.filter(|t| !t.is_empty()) {
-                if let Some(paste) = LATER.get() {
-                    paste(text);
-                }
+            if let Some(text) = text.filter(|t| !t.is_empty())
+                && let Some(paste) = LATER.get()
+            {
+                paste(text);
             }
         });
         None
