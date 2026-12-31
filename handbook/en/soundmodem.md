@@ -104,11 +104,12 @@ for R600. Layer 2 remains AX.25.
 
 - Both speeds are always received.
 - Connections begin with R300. After that, each station recommends to the other in every packet the speed its reception allows; if an
-  answer fails to come, R300 follows. In noise, Paxon recommends R600 from a signal-to-noise ratio of about −1.5 dB.
+  answer fails to come, R300 follows. In noise, Paxon recommends R600 from a signal-to-noise ratio of about −1 dB.
 - Frames of a connection share a packet: up to eight, at most 300 bytes with R300 and 560 with R600.
 - **Error correction** and **2200 Hz boost** do not apply here.
 - Both stations use the same sideband, usually USB. The middle of the signal is 1500 Hz above the carrier frequency in the display; the
   receiver makes up for an offset of up to 180 Hz. The [waterfall](page:soundmodem#waterfall) helps with tuning.
+- The mean power is 4 dB below the peak power (PEP): 100 W PEP are 40 W on average. Choose a level at which the ALC does not act.
 
 With R300 a packet takes up to 13 seconds. On the page [**AX.25**](page:ax25#page), reduce **Maxframe (1-7)** to 2 or 3.
 

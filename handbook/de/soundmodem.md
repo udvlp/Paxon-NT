@@ -105,11 +105,13 @@ AX.25.
 
 - Empfangen werden stets beide Geschwindigkeiten.
 - Verbindungen beginnen mit R300. Danach empfiehlt jede Station der anderen in jedem Paket die Geschwindigkeit, die ihr Empfang zulässt;
-  bleibt eine Antwort aus, geht es mit R300 weiter. Bei Rauschen empfiehlt Paxon R600 ab etwa −1,5 dB Störabstand.
+  bleibt eine Antwort aus, geht es mit R300 weiter. Bei Rauschen empfiehlt Paxon R600 ab etwa −1 dB Störabstand.
 - Frames einer Verbindung teilen sich ein Paket: bis zu acht, bei R300 höchstens 300 Bytes, bei R600 560.
 - **Fehlerkorrektur** und **2200 Hz anheben** gelten hier nicht.
 - Beide Stationen verwenden dasselbe Seitenband, üblich ist USB. Die Mitte des Signals liegt 1500 Hz über der Trägerfrequenz im Display;
   der Empfänger gleicht eine Ablage bis 180 Hz aus. Beim Abstimmen hilft der [Wasserfall](page:soundmodem#waterfall).
+- Die mittlere Leistung liegt 4 dB unter der Spitzenleistung (PEP): 100 W PEP sind im Mittel 40 W. Wähle den Pegel so, dass die ALC nicht
+  regelt.
 
 Ein Paket dauert bei R300 bis zu 13 Sekunden. Verringere auf der Seite [**AX.25**](page:ax25#page) **Maxframe (1-7)** auf 2
 oder 3.

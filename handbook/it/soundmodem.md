@@ -105,11 +105,13 @@ per R600. Il layer 2 resta AX.25.
 
 - In ricezione sono sempre accettate entrambe le velocità.
 - Le connessioni iniziano con R300. Poi, in ogni pacchetto, ciascuna stazione raccomanda all’altra la velocità consentita dalla propria
-  ricezione; se una risposta manca, si continua con R300. Nel rumore Paxon raccomanda R600 da un rapporto segnale/rumore di circa −1,5 dB.
+  ricezione; se una risposta manca, si continua con R300. Nel rumore Paxon raccomanda R600 da un rapporto segnale/rumore di circa −1 dB.
 - I frame di una connessione condividono un pacchetto: fino a otto, al massimo 300 byte con R300 e 560 con R600.
 - **Correzione errori** ed **Enfasi 2200 Hz** qui non valgono.
 - Entrambe le stazioni usano la stessa banda laterale, di solito USB. Il centro del segnale è 1500 Hz sopra la frequenza portante indicata
   dal display; il ricevitore compensa uno scostamento fino a 180 Hz. Per la sintonia aiuta il [waterfall](page:soundmodem#waterfall).
+- La potenza media è di 4 dB sotto la potenza di picco (PEP): 100 W PEP sono in media 40 W. Scegli un livello al quale l’ALC non
+  interviene.
 
 Con R300 un pacchetto dura fino a 13 secondi. Riduci **Maxframe (1-7)** a 2 o 3 nella pagina [**AX.25**](page:ax25#page).
 

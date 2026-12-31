@@ -26,11 +26,11 @@ const LEAD: std::ops::Range<usize> = 8..60;
 /// The symbols before the middle of the first one and after that of the last one.
 const EDGE: usize = 3;
 
-/// The highest level of the sum of the carriers, in terms of its mean one: what is above is cut,
+/// The highest level of the sum of the carriers, in terms of its RMS one: what is above is cut,
 /// and the filter after it takes away what that adds beside the signal, as often as said. At the
-/// same peak power most packets come through with this level (`rpr.md`): with a lower one the
-/// distortion costs R600 more than the mean power brings.
-const CUT: f32 = 1.1;
+/// same peak power a somewhat lower level brings a little more yet (`rpr.md`), but not to
+/// receivers that decode in one pass, and it asks more of the transmitter.
+const CUT: f32 = 1.25;
 const CUTS: usize = 8;
 /// How far the peaks come up again with the filter.
 const REGROWTH: f32 = 1.06;

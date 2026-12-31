@@ -23,9 +23,10 @@ const DOUBT: f32 = 0.5;
 /// How much of the levels before and after a symbol counts for its own, per symbol.
 const KEEP: f32 = 0.88;
 /// The most that is said about a bit (the logarithm of how much more likely a 0 is).
-const MOST: f32 = 25.0;
-/// Added to probabilities, so that none becomes too small to reckon with.
-const LEAST: f32 = 1e-20;
+const MOST: f32 = 18.0;
+/// Added to probabilities, so that none becomes too small to reckon with: a product of two of them
+/// must not come below 1e-38, where processors reckon many times slower.
+const LEAST: f32 = 1e-12;
 
 type Phases = [f32; PHASES];
 

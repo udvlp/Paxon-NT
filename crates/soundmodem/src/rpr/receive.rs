@@ -68,17 +68,18 @@ const TRACK_GAIN: f32 = 0.02;
 
 /// A packet is given up when its steps, averaged over so many symbols, are hardly nearer to the
 /// phases of the bits than those of noise (0.64 at the slow speed, 0.90 at the fast one): the
-/// signal has gone, or it never was a packet. A fade does not last so long.
+/// signal has gone, or it never was a packet. A fade does not last so long. A higher limit gives
+/// up long packets that the iterative decoder reads (`rpr.md`).
 const LOST_AFTER: f32 = 64.0;
-const LOST: [f32; 2] = [0.67, 0.912];
+const LOST: [f32; 2] = [0.65, 0.90];
 
 /// How regular the steps are with a signal that is hardly decoded, and with a clean one.
-const POOR: f32 = 0.64;
+const POOR: f32 = 0.50;
 const CLEAN: f32 = 0.97;
 /// With steps so regular the fast speed comes through with something in reserve: in noise from
-/// about -1.5 dB on, 1.5 dB more than it needs. With fading at 0 dB, where it is no gain yet,
-/// this recommends it after a third of the packets, at 3 dB after nearly all (`rpr.md`).
-const FAST: f32 = 0.88;
+/// about -1 dB on, 1.5 dB more than it needs. With fading at 0 dB, where it is no gain yet, this
+/// recommends it after a sixth of the packets, at 3 dB after nearly all (`rpr.md`).
+const FAST: f32 = 0.895;
 
 /// Brings the samples of the sound card down to 0 Hz and [`RATE`].
 #[derive(Debug, Clone)]

@@ -105,11 +105,13 @@ R600. Laag 2 blijft AX.25.
 
 - Beide snelheden worden altijd ontvangen.
 - Verbindingen beginnen met R300. Daarna beveelt elk station het andere in elk pakket de snelheid aan die zijn ontvangst toelaat; blijft een
-  antwoord uit, dan gaat het met R300 verder. Bij ruis beveelt Paxon R600 aan vanaf een signaal-ruisverhouding van ongeveer −1,5 dB.
+  antwoord uit, dan gaat het met R300 verder. Bij ruis beveelt Paxon R600 aan vanaf een signaal-ruisverhouding van ongeveer −1 dB.
 - Frames van een verbinding delen een pakket: tot acht, bij R300 hoogstens 300 bytes, bij R600 560.
 - **Foutcorrectie** en **2200 Hz versterken** gelden hier niet.
 - Beide stations gebruiken dezelfde zijband, gebruikelijk is USB. Het midden van het signaal ligt 1500 Hz boven de draaggolffrequentie op het
   display; de ontvanger compenseert een afwijking tot 180 Hz. Bij het afstemmen helpt de [waterval](page:soundmodem#waterfall).
+- Het gemiddelde vermogen ligt 4 dB onder het piekvermogen (PEP): 100 W PEP is gemiddeld 40 W. Kies een niveau waarbij de ALC niet
+  regelt.
 
 Een pakket duurt bij R300 tot 13 seconden. Verlaag op de pagina [**AX.25**](page:ax25#page) **Maxframe (1-7)** naar 2 of 3.
 

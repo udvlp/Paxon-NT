@@ -105,11 +105,13 @@ suffit ainsi en R300, et de −2,5 dB en R600. La couche 2 reste AX.25.
 
 - Les deux vitesses sont toujours reçues.
 - Les connexions commencent en R300. Ensuite, chaque station recommande à l’autre dans chaque paquet la vitesse que permet sa réception ; si
-  une réponse manque, la suite se fait en R300. Dans le bruit, Paxon recommande R600 à partir d’un rapport signal/bruit d’environ −1,5 dB.
+  une réponse manque, la suite se fait en R300. Dans le bruit, Paxon recommande R600 à partir d’un rapport signal/bruit d’environ −1 dB.
 - Les trames d’une connexion se partagent un paquet : jusqu’à huit, au plus 300 octets en R300 et 560 en R600.
 - **Correction d’erreurs** et **Accentuation 2200 Hz** ne s’appliquent pas ici.
 - Les deux stations emploient la même bande latérale, d’ordinaire l’USB. Le milieu du signal se trouve 1500 Hz au-dessus de la fréquence
   porteuse affichée ; le récepteur compense un décalage jusqu’à 180 Hz. La [cascade](page:soundmodem#waterfall) aide à s’accorder.
+- La puissance moyenne est inférieure de 4 dB à la puissance de crête (PEP) : 100 W PEP font 40 W en moyenne. Choisissez un niveau auquel
+  l’ALC n’intervient pas.
 
 Un paquet dure jusqu’à 13 secondes en R300. Réduisez **Maxframe (1-7)** à 2 ou 3 sur la page [**AX.25**](page:ax25#page).
 

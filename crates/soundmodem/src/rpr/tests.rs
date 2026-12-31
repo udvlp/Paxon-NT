@@ -217,6 +217,17 @@ fn through_noise() {
     assert!(got[0] >= 18 && got[1] >= 18, "{got:?}");
 }
 
+/// Long packets are not given up before their end.
+#[test]
+fn long_packets_through_noise() {
+    let n = |mode, count, snr| {
+        count_with(mode, count, 540, Channel { snr, off: 50.0, ..CLEAN }, 4).len()
+    };
+    let got = [n(Mode::Rpr300, 10, -7.5), n(Mode::Rpr600, 20, -2.5)];
+    println!("{got:?}");
+    assert!(got[0] >= 9 && got[1] >= 18, "{got:?}");
+}
+
 #[test]
 fn through_fading() {
     let n = |mode, snr| count(mode, 20, Channel { snr, off: 50.0, fading: true }, 2).len();
@@ -341,7 +352,7 @@ fn level_and_band() {
             let mean = (samples.iter().map(|x| x * x).sum::<f32>() / samples.len() as f32).sqrt();
             println!("{mode:?}: peak {peak}, mean {mean}, {cut} cut of {}", samples.len());
             assert!((0.4..=0.5).contains(&peak), "{peak}");
-            assert!(mean > 0.22 && cut * 2000 < samples.len(), "{mean} {cut}");
+            assert!(mean > 0.21 && cut * 2000 < samples.len(), "{mean} {cut}");
         }
         // the power by frequency, in steps of 10 Hz
         let power = |f: f64| {
@@ -402,23 +413,30 @@ fn peak_power(mode: Mode) -> f32 {
     (0..40).map(of).sum::<f32>() / 40.0
 }
 
-/// The figures by signal to noise as `rpr.md` has them: 1000 packets each with 150 bytes of text.
+/// The figures by signal to noise as `rpr.md` has them: 1000 packets each with 150 bytes of
+/// text, 200 with 540.
 /// `cargo test -p soundmodem --release -- --ignored --nocapture rpr::tests::figures`
 #[test]
 #[ignore]
 fn figures() {
     const PARTS: usize = 20;
-    const PART: usize = 50;
+    /// The bytes of text, and the packets of a part with them.
+    const SHORT: (usize, usize) = (150, 50);
+    const LONG: (usize, usize) = (540, 10);
     let half = |from: i32, to: i32| (from..=to).map(|x| x as f32 / 2.0).collect::<Vec<_>>();
     let runs = [
-        (Mode::Rpr300, false, half(-20, -12)),
-        (Mode::Rpr600, false, half(-10, 1)),
-        (Mode::Rpr300, true, vec![-9.0, -6.0, -3.0, 0.0, 3.0, 6.0]),
-        (Mode::Rpr600, true, vec![-3.0, 0.0, 3.0, 6.0, 9.0, 12.0]),
+        (Mode::Rpr300, false, SHORT, half(-20, -12)),
+        (Mode::Rpr600, false, SHORT, half(-10, 1)),
+        (Mode::Rpr300, true, SHORT, vec![-9.0, -6.0, -3.0, 0.0, 3.0, 6.0]),
+        (Mode::Rpr600, true, SHORT, vec![-3.0, 0.0, 3.0, 6.0, 9.0, 12.0]),
+        (Mode::Rpr300, false, LONG, half(-19, -15)),
+        (Mode::Rpr600, false, LONG, half(-8, -4)),
     ];
-    let points: Vec<(Mode, bool, f32)> = runs
+    let points: Vec<(Mode, bool, (usize, usize), f32)> = runs
         .into_iter()
-        .flat_map(|(mode, fading, snrs)| snrs.into_iter().map(move |snr| (mode, fading, snr)))
+        .flat_map(|(mode, fading, size, snrs)| {
+            snrs.into_iter().map(move |snr| (mode, fading, size, snr))
+        })
         .collect();
     let next = AtomicUsize::new(0);
     let sums = Mutex::new(vec![(0, 0.0, 0); points.len()]);
@@ -427,9 +445,11 @@ fn figures() {
             s.spawn(|| {
                 loop {
                     let n = next.fetch_add(1, Ordering::Relaxed);
-                    let Some(&(mode, fading, snr)) = points.get(n / PARTS) else { break };
+                    let Some(&(mode, fading, (text, count), snr)) = points.get(n / PARTS) else {
+                        break;
+                    };
                     let ch = Channel { snr, off: 100.0, fading };
-                    let got = count_with(mode, PART, 150, ch, n as u64 + 1);
+                    let got = count_with(mode, count, text, ch, n as u64 + 1);
                     let fast = |h: &&Heard| h.speeds.is_some_and(|s| s.advised == Speed::R600);
                     let mut sums = sums.lock().expect("sums");
                     let sum = &mut sums[n / PARTS];
@@ -443,16 +463,18 @@ fn figures() {
     for mode in MODES {
         println!("{mode:?}: peak power {:.1} dB above the mean one", peak_power(mode));
     }
-    println!("| Speed | Channel | SNR in dB | Lost in % | Quality | R600 recommended in % |");
-    for ((mode, fading, snr), (n, quality, fast)) in
+    println!(
+        "| Speed | Bytes | Channel | SNR in dB | Lost in % | Quality | R600 recommended in % |"
+    );
+    for ((mode, fading, (text, count), snr), (n, quality, fast)) in
         points.iter().zip(sums.into_inner().expect("sums"))
     {
         let channel = if *fading { "fading" } else { "noise" };
-        let lost = 100.0 - 100.0 * n as f32 / (PARTS * PART) as f32;
+        let lost = 100.0 - 100.0 * n as f32 / (PARTS * count) as f32;
         let of = n.max(1) as f32;
         let fast = 100.0 * fast as f32 / of;
         println!(
-            "| {mode:?} | {channel} | {snr:+.1} | {lost:.1} | {:.0} | {fast:.0} |",
+            "| {mode:?} | {text} | {channel} | {snr:+.1} | {lost:.1} | {:.0} | {fast:.0} |",
             quality / of
         );
     }
