@@ -7,6 +7,32 @@ but now runs on Linux, macOS and Windows. Each release with its changes, the new
 in the release notes on GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Paxon NT 4.0.4070 (not released yet)
+
+Changes since 4.0.4069.
+
+- PaxNet answers in one form at its prompt, in the convers and in the mailbox: messages begin with
+  `*** `, in lower case and without a full stop, a syntax error reads `*** usage: ...`, an unknown
+  word `*** unknown command XYZ, H for help`. There is an empty line before every prompt and around
+  answers of several lines, and what comes unasked (`TALK`, new mail, a late answer of `FIND`)
+  stands alone. Points in time read `24.12.26 14:05`, durations `5m`, `4h05m` or `3d04h`; the node
+  takes its leave with `73 de DB0XYZ`.
+- PaxNet: `HELP` writes the letters of each command that are enough in capitals (`MHeard`), in the
+  convers `/help who` shows the lines about a command, and every command stands in its help.
+- PaxNet takes the words of its other parts: `BYE`, `EXIT`, `MSG` and `WHO` at the prompt, also
+  with a `/` before a command; `EXIT`, `TALK`, `WHO`, `VERSION`, `USERS *` and `CONVERS` in the
+  mailbox, where `R12` reads as `R 12`; `/mail` leads from the convers straight into the mailbox,
+  and a line that is only `quit` or `help` no longer goes to the channel. No shortened command
+  means anything else than before.
+- PaxNet: an empty line ends an answer at the prompt that is still going out. `WIDTH` and `CHARSET`
+  (`/width`, `/charset` in the convers) hold for the whole node and are remembered for each
+  callsign: on a screen of less than 80 columns the node breaks its answers at blanks, the lists of
+  the mailbox are cut to the width, and the lines of `TALK` and `MSG` arrive in the character set
+  of whoever reads them.
+- Add in the settings of the devices describes the kind of device selected: which TNCs, modems and
+  programs it is for, and what it requires. The kinds KISS and Direwolf are now called KISS serial
+  and KISS over TCP, as the latter reaches every program and TNC with KISS over TCP.
+
 ## Paxon NT 4.0.4069 (Build 4069, 2026-12-30)
 
 Changes since 4.0.4068.

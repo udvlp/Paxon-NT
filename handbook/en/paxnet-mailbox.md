@@ -10,18 +10,22 @@ prompt `C -7`.
 
 ```
 =>mail
+
 DB0XYZ Mailbox  Logins: 12
 Hello Tom, last login 28.12.26 19:40
-New: 1 message for you, 1 on boards
+1 new message for you, 1 on boards
+
 () DL1ABC de DB0XYZ>c
+
     #  Call   File    Nr. Date     @MBX   Bytes #LT Title
     1  DL2XYZ > ALL.....1 30.12.26 DB0XYZ  1204 090 New antenna
     2  DL2XYZ > DL1ABC..4 30.12.26 DB0XYZ   412 180 Meeting on Friday
+
 () DL1ABC de DB0XYZ>r dl1abc 4
 ```
 
 If mail is waiting, the node says so when you connect and, while you are at the prompt, with every new message:
-`You have 1 new message, MAIL shows it.`
+`*** 1 new message for you, MAIL shows it`
 
 - The first letter of a command is enough, `;` separates several commands in a line.
 - An empty line ends a long output.
@@ -81,6 +85,23 @@ callsigns: nothing confidential belongs there.
 
 After a connect to the SSID of the mailbox `QUIT` and `BYE` disconnect, otherwise they lead back to the prompt of the node.
 
+::: since 4.0.4070
+| Command | Effect |
+|---|---|
+| `USERS *` | all connections of the node, as `USERS` at its prompt |
+| `VERSION` | version of the node |
+| `CONVERS 7` | leaves the mailbox as `QUIT` does and enters the [convers](page:convers), here on channel 7 |
+| `WIDTH 60` | columns of your screen: the lists are cut to them |
+| `CHARSET utf8` | character set of your screen, for the lines of `MSG`; messages stay as they were written |
+
+These words count only written in full, and so do `EXIT` as `QUIT`, `TALK` as `MSG` and `WHO` as `USERS`; a `/` before them does no harm.
+`WIDTH` and `CHARSET` hold for the [whole node](page:paxnet-visitor#others). The number may follow the letter at once: `R12`, `L5-9`,
+`E3`.
+
+The mailbox answers in the form of the [prompt](page:paxnet-visitor#prompt). `HELP` and the answer to an empty line show which letters
+of a command are enough.
+:::
+
 ## Setting up {#setup}
 
 1. Choose **Tools › PaxNet** and the page **BBS**.
@@ -125,7 +146,7 @@ The boards are changed at the prompt of the node with `READ R` and `WRITE R`.
 
 ## Troubleshooting {#trouble}
 
-`*** no board`
+`*** no such board`
 :   There is no such board. `DIR` shows those there are.
 
 `*** a local mailbox: nothing goes on to`

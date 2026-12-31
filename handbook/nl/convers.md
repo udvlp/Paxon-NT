@@ -13,6 +13,15 @@ Aan de prompt van de node gaat `CONVERS 7` naar kanaal 7; zonder nummer naar kan
 
 Commando’s kun je afkorten. De inactiviteitstime-out van de node geldt in de convers niet.
 
+::: since 4.0.4070
+De regels van de server beginnen met `*** `, in kleine letters en zonder punt, zoals aan de [prompt](page:paxnet-visitor#prompt). Bij
+binnenkomst noemt hij het aantal deelnemers en het kanaal; bij het verlaten staat er `*** 73 de db0xyz`.
+
+- `/help who` toont de regels van de hulp over een commando; de hulp schrijft de letters die volstaan in hoofdletters.
+- `/mail` leidt rechtstreeks naar de [mailbox](page:paxnet-mailbox) van de node, als die er een heeft.
+- Een regel die alleen uit `quit`, `bye`, `exit` of `help` bestaat, gaat niet naar het kanaal: de server noemt het commando met `/`.
+:::
+
 ::: since 4.0.4069
 Andere nodes en servers verbreken de verbinding met wie lang niets verzendt. Daarom stuurt Paxon in de convers 25 minuten na je laatste
 eigen regel een lege regel, die de anderen niet zien en jij ook niet. In de chat van BPQ gebeurt dat niet.
@@ -75,6 +84,11 @@ Wie een kanaal vanaf 1 opent, is er operator van. `/mode` toont de modi, `/mode 
 | `/width 0` | laat het afbreken van regels aan de terminal over, anders aantal kolommen |
 | `/charset utf8` | tekenset: `iso`, `ibm`, `utf8` of `ascii`; bij Paxon past `iso` |
 | `/verbose` | komen en gaan tonen of niet |
+
+::: since 4.0.4070
+`/width` en `/charset` gelden voor de hele node: aan de [prompt](page:paxnet-visitor#others) en in de mailbox heten ze `WIDTH` en
+`CHARSET`.
+:::
 
 ::: since 4.0.4066
 Paxon toont de convers van elke node op dezelfde manier: de tekst van een bericht begint altijd na 10 tekens, ook op vervolgregels en

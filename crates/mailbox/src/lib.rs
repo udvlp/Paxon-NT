@@ -92,8 +92,8 @@ enum State {
 pub enum Want {
     /// To be the sysop: [`Mailbox::login`] is to follow.
     Login,
-    /// To say something to others at the prompt, `MSG call text` as typed:
-    /// [`Mailbox::answered`] is to follow.
+    /// A line the node is to carry out as at its prompt: `MSG call text` as typed, `USERS`,
+    /// `VERSION`, `WIDTH [n]`, `CHARSET [name]`. [`Mailbox::answered`] is to follow.
     Talk(Vec<u8>),
 }
 
@@ -250,6 +250,19 @@ impl Mailbox {
         }
     }
 
+    /// The longest line of a list the screen of a visitor takes (`airtext::fit`).
+    pub fn set_width(&mut self, who: u64, width: usize) {
+        if let Some(s) = self.sessions.get_mut(&who) {
+            s.width = width;
+        }
+    }
+
+    /// What a visitor who has left wants next of the node, as typed at its prompt: "CONVERS 5".
+    pub fn leaves_for(&self, who: u64) -> Option<Vec<u8>> {
+        let s = self.sessions.get(&who).filter(|s| s.left)?;
+        s.next.as_deref().map(text::to_bytes)
+    }
+
     /// Whether the visitor is the sysop now.
     pub fn login(&mut self, who: u64, sysop: bool) {
         if let Some(s) = self.sessions.get_mut(&who) {
@@ -265,6 +278,7 @@ impl Mailbox {
         {
             s.step = Step::Command;
             s.due = true;
+            s.said();
         }
     }
 
@@ -276,6 +290,7 @@ impl Mailbox {
             && s.takes()
         {
             s.due = true;
+            s.said();
         }
     }
 

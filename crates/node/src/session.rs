@@ -46,6 +46,11 @@ pub(crate) struct Session {
 }
 
 impl Session {
+    /// Whether nothing of a line has come yet.
+    pub(crate) fn has_no_input(&self) -> bool {
+        self.input.is_empty()
+    }
+
     /// Whether the next line is a command: only then there is a prompt.
     pub(crate) fn takes_command(&self) -> bool {
         let elsewhere = self.convers || self.mail;
@@ -78,14 +83,14 @@ impl Node {
         text.extend(&self.config.greeting);
         self.text(link, &text);
         let call = self.links.get(&link).map(|l| l.peer.call().to_string()).unwrap_or_default();
-        self.tell_of_mail(link, &call);
+        self.tell_of_mail(link, &call, true);
         self.prompt(link);
     }
 
-    /// "PaxNet V4.0.4048 - DB0ABC": how the node names itself in STAT.
+    /// "PaxNet 4.0.4048 - DB0ABC": how the node names itself in STAT.
     pub(crate) fn name_line(&self) -> String {
         let call = self.config.call().map(|c| c.to_string()).unwrap_or_default();
-        format!("PaxNet V{} - {call}", self.config.version)
+        format!("PaxNet {} - {call}", self.config.version)
     }
 
     /// A text of the sysop, ending with CR.
@@ -94,6 +99,9 @@ impl Node {
         if text.last() != Some(&b'\r') {
             self.say(link, "\r");
         }
+        if text.ends_with(b"\r\r") {
+            self.own_end = Some(link);
+        }
     }
 
     /// The answer to a command that took its time, for a visitor who is not connected onwards.
@@ -101,15 +109,38 @@ impl Node {
         if self.links.get(&link).is_none_or(|l| l.partner.is_some()) {
             return;
         }
-        self.say(link, &format!("\r{text}\r"));
-        if self.links.get_mut(&link).and_then(Link::session).is_some_and(|s| s.takes_command()) {
-            self.prompt(link);
+        self.unasked(link, text.as_bytes());
+    }
+
+    /// Something the visitor has not asked for: an empty line, the line, an empty line, and the
+    /// prompt of where they are (in the convers there is none).
+    pub(crate) fn unasked(&mut self, link: LinkId, text: &[u8]) {
+        self.empty_line(link);
+        let text = self.fitted(link, text.to_vec());
+        self.send_text(link, &text);
+        self.say(link, "\r");
+        let session = self.links.get_mut(&link).and_then(Link::session);
+        let Some((mail, command)) = session.map(|s| (s.mail, s.takes_command())) else { return };
+        match () {
+            _ if command => self.prompt(link),
+            _ if mail => self.mailbox.again(link.0),
+            _ => self.empty_line(link),
         }
     }
 
-    /// The answer to a command has been given.
+    /// An empty line, unless there is one; a line that has not ended yet (a prompt) ends first.
+    pub(crate) fn empty_line(&mut self, link: LinkId) {
+        let ends = self.links.get(&link).map_or(2, |l| l.tail);
+        let own = self.own_end.take_if(|l| *l == link).is_some();
+        let ends = if own { ends.min(1) } else { ends.min(2) };
+        self.send_text(link, &b"\r\r"[usize::from(ends)..]);
+    }
+
+    /// The answer to a command has been given: an empty line, and the prompt.
     pub(crate) fn prompt(&mut self, link: LinkId) {
-        self.say(link, &format!("\r{PROMPT}"));
+        self.give_answer(link);
+        self.empty_line(link);
+        self.say(link, PROMPT);
     }
 
     /// What a visitor types: command lines at the prompt. During a connect it gives the connect
@@ -122,7 +153,11 @@ impl Node {
             s.ahead.clear();
             self.leave(link);
             if let Some(node) = self.config.call() {
-                self.say(link, &format!("\r*** reconnected to {node}\r"));
+                if let Some(l) = self.links.get_mut(&link) {
+                    l.tail = 1;
+                }
+                self.empty_line(link);
+                self.say(link, &format!("*** reconnected to {node}\r"));
             }
             return self.prompt(link);
         }
@@ -138,6 +173,10 @@ impl Node {
         loop {
             if self.links.get(&link).is_some_and(|l| self.is_in_mailbox(l)) {
                 return self.mail_lines(now, link) || any;
+            }
+            if self.stops_output(now, link) {
+                any = true;
+                continue;
             }
             let l = self.links.get_mut(&link);
             // (what follows a connect is for the station)
@@ -155,12 +194,21 @@ impl Node {
             s.input.extend(part.iter().filter(|b| !matches!(b, b'\r' | b'\n')).take(left));
             if end.is_some() {
                 let line = std::mem::take(&mut s.input);
+                // (the convers says what is its own)
+                if !s.convers {
+                    self.answer = Some((link, Vec::new()));
+                }
+                // (their end of line stands on their screen)
+                if let Some(l) = self.links.get_mut(&link) {
+                    l.tail = l.tail.max(1);
+                }
                 self.line(now, link, &line);
+                self.give_answer(link);
             }
         }
     }
 
-    fn line(&mut self, now: Clock, link: LinkId, line: &[u8]) {
+    pub(crate) fn line(&mut self, now: Clock, link: LinkId, line: &[u8]) {
         let session = self.links.get_mut(&link).and_then(Link::session);
         if session.as_ref().is_some_and(|s| s.convers) {
             return self.convers_line(now, link, line);
@@ -211,7 +259,8 @@ impl Node {
         }
         match command {
             Some(Command::Quit) => {
-                self.say(link, "73!\r");
+                let node = self.config.call().map(|c| c.to_string()).unwrap_or_default();
+                self.say(link, &format!("73 de {node}\r"));
                 return self.end(link, true);
             }
             Some(Command::Connect) => {
@@ -223,7 +272,7 @@ impl Node {
                 let channel = args.first().map_or(Some(0), |a| a.parse::<u16>().ok());
                 match channel.map(i32::from).filter(|c| *c < 32_768) {
                     Some(c) => return self.enter_convers(now, link, c),
-                    None => self.say(link, "*** CONVERS [channel 0-32767]\r"),
+                    None => self.say(link, &airtext::usage("CONVERS [channel]")),
                 }
             }
             Some(Command::Mail) => return self.enter_mailbox(link, false),
@@ -238,13 +287,18 @@ impl Node {
                     return;
                 }
             }
+            // (for the sysop it shows what the node has set)
+            Some(Command::Set) if args.is_empty() && !self.is_sysop(link) => {
+                self.screen(now, link, Command::Width, &[]);
+                self.screen(now, link, Command::Charset, &[]);
+            }
             Some(c) if Node::is_for_sysop(c, &args) => {
                 if self.sysop_command(link, c, &args) {
                     return;
                 }
             }
             Some(c) => self.answer(now, link, c, &args),
-            None => self.say(link, "*** unknown command, H for help\r"),
+            None => self.say(link, &airtext::unknown(&word.to_ascii_uppercase(), "H")),
         }
         self.prompt(link);
     }
@@ -270,7 +324,7 @@ impl Node {
             path = rest.to_string();
         }
         if path.trim().is_empty() {
-            self.say(link, "*** C [port:]call [digipeaters]\r");
+            self.say(link, &airtext::usage("CONNECT [port:]call [digipeaters]"));
             return false;
         }
         // an SSID alone is one of the node's callsign, as with FlexNet
@@ -343,12 +397,19 @@ impl Node {
         let (Some(node), to, hop) = (self.config.call(), far.peer, far.hop) else { return };
         let text = match (far.up, reason) {
             (true, Reason::LinkFailure) => {
-                format!("\r*** {node}: Link failure with {hop}\r*** reconnected to {node}\r")
+                format!("*** {node}: Link failure with {hop}\r*** reconnected to {node}\r")
             }
-            (true, _) => format!("\r*** reconnected to {node}\r"),
+            (true, _) => format!("*** reconnected to {node}\r"),
             (false, Reason::Busy) => format!("*** busy from {to}\r"),
             (false, _) => format!("*** failure with {to}\r"),
         };
+        // (what the station said last may have no end of line)
+        if far.up {
+            if let Some(l) = self.links.get_mut(&link) {
+                l.tail = 1;
+            }
+            self.empty_line(link);
+        }
         self.say(link, &text);
         self.prompt(link);
     }
@@ -376,10 +437,11 @@ impl Node {
         }
         for id in idle {
             self.leave(id);
+            self.empty_line(id);
             if self.mailbox.is_writing(id.0) {
-                self.say(id, "\r*** the message is not stored");
+                self.say(id, "*** the message is not stored\r");
             }
-            self.say(id, "\r*** Timeout\r");
+            self.say(id, "*** timeout\r");
             self.end(id, true);
         }
         next

@@ -1,6 +1,10 @@
 In modo KISS il TNC si occupa di modem, HDLC e accesso al canale, il layer 2 gira in Paxon. Quasi tutti i TNC supportano KISS, anche quelli
 incorporati in alcune radio.
 
+::: since 4.0.4070
+Il tipo di dispositivo si chiama `KISS seriale`; fino alla versione 4.0.4069 era `KISS`.
+:::
+
 Se per il TNC esiste un firmware 6PACK, è preferibile [6PACK](page:sixpack): il TNC segnala allora DCD e stato di trasmissione in tempo
 reale, e Paxon riconosce se risponde.
 
@@ -26,7 +30,7 @@ Le indicazioni si basano sulla documentazione dei produttori; non tutti i dispos
 
 ## Configurazione {#setup}
 
-1. Scegli **Strumenti › Impostazioni › Dispositivi**, fai clic su **Aggiungi** e scegli `KISS`.
+1. Scegli **Strumenti › Impostazioni › Dispositivi**, fai clic su **Aggiungi** e scegli `KISS seriale`.
 2. Scegli [**Porta seriale**](page:devices#serial-ports) e **Baud rate**.
 3. Se il TNC non si avvia in modo KISS, inserisci nella pagina **Modalità KISS** i comandi di commutazione, vedi sotto.
 4. Fai clic su **OK** e poi su **Applica**.
@@ -45,7 +49,7 @@ All’apertura del dispositivo Paxon può inviare comandi all’interprete dei c
 
 TH-D72, TH-D74, TH-D75 e TM-D710 hanno un TNC incorporato che compare come porta seriale.
 
-1. Crea un dispositivo `KISS` con questa porta.
+1. Crea un dispositivo `KISS seriale` con questa porta.
 2. Scegli nella pagina **Modalità KISS** il modello della radio.
 3. Imposta **Banda dati** e **Velocità radio (bit/s)** (1200 o 9600) e fai clic su **Inserisci**.
 4. Fai clic su **OK** e poi su **Applica**.

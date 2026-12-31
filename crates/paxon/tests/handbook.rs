@@ -565,6 +565,8 @@ fn every_kind_of_device_has_its_page() {
             let source = std::fs::read_to_string(folder().join(&lang).join(format!("{id}.md")));
             let name = match class {
                 DeviceClass::AxudpUsers => i18n::device::AXUDP_USERS.text_in(language),
+                DeviceClass::Kiss => i18n::device::KISS_SERIAL.text_in(language),
+                DeviceClass::Direwolf => i18n::device::KISS_TCP.text_in(language),
                 _ => class.name(),
             };
             let name = format!("`{name}`");

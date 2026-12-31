@@ -7,7 +7,7 @@ AX.25-Frames; Layer 2 läuft in Paxon.
 |---|---|
 | AGW Packet Engine und Packet Engine Pro | 8000 |
 | SoundModem von UZ7HO | 8000, in dessen Einstellungen zu aktivieren |
-| Dire Wolf | 8000; vorzuziehen ist die Geräteart [Direwolf](page:direwolf) |
+| Dire Wolf | 8000; vorzuziehen ist die Geräteart [KISS über TCP](page:direwolf) |
 
 Bietet ein Programm auch KISS über TCP an, ist [KISS](page:direwolf#hardware) vorzuziehen.
 

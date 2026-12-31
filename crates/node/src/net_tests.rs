@@ -13,6 +13,7 @@ mod abuse;
 mod convers;
 mod mail;
 mod resume;
+mod session;
 
 /// How long a frame takes (ms).
 const DELAY: u64 = 200;
@@ -746,7 +747,7 @@ fn a_connect_through_netrom() {
         net.run(30_000);
         assert!(net.stations[caller].text.contains("*** reconnected to DB0DDD"));
         let a = net.line(caller, "q", 30_000);
-        assert!(a.contains("73!") && a.contains("*** reconnected to DB0AAA"), "{a}");
+        assert!(a.contains("73 de DB0DDD") && a.contains("*** reconnected to DB0AAA"), "{a}");
         assert!(net.nodes.iter().all(|n| n.circuits.is_empty()));
         // the neighbour as well: LinBPQ would not hear the station itself
         let a = net.line(caller, "c db0bbb", 20_000);
@@ -769,10 +770,10 @@ fn the_times_of_the_links() {
         let first = rows.iter().position(|r| r.starts_with("   1 DB0CCC ")).unwrap();
         let next = rows.iter().position(|r| r.starts_with("   2 DB0AAA ")).unwrap();
         // (NET/ROM alone sets a link up when there is something to carry)
-        let up = if times == 0 { "    -   " } else { "   03:0" };
+        let up = if times == 0 { "     - " } else { " 3h00m " };
         let since = &rows[first][11..];
-        assert!(since.contains(up) || times > 0 && since.contains("   02:5"), "{kind}: {t}");
-        let count = |r: &str| r[28..].split_whitespace().filter(|w| *w != "-").count();
+        assert!(since.contains(up) || times > 0 && since.contains(" 2h5"), "{kind}: {t}");
+        let count = |r: &str| r[22..].split_whitespace().filter(|w| *w != "-").count();
         let shown: usize = rows[first..next].iter().map(|r| count(r)).sum();
         assert_eq!(shown, times, "{kind}: {t}");
     }
@@ -853,7 +854,7 @@ fn a_station_is_looked_for() {
     // away by now
     net.at.retain(|s| s.2 == caller);
     let a = net.line(caller, "f dl2bbb", 60_000);
-    assert!(a.contains("*** DL2BBB not found, last heard on port 3, 24.12. 14:05\n"), "{a}");
+    assert!(a.contains("*** DL2BBB not found, last heard on port 3, 24.12.26 14:05\n"), "{a}");
 }
 
 /// The search goes through a neighbour, which has never heard the station either.
@@ -899,7 +900,7 @@ fn a_station_is_looked_for_at_a_node_further_away() {
     for (find, answer) in [
         ("f dl2bbb db0zzz", "*** can't route\n"),
         ("f dl2bbb db0aaa", "*** loop detected\n"),
-        ("f", "*** FIND call [digipeaters]\n"),
+        ("f", "*** usage: FIND call [digipeaters]\n"),
     ] {
         assert!(net.line(caller, find, 5000).starts_with(answer), "{find}");
     }
@@ -1006,7 +1007,7 @@ fn the_sysop_pings_a_station() {
     let answer: String = places.split_whitespace().map(char).collect();
     net.line(sysop, &answer, 5000);
     for (line, error) in [
-        ("ping", "PING [port:]call [digipeaters]"),
+        ("ping", "usage: PING [port:]call [digipeaters]"),
         ("ping 9:db0xyz", "no such port"),
         ("ping 1:db0xyz db0aaa", "loop detected"),
         ("ping db0aaa", "loop detected"),
@@ -1066,7 +1067,7 @@ fn the_sysop_pings_a_station() {
     // ended by a line, which is carried out
     net.line(sysop, "ping 1:db0xyz", 16_000);
     let text = net.line(sysop, "my", 1000);
-    assert_eq!(text, "*** 1 sent, none answered (not every station knows TEST)\nDB0AAA\n\n=>");
+    assert_eq!(text, "\n*** 1 sent, none answered (not every station knows TEST)\nDB0AAA\n\n=>");
     assert_eq!(net.line(sysop, "", 60_000), "\n=>");
 }
 
@@ -1110,7 +1111,9 @@ fn the_sysop_reads_the_frames() {
 
     // wrong lines leave him at the prompt
     assert!(net.line(sysop, "mon 9", 5000).ends_with("*** no such port\n\n=>"));
-    assert!(net.line(sysop, "mon dl* db*", 5000).contains("*** MONITOR [ports] [call]\n\n=>"));
+    assert!(
+        net.line(sysop, "mon dl* db*", 5000).contains("*** usage: MONITOR [ports] [call]\n\n=>")
+    );
     // all ports, received and sent; his own connection only if it is no link of it
     let a = net.line(sysop, "mon", 5000);
     assert_eq!(a, "*** monitoring, an empty line ends it\n");

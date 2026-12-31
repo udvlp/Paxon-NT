@@ -540,7 +540,9 @@ mod tests {
     fn received(events: &[Event], channel: usize) -> String {
         let of = |e: &Event| match e {
             Event::Output { channel: crate::Console::Channel(c), kind, text, .. }
-                if *kind == OutputKind::Received && *c == ch::<ChannelNo>(channel as u8) =>
+                // (the lines of a convers server are its status)
+                if matches!(kind, OutputKind::Received | OutputKind::Info)
+                    && *c == ch::<ChannelNo>(channel as u8) =>
             {
                 Some(text.clone())
             }
@@ -649,7 +651,7 @@ mod tests {
         s.net.advance(SEC * 200);
         s.connect(&s.dest, 1, PortId(1), "DB0TST", "DB0NOD");
         let hello = line(&s, &s.dest, "bbs", "de DB0NOD>");
-        assert!(hello.contains("New: 1 message for you\n"), "{hello}");
+        assert!(hello.contains("\n1 new message for you\n"), "{hello}");
         assert!(line(&s, &s.dest, "r", "de DB0NOD>").contains("\none\ntwo\n"));
         // switched off by the settings, all the messages stay
         s.dest.take_events();
@@ -657,7 +659,7 @@ mod tests {
         s.start_node();
         s.net.advance(SEC * 5);
         let text = received(&s.dest.take_events(), 1);
-        assert_eq!(text, "\n*** the mailbox has been closed\n\n=>");
+        assert_eq!(text, "\n\n*** the mailbox has been closed\n\n=>");
         assert!(s.line(&s.dest, 1, "mail").contains("*** unknown command"));
         assert_eq!(s.ext.2.0.lock().unwrap().mails.len(), 1);
     }
@@ -666,10 +668,11 @@ mod tests {
     /// soon after it has changed: the program may not end as it should.
     #[test]
     fn what_a_visitor_has_set_in_the_convers() {
-        const HINT: &str = "Please tell the others";
+        const HINT: &str = "tell the others your name";
         let mut s = Site::new();
         s.connect(&s.caller, 1, PortId(1), "DG1FAZ", "DB0NOD");
-        assert!(s.line(&s.caller, 1, "convers").contains(HINT));
+        let text = s.line(&s.caller, 1, "convers");
+        assert!(text.contains(HINT), "{text}");
         assert!(s.ext.1.lock().unwrap().is_empty());
         s.line(&s.caller, 1, "/personal Tom, Ulm");
         assert_eq!(s.ext.1.lock().unwrap()[0].personal, "Tom, Ulm");

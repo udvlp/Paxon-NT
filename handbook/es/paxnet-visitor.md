@@ -9,6 +9,22 @@ Conéctate al nodo como a cualquier estación. Se presenta con la versión, el s
 Los comandos se pueden abreviar; no se distinguen mayúsculas y minúsculas. En caso de ambigüedad vale: `C` = `CONNECT`, `D` =
 `DESTINATIONS`, `M` = `MYCALL`, `S` = `STAT`. Una línea vacía vuelve a mostrar el prompt.
 
+::: since 4.0.4070
+El prompt, el [convers](page:convers) y la [BBS](page:paxnet-mailbox) responden de la misma forma:
+
+- Los mensajes empiezan por `*** `, en minúsculas y sin punto. Un error de sintaxis da la sintaxis,
+  `*** usage: CONVERS [channel]`, una palabra desconocida remite a la ayuda: `*** unknown command XYZ, H for help`.
+- Antes de cada prompt hay una línea vacía, y las respuestas de varias líneas van entre líneas vacías.
+- Lo que llega sin haberlo pedido (`TALK`, correo nuevo, una respuesta tardía de `FIND`) va aparte entre líneas vacías; después vuelve el
+  prompt.
+- Las fechas se escriben `24.12.26 14:05`, las duraciones `5m`, `4h05m` o `3d04h`.
+- `HELP` escribe en mayúsculas las letras de cada comando que bastan: `MHeard`, `SETSearch`.
+- Una línea vacía interrumpe una salida que aún está en curso.
+
+Las palabras de las otras partes valen aquí también, escritas enteras: `BYE` y `EXIT` como `QUIT`, `MSG` como `TALK`, `WHO` como `USERS`.
+Una `/` delante de un comando no estorba: `/quit`, `/help`, `/who`.
+:::
+
 ## Conectar con otros destinos {#connect}
 
 | Entrada | Efecto |
@@ -35,6 +51,7 @@ link setup...
 *** connected to DB0NET
 ...
 *** reconnected to DB0XYZ
+
 =>
 ```
 
@@ -144,4 +161,16 @@ datos.
 Si está desactivada, el nodo responde `*** unknown command`.
 :::
 
-Sin tráfico, el nodo desconecta tras el tiempo ajustado, por defecto nunca, con `*** Timeout`.
+::: since 4.0.4070
+| Comando | Efecto |
+|---|---|
+| `WIDTH 40` | columnas de tu pantalla; por debajo de 80 el nodo parte sus respuestas en los espacios, con `0` nunca |
+| `CHARSET utf8` | juego de caracteres de tu pantalla: `iso`, `ibm`, `utf8` o `ascii`; en él llegan las líneas de `TALK` |
+
+Sin valor, ambos muestran lo que vale, `SET` muestra los dos. Valen también en el [convers](page:convers#display) y para las listas de la
+[BBS](page:paxnet-mailbox#others); el nodo los recuerda para cada indicativo.
+
+`TALK` llega como `*** talk from DL2ABC: Hola`. El nodo se despide con `73 de DB0XYZ`.
+:::
+
+Sin tráfico, el nodo desconecta tras el tiempo ajustado, por defecto nunca, con `*** timeout`.

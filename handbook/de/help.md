@@ -69,9 +69,9 @@ Die Ursache steht unter **Extras › Einstellungen › Geräte** in der Spalte *
 »Der Server antwortet nicht (Benutzer und Passwort prüfen)«
 :   Der [AGWPE](page:agwpe#trouble)-Server läuft nicht oder verlangt eine Anmeldung.
 
-»Direwolf« wird nicht bereit
+»KISS über TCP« wird nicht bereit
 :   Dire Wolf läuft nicht, oder sein `KISSPORT` stimmt nicht mit dem eingetragenen Port überein, siehe
-    [Direwolf](page:direwolf#trouble).
+    [KISS über TCP](page:direwolf#trouble).
 
 ## Betrieb {#daily}
 

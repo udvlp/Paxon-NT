@@ -120,6 +120,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "airtext"
+version = "4.0.4069"
+
+[[package]]
 name = "alsa"
 version = "0.11.0"
 dependencies = [
@@ -731,6 +735,7 @@ dependencies = [
 name = "convers"
 version = "4.0.4069"
 dependencies = [
+ "airtext",
  "serde",
 ]
 
@@ -2000,6 +2005,7 @@ checksum = "dae608c151f68243f2b000364e1f7b186d9c29845f7d2d85bd31b9ad77ad552b"
 name = "mailbox"
 version = "4.0.4069"
 dependencies = [
+ "airtext",
  "jiff",
  "paxtypes",
  "serde",
@@ -2154,6 +2160,7 @@ dependencies = [
 name = "node"
 version = "4.0.4069"
 dependencies = [
+ "airtext",
  "ax25",
  "ciborium",
  "convers",

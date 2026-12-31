@@ -68,7 +68,7 @@ Das [Handbuch](https://paxon.app/hb/de/index) beschreibt jede davon ausführlich
 | Gerät | |
 |---|---|
 | [Soundmodem](https://paxon.app/hb/de/soundmodem) | die Soundkarte als Modem: AFSK 300 und 1200, G3RUH 9600, FX.25, IL2P; PTT über RTS/DTR, CM108 oder CI-V |
-| [6PACK](https://paxon.app/hb/de/sixpack), [KISS](https://paxon.app/hb/de/kiss) | TNCs an einer seriellen Schnittstelle, auch mit mehreren Ports oder im Ring |
+| [6PACK](https://paxon.app/hb/de/sixpack), [KISS seriell](https://paxon.app/hb/de/kiss) | TNCs an einer seriellen Schnittstelle, auch mit mehreren Ports oder im Ring |
 | [Hostmode](https://paxon.app/hb/de/hostmode) | TNCs mit TheFirmware und andere WA8DED-kompatible |
 | [SCS PACTOR/PR](https://paxon.app/hb/de/pactor) | die PACTOR-Modems von SCS (DR-9400, DR-7x00, PTC-II), PACTOR und Packet, seriell oder im Netzwerk (die DR-Modems noch nicht erprobt) |
 | [AXUDP](https://paxon.app/hb/de/axudp), [AXIP](https://paxon.app/hb/de/axip) | AX.25 über Internet oder HAMNET, ohne TNC |
@@ -76,7 +76,7 @@ Das [Handbuch](https://paxon.app/hb/de/index) beschreibt jede davon ausführlich
 | [AATiS-Modems](https://paxon.app/hb/de/aatis) | AS296 und AS607 am USB, ohne Treiber |
 | [PR430](https://paxon.app/hb/de/pr430) | der 70-cm-Transceiver, und das Quansheng UV-K5 V3 mit 6PACK-Firmware |
 | [TNC7multi](https://paxon.app/hb/de/tnc7multi) | in der Stellung für FlexNet, Paxon stellt sein Modem ein |
-| [Direwolf](https://paxon.app/hb/de/direwolf) | und andere Programme mit KISS über TCP |
+| [KISS über TCP](https://paxon.app/hb/de/direwolf) | Dire Wolf und andere Programme, TNCs an einem Netzwerkadapter |
 | [AGWPE](https://paxon.app/hb/de/agwpe) | die AGW Packet Engine und Programme mit ihrer Schnittstelle (noch nicht mit einem echten Server erprobt) |
 | [SRP](https://paxon.app/hb/de/srp), [IPKISS](https://paxon.app/hb/de/ipkiss) | TNCs im Ring mit TRKISS, ein TNC4e im Netz |
 | [PC/FlexNet](https://paxon.app/hb/de/flexnet) | über `flxapi32.dll` (nur Windows) |

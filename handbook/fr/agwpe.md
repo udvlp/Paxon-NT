@@ -7,7 +7,7 @@ la couche 2 fonctionne dans Paxon.
 |---|---|
 | AGW Packet Engine et Packet Engine Pro | 8000 |
 | SoundModem d’UZ7HO | 8000, à activer dans ses paramètres |
-| Dire Wolf | 8000 ; préférez le type de périphérique [Direwolf](page:direwolf) |
+| Dire Wolf | 8000 ; préférez le type de périphérique [KISS sur TCP](page:direwolf) |
 
 Si un programme propose aussi KISS sur TCP, préférez [KISS](page:direwolf#hardware).
 

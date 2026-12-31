@@ -13,6 +13,15 @@ ceux d’autres nœuds.
 
 Les commandes peuvent être abrégées. Le délai d’inactivité du nœud ne vaut pas dans le convers.
 
+::: since 4.0.4070
+Les lignes du serveur commencent par `*** `, en minuscules et sans point, comme à l’[invite](page:paxnet-visitor#prompt). À l’entrée, il
+indique le nombre de participants et le canal ; à la sortie, il écrit `*** 73 de db0xyz`.
+
+- `/help who` affiche les lignes de l’aide sur une commande ; l’aide écrit en majuscules les lettres qui suffisent.
+- `/mail` mène directement à la [BBS](page:paxnet-mailbox) du nœud, s’il en a une.
+- Une ligne qui ne contient que `quit`, `bye`, `exit` ou `help` ne va pas au canal : le serveur indique la commande avec `/`.
+:::
+
 ::: since 4.0.4069
 D’autres nœuds et serveurs déconnectent qui n’envoie rien pendant longtemps. Dans le convers, Paxon envoie donc une ligne vide 25 minutes
 après votre dernière ligne ; ni les autres ni vous ne la voyez. Il ne le fait pas dans le chat de BPQ.
@@ -75,6 +84,10 @@ Quiconque ouvre un canal à partir de 1 en est l’opérateur. `/mode` affiche l
 | `/width 0` | laisser le retour à la ligne au terminal, sinon nombre de colonnes |
 | `/charset utf8` | jeu de caractères : `iso`, `ibm`, `utf8` ou `ascii` ; pour Paxon, `iso` convient |
 | `/verbose` | afficher ou non les arrivées et les départs |
+
+::: since 4.0.4070
+`/width` et `/charset` valent pour tout le nœud : à l’[invite](page:paxnet-visitor#others) et dans la BBS, ce sont `WIDTH` et `CHARSET`.
+:::
 
 ::: since 4.0.4066
 Paxon affiche de la même façon le convers de tous les nœuds : le texte d’un message commence toujours après 10 caractères, y compris

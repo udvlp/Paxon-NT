@@ -87,13 +87,13 @@ pub enum TncKind {
 impl TncKind {
     pub fn name(self) -> &'static str {
         match self {
-            TncKind::Kiss => "KISS",
             TncKind::Sixpack => "6PACK",
             TncKind::Srp => "SRP",
             TncKind::Tnc7multi(_) => "TNC7multi",
             TncKind::Aatis => "AATiS",
             TncKind::Pr430(_) => "PR430",
-            TncKind::Direwolf => "Direwolf",
+            // (with an address in place of the serial port)
+            TncKind::Kiss | TncKind::Direwolf => "KISS",
             TncKind::Agwpe => "AGWPE",
             TncKind::Soundmodem => "Soundmodem",
         }

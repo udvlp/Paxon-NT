@@ -42,7 +42,7 @@ impl Node {
     /// `FIND call [digipeaters]`
     pub(crate) fn find(&mut self, now: Clock, link: LinkId, args: &[&str]) {
         let Some((call, via)) = ax25::parse_path(&args.join(" ")) else {
-            return self.say(link, "*** FIND call [digipeaters]\r");
+            return self.say(link, &airtext::usage("FIND call [digipeaters]"));
         };
         let via: Vec<Callsign> = via.iter().map(|d| d.call).collect();
         if via.iter().any(|c| self.config.calls.contains(c)) {
@@ -135,7 +135,7 @@ impl Node {
     fn not_found(&self, call: Callsign) -> String {
         let same = |c: Callsign| c.call() == call.call() && (call.ssid() == 0 || c == call);
         let last = self.heard.iter().find(|h| same(h.call)).map(|h| {
-            let time = h.last.wall.strftime("%d.%m. %H:%M");
+            let time = h.last.wall.strftime("%d.%m.%y %H:%M");
             format!(", last heard on port {}, {time}", self.port_label(h.port))
         });
         let convers = self.convers_place(call).map(|p| format!(", {p}"));

@@ -9,18 +9,22 @@ die Ausgaben sind englisch. Eine andere Mailbox lässt sich ebenso [anschließen
 
 ```
 =>mail
+
 DB0XYZ Mailbox  Logins: 12
 Hello Tom, last login 28.12.26 19:40
-New: 1 message for you, 1 on boards
+1 new message for you, 1 on boards
+
 () DL1ABC de DB0XYZ>c
+
     #  Call   File    Nr. Date     @MBX   Bytes #LT Title
     1  DL2XYZ > ALL.....1 30.12.26 DB0XYZ  1204 090 Neue Antenne
     2  DL2XYZ > DL1ABC..4 30.12.26 DB0XYZ   412 180 Treffen am Freitag
+
 () DL1ABC de DB0XYZ>r dl1abc 4
 ```
 
 Wartet Post, meldet der Knoten das beim Connect und, solange du am Prompt bist, bei jeder neuen Nachricht:
-`You have 1 new message, MAIL shows it.`
+`*** 1 new message for you, MAIL shows it`
 
 - Der erste Buchstabe eines Befehls genügt, mehrere Befehle in einer Zeile trennt `;`.
 - Eine leere Zeile bricht eine lange Ausgabe ab.
@@ -80,6 +84,23 @@ Rufzeichen: Vertrauliches gehört nicht hinein.
 
 Nach einem Connect zur SSID der Mailbox trennen `QUIT` und `BYE` die Verbindung, sonst führen sie zurück zum Prompt des Knotens.
 
+::: since 4.0.4070
+| Befehl | Wirkung |
+|---|---|
+| `USERS *` | alle Verbindungen des Knotens, wie `USERS` an seinem Prompt |
+| `VERSION` | Version des Knotens |
+| `CONVERS 7` | verlässt die Mailbox wie `QUIT` und wechselt in den [Convers](page:convers), hier auf Kanal 7 |
+| `WIDTH 60` | Spalten deines Bildschirms: Die Listen werden darauf gekürzt |
+| `CHARSET utf8` | Zeichensatz deines Bildschirms, für die Zeilen von `MSG`; Nachrichten bleiben, wie sie geschrieben wurden |
+
+Diese Wörter gelten nur ausgeschrieben, ebenso `EXIT` wie `QUIT`, `TALK` wie `MSG` und `WHO` wie `USERS`; ein `/` davor stört nicht.
+`WIDTH` und `CHARSET` gelten für den [ganzen Knoten](page:paxnet-visitor#others). Die Nummer darf direkt hinter dem Buchstaben stehen:
+`R12`, `L5-9`, `E3`.
+
+Die Mailbox antwortet in der Form des [Prompts](page:paxnet-visitor#prompt). `HELP` und die Antwort auf eine leere Zeile zeigen, welche
+Buchstaben eines Befehls genügen.
+:::
+
 ## Einrichten {#setup}
 
 1. Wähle **Extras › PaxNet** und die Seite **Mailbox**.
@@ -124,7 +145,7 @@ Die Rubriken bearbeitet er am Prompt des Knotens mit `READ R` und `WRITE R`.
 
 ## Fehlersuche {#trouble}
 
-`*** no board`
+`*** no such board`
 :   Die Rubrik gibt es nicht. `DIR` zeigt die vorhandenen.
 
 `*** a local mailbox: nothing goes on to`

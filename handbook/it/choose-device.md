@@ -17,12 +17,16 @@ o un collegamento IP. Ogni tipo di dispositivo ha una pagina propria con requisi
 
 Il tipo di dispositivo si sceglie in **Strumenti › Impostazioni › Dispositivi** con **Aggiungi**.
 
+::: since 4.0.4070
+Per ogni tipo di dispositivo la finestra di dialogo indica a quale hardware o a quali programmi è destinato e che cosa richiede.
+:::
+
 | Hardware o altro lato | Tipo di dispositivo |
 |---|---|
 | Ricetrasmettitore con scheda audio USB o interfaccia con scheda audio | `Soundmodem`, vedi [Soundmodem](page:soundmodem) |
 | TNC con 6PACK, singolo o ad anello | `6PACK`, vedi [6PACK](page:sixpack) |
-| TNC2, TNC3, NinoTNC, Mobilinkd e altri TNC con KISS | `KISS`, vedi [TNC KISS](page:kiss) |
-| Kenwood TH-D72, TH-D74, TH-D75, TM-D710 | `KISS`, vedi [Kenwood](page:kiss#kenwood) |
+| TNC2, TNC3, NinoTNC, Mobilinkd e altri TNC con KISS | `KISS seriale`, vedi [TNC KISS](page:kiss) |
+| Kenwood TH-D72, TH-D74, TH-D75, TM-D710 | `KISS seriale`, vedi [Kenwood](page:kiss#kenwood) |
 | Digipeater via Internet o HAMNET | `AXUDP`, vedi [AXUDP](page:axudp) |
 | Utenti da qualsiasi indirizzo, sul proprio digipeater | `AXUDP accesso utenti`, vedi [AXUDP accesso utenti](page:axudp-users) |
 | TNC2 o TNC3 con hostmode WA8DED | `Hostmode`, vedi [TNC in hostmode](page:hostmode) |
@@ -30,7 +34,7 @@ Il tipo di dispositivo si sceglie in **Strumenti › Impostazioni › Dispositiv
 | Modem USB AS296 o AS607 di AATiS | `AATiS`, vedi [Modem AATiS](page:aatis) |
 | PR430, Quansheng UV-K5 V3 con Paxon-Modem | `PR430`, vedi [PR430 e UV-K5 V3](page:pr430) |
 | TNC7multi nella posizione per FlexNet | `TNC7multi`, vedi [TNC7multi](page:tnc7multi) |
-| Dire Wolf e altri programmi con KISS su TCP | `Direwolf`, vedi [Direwolf](page:direwolf) |
+| Dire Wolf e altri programmi con KISS su TCP | `KISS su TCP`, vedi [KISS su TCP](page:direwolf) |
 | Programmi con interfaccia AGWPE | `AGWPE`, vedi [AGWPE](page:agwpe) |
 | FlexNet32 su Windows | `PC/FlexNet`, vedi [PC/FlexNet](page:flexnet) |
 | Altro lato che supporta solo AXIP | `AXIP`, vedi [AXIP](page:axip) |

@@ -8,6 +8,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+airtext.workspace = true
 # callsigns, digipeater paths, frames
 ax25.workspace = true
 # the chat
@@ -20,6 +21,7 @@ jiff = { workspace = true, features = ["serde"] }
 serde = { workspace = true, features = ["derive"] }
 
 [dev-dependencies]
+# the width of a line, for the record of a session
 # ... as the core writes it
 ciborium = "0.2.2"
 # the checksum of AutoBIN

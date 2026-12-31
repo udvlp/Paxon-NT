@@ -69,8 +69,8 @@ De oorzaak staat onder **Extra › Instellingen › Apparaten** in de kolom **St
 «De server antwoordt niet (gebruiker en wachtwoord controleren)»
 :   De [AGWPE](page:agwpe#trouble)-server draait niet of verlangt een aanmelding.
 
-«Direwolf» wordt niet gereed
-:   Dire Wolf draait niet, of de `KISSPORT` ervan komt niet overeen met de ingevulde poort, zie [Direwolf](page:direwolf#trouble).
+«KISS via TCP» wordt niet gereed
+:   Dire Wolf draait niet, of de `KISSPORT` ervan komt niet overeen met de ingevulde poort, zie [KISS via TCP](page:direwolf#trouble).
 
 ## Gebruik {#daily}
 

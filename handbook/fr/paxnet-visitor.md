@@ -9,6 +9,22 @@ On se connecte au nœud comme à toute autre station. Il répond avec sa version
 Les commandes peuvent être abrégées, majuscules et minuscules sont équivalentes. En cas d’ambiguïté : `C` = `CONNECT`, `D` =
 `DESTINATIONS`, `M` = `MYCALL`, `S` = `STAT`. Une ligne vide rappelle l’invite.
 
+::: since 4.0.4070
+L’invite, le [convers](page:convers) et la [BBS](page:paxnet-mailbox) répondent sous la même forme :
+
+- Les messages commencent par `*** `, en minuscules et sans point. Une erreur de syntaxe donne la syntaxe,
+  `*** usage: CONVERS [channel]`, un mot inconnu renvoie à l’aide : `*** unknown command XYZ, H for help`.
+- Une ligne vide précède chaque invite, et les réponses de plusieurs lignes sont entre deux lignes vides.
+- Ce qui arrive sans avoir été demandé (`TALK`, nouveau courrier, une réponse tardive de `FIND`) est isolé entre deux lignes vides ;
+  l’invite suit de nouveau.
+- Les dates s’écrivent `24.12.26 14:05`, les durées `5m`, `4h05m` ou `3d04h`.
+- `HELP` écrit en majuscules les lettres de chaque commande qui suffisent : `MHeard`, `SETSearch`.
+- Une ligne vide interrompt une sortie en cours.
+
+Les mots des autres parties valent ici aussi, écrits en entier : `BYE` et `EXIT` comme `QUIT`, `MSG` comme `TALK`, `WHO` comme `USERS`.
+Un `/` devant une commande ne gêne pas : `/quit`, `/help`, `/who`.
+:::
+
 ## Se connecter plus loin {#connect}
 
 | Saisie | Effet |
@@ -36,6 +52,7 @@ link setup...
 *** connected to DB0NET
 ...
 *** reconnected to DB0XYZ
+
 =>
 ```
 
@@ -145,4 +162,16 @@ ses données.
 Si elle est désactivée, le nœud répond `*** unknown command`.
 :::
 
-Sans trafic, le nœud déconnecte après la durée réglée, jamais par défaut, avec `*** Timeout`.
+::: since 4.0.4070
+| Commande | Effet |
+|---|---|
+| `WIDTH 40` | colonnes de votre écran ; en dessous de 80, le nœud coupe ses réponses aux espaces, avec `0` jamais |
+| `CHARSET utf8` | jeu de caractères de votre écran : `iso`, `ibm`, `utf8` ou `ascii` ; les lignes de `TALK` arrivent dans celui-ci |
+
+Sans valeur, les deux affichent ce qui vaut, `SET` affiche les deux. Ces réglages valent aussi dans le [convers](page:convers#display) et
+pour les listes de la [BBS](page:paxnet-mailbox#others) ; le nœud les retient pour chaque indicatif.
+
+`TALK` arrive sous la forme `*** talk from DL2ABC: Bonjour`. Le nœud prend congé avec `73 de DB0XYZ`.
+:::
+
+Sans trafic, le nœud déconnecte après la durée réglée, jamais par défaut, avec `*** timeout`.

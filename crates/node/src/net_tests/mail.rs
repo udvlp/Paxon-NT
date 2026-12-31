@@ -52,14 +52,14 @@ fn messages(restarting: bool) {
     net.call(a, "DB0AAA", "");
     net.call(b, "DB0AAA", "");
     let hello = line(&mut net, a, "mail");
-    assert!(hello.starts_with("DB0AAA Mailbox  Logins: 1\n"), "{hello}");
-    assert!(hello.ends_with("Nothing new.\n() DL1AAA de DB0AAA>"), "{hello}");
+    assert!(hello.starts_with("\nDB0AAA Mailbox  Logins: 1\n"), "{hello}");
+    assert!(hello.ends_with("Nothing new.\n\n() DL1AAA de DB0AAA>"), "{hello}");
     let users = line(&mut net, b, "u");
     assert!(users.contains(" mailbox\n") && users.contains(" prompt\n"), "{users}");
     assert!(line(&mut net, a, "s dl2bbb-7 Treffen").ends_with("***END:\n"));
     line(&mut net, a, "Freitag um acht");
     let stored = line(&mut net, a, "***end");
-    assert_eq!(stored, "Message stored: DL2BBB 1, 16 bytes.\n() DL1AAA de DB0AAA>");
+    assert_eq!(stored, "Message stored: DL2BBB 1, 16 bytes.\n\n() DL1AAA de DB0AAA>");
     let back = line(&mut net, a, "q");
     assert_eq!(back, "73 de DB0AAA\n\n=>");
     assert!(line(&mut net, a, "v").contains("PaxNet 4.0.1"));
@@ -67,7 +67,7 @@ fn messages(restarting: bool) {
     // several commands typed ahead, those behind QUIT are for the prompt
     let text = line(&mut net, b, "bbs\rc\rr 1;e 1\rq\rmy");
     let parts = [
-        "New: 1 message for you\n",
+        "1 new message for you\n",
         "> DL2BBB..1 24.12.26 DB0AAA    16 180 Treffen\n",
         "\n\nFreitag um acht\n",
         "1 message erased",
@@ -108,7 +108,7 @@ fn a_long_message_is_given_up() {
     net.line(a, "s all half", 5000);
     net.stations[a].text.clear();
     net.run(6 * 60_000);
-    assert_eq!(net.stations[a].text, "\r*** the message is not stored\r*** Timeout\r");
+    assert_eq!(net.stations[a].text, "\r*** the message is not stored\r*** timeout\r");
     assert_eq!(net.mail[0].mails.len(), 1);
 }
 
@@ -124,7 +124,7 @@ fn without_a_mailbox() {
     c.commands = vec![OwnCommand::parse("BBS DB0XXX").unwrap()];
     net.nodes[0].set_config(c.clone());
     assert!(net.line(a, "bbs", 60_000).starts_with("*** can't route"));
-    assert!(net.line(a, "h", 5000).contains("MAIL "));
+    assert!(net.line(a, "h", 5000).contains("MAil "));
     assert!(net.line(a, "ma", 5000).contains(" Mailbox  Logins: 1"));
     // switched off while somebody is in there
     c.mailbox.on = false;
@@ -132,7 +132,7 @@ fn without_a_mailbox() {
     net.stations[a].text.clear();
     net.due[0] = Some(net.ms);
     net.run(5000);
-    assert_eq!(net.stations[a].text, "\r*** the mailbox has been closed\r\r=>");
+    assert_eq!(net.stations[a].text, "\r\r*** the mailbox has been closed\r\r=>");
 }
 
 /// The call of the mailbox leads into it, from outside and from the prompt; a station the
@@ -202,17 +202,19 @@ fn new_messages_are_told_of() {
     send(&mut net, "one");
     net.call(b, "DB0AAA", "");
     let hello = net.stations[b].text.replace('\r', "\n");
-    assert!(hello.contains("\nYou have 1 new message, MAIL shows it.\n") && hello.ends_with("=>"));
+    assert!(
+        hello.contains("\n\n*** 1 new message for you, MAIL shows it\n") && hello.ends_with("=>")
+    );
     // at the prompt
     net.stations[b].text.clear();
     send(&mut net, "two");
-    assert_eq!(net.stations[b].text, "\rYou have 2 new messages, MAIL shows them.\r\r=>");
+    assert_eq!(net.stations[b].text, "\r\r*** 2 new messages for you, MAIL shows them\r\r=>");
     // in the mailbox
     net.line(b, "mail", 5000);
     net.stations[b].text.clear();
     send(&mut net, "three");
     let told = net.stations[b].text.replace('\r', "\n");
-    assert_eq!(told, "\n*** a new message for you, C shows it\n() DL2BBB de DB0AAA>");
+    assert_eq!(told, "\n\n*** 3 new messages for you, C shows them\n\n() DL2BBB de DB0AAA>");
     // not in the middle of a text
     net.line(b, "s dl1aaa answer", 5000);
     net.stations[b].text.clear();
@@ -227,12 +229,12 @@ fn new_messages_are_told_of() {
     net.nodes[0].set_config(c.clone());
     net.stations[b].text.clear();
     send(&mut net, "six");
-    assert!(net.stations[b].text.contains("2 new messages, BBS shows them."));
+    assert!(net.stations[b].text.contains("2 new messages for you, BBS shows them\r"));
     c.commands.push(OwnCommand::parse("BBS DB0XXX").unwrap());
     net.nodes[0].set_config(c);
     net.stations[b].text.clear();
     send(&mut net, "seven");
-    assert!(net.stations[b].text.contains("You have 3 new messages.\r"));
+    assert!(net.stations[b].text.contains("*** 3 new messages for you\r"));
     assert_eq!(net.nodes[0].mail_waits_for(), ["DL1AAA", "DL2BBB"]);
 }
 
@@ -253,11 +255,11 @@ fn the_sysop_and_talk() {
     assert!(net.line(a, "kill dl9xxx", 5000).starts_with("*** sysop only\n"));
     net.line(a, "priv", 5000);
     let wrong = net.line(a, "nonsense", 5000);
-    assert_eq!(wrong, "() DL1AAA de DB0AAA>");
+    assert_eq!(wrong, "\n() DL1AAA de DB0AAA>");
     // across a restart
     let q = net.line(a, "sysop", 5000);
     net.restart(0, &[]);
-    assert_eq!(net.line(a, &answer(&q), 5000), "*** ok\n() DL1AAA de DB0AAA>");
+    assert_eq!(net.line(a, &answer(&q), 5000), "*** ok\n\n() DL1AAA de DB0AAA>");
     assert!(net.line(a, "kill dl9xxx", 5000).starts_with("*** DL9XXX has not been here\n"));
     // ... at the prompt as well
     net.line(a, "q", 5000);

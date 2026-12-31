@@ -24,8 +24,9 @@ PaxNet also has a [mailbox of its own](page:paxnet-mailbox) for messages at the 
 
 ## Channels {#channels}
 
-PaxNet works on all devices on which Paxon itself runs layer 2: AXUDP, AXIP, IPKISS, 6PACK, KISS, SRP, AATiS modems, TNC7multi, PR430, Direwolf, AGWPE and
-soundmodem. Host mode TNCs and `PC/FlexNet` run layer 2 in the device and are not suitable for links to neighbours.
+PaxNet works on all devices on which Paxon itself runs layer 2: AXUDP, AXIP, IPKISS, 6PACK, KISS serial and over TCP, SRP, AATiS modems,
+TNC7multi, PR430, AGWPE and soundmodem. Host mode TNCs and `PC/FlexNet` run layer 2 in the device and are not suitable for links to
+neighbours.
 
 ::: since 4.0.4066
 As [access](page:paxnet-ports#access) for users PaxNet also uses host mode TNCs and `PC/FlexNet`.

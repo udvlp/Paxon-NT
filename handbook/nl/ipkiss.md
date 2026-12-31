@@ -8,7 +8,7 @@ kanaaltoegang zit in de TNC, laag 2 in Paxon.
 | TNC4e van DL4SAI en DL1GJI | met het programma `ipkiss`, tot drie radiopoorten |
 
 Seriële TNC’s aan een netwerkadapter spreken daarentegen KISS via TCP en horen bij het soort apparaat
-[Direwolf](page:direwolf#hardware).
+[KISS via TCP](page:direwolf#hardware).
 
 ## Vereisten {#needs}
 

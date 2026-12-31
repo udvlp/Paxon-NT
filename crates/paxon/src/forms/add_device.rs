@@ -1,4 +1,4 @@
-//! The dialog that picks the kind of a new device.
+//! The dialog that picks the kind of a new device, with what each kind is for and needs.
 
 use super::dsl::{cancel, ctl, ok, window};
 use i18n::Language;
@@ -12,6 +12,7 @@ pub mod id {
     pub const OK: &str = "ok";
     pub const CANCEL: &str = "cancel";
     pub const KINDS: &str = "kinds";
+    pub const ABOUT: &str = "about";
 }
 
 /// The form with the texts of `lang`, laid out.
@@ -19,11 +20,11 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     let tr = |id: i18n::Id| id.text_in(lang).to_string();
     window(
         id::FORM,
-        177,
-        // Paxon 3: 127, a list of 91 for six kinds; room for fourteen (all there are on Windows):
-        // 14 * 15 + 4, a little more so that rounding at 125 % and 150 % leaves no scroll bar;
-        // below the buttons as much room as above them
-        274,
+        473,
+        // room for eighteen kinds (all there are on Windows, and an extension): 18 * 15 + 4, a
+        // little more so that rounding at 125 % and 150 % leaves no scroll bar; below the buttons
+        // as much room as above them
+        319,
         Window {
             caption: tr(t::TITLE),
             border: Border::Dialog,
@@ -38,8 +39,8 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         },
     )
     .children([
-        ok(id::OK, tr(t::OK)).at(6, 245, 80, 23).tab(1),
-        cancel(id::CANCEL, tr(t::CANCEL)).at(91, 245, 80, 23).tab(2).no_tab_stop(),
+        ok(id::OK, tr(t::OK)).at(302, 290, 80, 23).tab(2),
+        cancel(id::CANCEL, tr(t::CANCEL)).at(387, 290, 80, 23).tab(3).no_tab_stop(),
         ctl(
             id::KINDS,
             Kind::ListBox(ListBox {
@@ -50,8 +51,23 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 ..Default::default()
             }),
         )
-        .at(6, 6, 165, 233)
+        .at(6, 6, 165, 278)
         .tab(0),
+        // what the kind selected is for and what it needs; that of an extension can be longer
+        ctl(
+            id::ABOUT,
+            Kind::Edit(Edit {
+                multiline: true,
+                scroll_bars: ScrollBars::Vertical,
+                hide_scroll_bars: true,
+                want_returns: false,
+                read_only: true,
+                auto_select: false,
+                ..Default::default()
+            }),
+        )
+        .at(177, 6, 290, 278)
+        .tab(1),
     ])
     .finish(fonts)
 }

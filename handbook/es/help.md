@@ -69,8 +69,8 @@ La causa está en **Herramientas › Configuración › Dispositivos**, en la co
 «El servidor no responde (comprobar usuario y contraseña)»
 :   El servidor [AGWPE](page:agwpe#trouble) no está en marcha o pide identificarse.
 
-«Direwolf» no llega a estar listo
-:   Dire Wolf no está en marcha o su `KISSPORT` no coincide con el puerto introducido; véase [Direwolf](page:direwolf#trouble).
+«KISS sobre TCP» no llega a estar listo
+:   Dire Wolf no está en marcha o su `KISSPORT` no coincide con el puerto introducido; véase [KISS sobre TCP](page:direwolf#trouble).
 
 ## Uso {#daily}
 

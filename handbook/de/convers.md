@@ -13,6 +13,15 @@ Am Prompt des Knotens wechselt `CONVERS 7` auf Kanal 7; ohne Nummer auf Kanal 0.
 
 Befehle lassen sich abkürzen. Der Leerlauf-Timeout des Knotens gilt im Convers nicht.
 
+::: since 4.0.4070
+Die Zeilen des Servers beginnen mit `*** `, klein geschrieben und ohne Punkt, wie am [Prompt](page:paxnet-visitor#prompt). Beim Einstieg
+nennt er die Zahl der Teilnehmer und den Kanal, beim Verlassen steht `*** 73 de db0xyz`.
+
+- `/help who` zeigt die Zeilen der Hilfe zu einem Befehl; die Hilfe schreibt die Buchstaben groß, die genügen.
+- `/mail` wechselt direkt in die [Mailbox](page:paxnet-mailbox) des Knotens, sofern er eine hat.
+- Eine Zeile, die nur aus `quit`, `bye`, `exit` oder `help` besteht, geht nicht an den Kanal: Der Server nennt den Befehl mit `/`.
+:::
+
 ::: since 4.0.4069
 Andere Knoten und Server trennen, wer lange nichts sendet. Paxon schickt deshalb im Convers 25 Minuten nach der letzten eigenen Zeile eine
 Leerzeile, die weder die anderen noch du selbst sehen. Im Chat von BPQ geschieht das nicht.
@@ -75,6 +84,11 @@ Wer einen Kanal ab 1 eröffnet, ist dessen Operator. `/mode` zeigt die Modi, `/m
 | `/width 0` | Zeilenumbruch dem Terminal überlassen, sonst Zahl der Spalten |
 | `/charset utf8` | Zeichensatz: `iso`, `ibm`, `utf8` oder `ascii`; für Paxon passt `iso` |
 | `/verbose` | Kommen und Gehen anzeigen oder nicht |
+
+::: since 4.0.4070
+`/width` und `/charset` gelten für den ganzen Knoten: am [Prompt](page:paxnet-visitor#others) und in der Mailbox heißen sie `WIDTH` und
+`CHARSET`.
+:::
 
 ::: since 4.0.4066
 Paxon zeigt den Convers jedes Knotens einheitlich an: Der Text einer Nachricht beginnt immer nach 10 Zeichen, auch in Folgezeilen und bei

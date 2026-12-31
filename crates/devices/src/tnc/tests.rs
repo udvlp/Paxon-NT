@@ -282,7 +282,7 @@ fn params_texts() {
     assert_eq!(named.radio_id(TncKind::Kiss), "KISS:COM3:2");
     assert!(!p.needs_restart(&named));
     let d = TncParams { port: tcp_address("localhost", DIREWOLF_PORT), ..p.clone() };
-    assert_eq!(d.radio_name(TncKind::Direwolf), "Direwolf localhost:8001");
+    assert_eq!(d.radio_name(TncKind::Direwolf), "KISS localhost:8001");
     assert_eq!(d.radio_id(TncKind::Direwolf), "DIREWOLF:localhost:8001:2");
     assert_eq!(d.ready_text_for(TncKind::Direwolf), "localhost:8001");
     assert!(TncKind::Direwolf.kiss_options());

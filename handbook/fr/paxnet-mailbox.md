@@ -9,18 +9,22 @@ textes sont en anglais. Une autre BBS peut aussi être [rattachée](page:paxnet-
 
 ```
 =>mail
+
 DB0XYZ Mailbox  Logins: 12
 Hello Tom, last login 28.12.26 19:40
-New: 1 message for you, 1 on boards
+1 new message for you, 1 on boards
+
 () DL1ABC de DB0XYZ>c
+
     #  Call   File    Nr. Date     @MBX   Bytes #LT Title
     1  DL2XYZ > ALL.....1 30.12.26 DB0XYZ  1204 090 Nouvelle antenne
     2  DL2XYZ > DL1ABC..4 30.12.26 DB0XYZ   412 180 Rendez-vous vendredi
+
 () DL1ABC de DB0XYZ>r dl1abc 4
 ```
 
 Si du courrier attend, le nœud le signale à la connexion et, tant que vous êtes à l’invite, à chaque nouveau message :
-`You have 1 new message, MAIL shows it.`
+`*** 1 new message for you, MAIL shows it`
 
 - La première lettre d’une commande suffit, `;` sépare plusieurs commandes sur une ligne.
 - Une ligne vide interrompt une longue sortie.
@@ -80,6 +84,23 @@ vérifie les indicatifs : rien de confidentiel n’y a sa place.
 
 Après une connexion au SSID de la BBS, `QUIT` et `BYE` déconnectent ; sinon ils ramènent à l’invite du nœud.
 
+::: since 4.0.4070
+| Commande | Effet |
+|---|---|
+| `USERS *` | toutes les connexions du nœud, comme `USERS` à son invite |
+| `VERSION` | version du nœud |
+| `CONVERS 7` | quitte la BBS comme `QUIT` et passe dans le [convers](page:convers), ici sur le canal 7 |
+| `WIDTH 60` | colonnes de votre écran : les listes y sont raccourcies |
+| `CHARSET utf8` | jeu de caractères de votre écran, pour les lignes de `MSG` ; les messages restent tels qu’ils ont été écrits |
+
+Ces mots ne valent qu’écrits en entier, de même que `EXIT` comme `QUIT`, `TALK` comme `MSG` et `WHO` comme `USERS` ; un `/` devant eux ne
+gêne pas. `WIDTH` et `CHARSET` valent pour [tout le nœud](page:paxnet-visitor#others). Le numéro peut suivre directement la lettre :
+`R12`, `L5-9`, `E3`.
+
+La BBS répond sous la forme de l’[invite](page:paxnet-visitor#prompt). `HELP` et la réponse à une ligne vide montrent quelles lettres
+d’une commande suffisent.
+:::
+
 ## Configurer {#setup}
 
 1. Choisissez **Outils › PaxNet** et la page **BBS**.
@@ -125,7 +146,7 @@ Les rubriques se modifient à l’invite du nœud avec `READ R` et `WRITE R`.
 
 ## Dépannage {#trouble}
 
-`*** no board`
+`*** no such board`
 :   Cette rubrique n’existe pas. `DIR` affiche celles qui existent.
 
 `*** a local mailbox: nothing goes on to`

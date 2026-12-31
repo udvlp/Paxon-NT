@@ -519,6 +519,40 @@ fn the_notes_of_a_new_access_fit() {
     assert!(found.is_empty(), "notes wider than their label:\n  {}", found.join("\n  "));
 }
 
+/// What the add dialog says of each kind of device is there and to be read without scrolling.
+#[test]
+fn the_texts_about_the_kinds_of_device_fit() {
+    use paxon::device_page::DeviceClass;
+    use paxon::forms::add_device::id;
+    use widgets::bitmap::Rect;
+    let mut found = Vec::new();
+    let mut sets = vec![(" (Selawik)", fonts().with_selawik())];
+    if fonts().has_segoe() {
+        sets.push((" (Segoe UI)", fonts()));
+    }
+    for (what, fonts) in &sets {
+        each_language_in(fonts, |lang, fonts, forms| {
+            let form = &forms.iter().find(|(n, _)| n == id::FORM).unwrap().1;
+            for class in DeviceClass::ALL {
+                let Some(about) = class.about() else {
+                    assert!(matches!(class, DeviceClass::Node | DeviceClass::Addon), "{class:?}");
+                    continue;
+                };
+                let mut c = form.find(id::ABOUT).unwrap().clone();
+                c.set_text(about.text_in(lang));
+                let face = c.face(fonts);
+                let Kind::Edit(e) = &c.kind else { panic!("no memo") };
+                assert!(!e.text.is_empty(), "{class:?}");
+                let r = Rect::new(0, 0, c.rect.w, c.rect.h);
+                if widgets::edit::Areas::of(r, e, &face).vbar.is_some() {
+                    found.push(format!("{}{what}: {class:?}", code(lang)));
+                }
+            }
+        });
+    }
+    assert!(found.is_empty(), "texts higher than their field:\n  {}", found.join("\n  "));
+}
+
 /// Fails unless each finding of `found` is allowed: it starts with the first and contains the
 /// second text of an entry of `allowed`; and unless each entry still allows a finding.
 fn check(found: &[String], allowed: impl IntoIterator<Item = (String, String)>, what: &str) {

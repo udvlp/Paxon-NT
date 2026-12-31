@@ -493,7 +493,7 @@ mod tests {
             c.iter().any(|c| matches!(c, LinkCommand::Disconnect { handle: 3, .. }))
         };
         let c = bed.commands();
-        assert!(sent(&c, 3).ends_with("73!\r") && !ends(&c), "{c:?}");
+        assert!(sent(&c, 3).ends_with("73 de DB0NOD\r") && !ends(&c), "{c:?}");
         bed.status(3, 1);
         assert!(!ends(&bed.commands()));
         bed.status(3, 0);

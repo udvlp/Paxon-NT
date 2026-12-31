@@ -30,8 +30,8 @@ READ letter, WRITE letter    a news, b beacons, c greeting, h help, i info,\r\
 \x20                            v convers servers, x blocked\r\
 READ r, WRITE r              boards of the mailbox (name [days] [S] text)\r\
 OK                           keeps what is on trial\r\
-KILL number, RESET port call ends a connection, a link anew\r\
-RESET port                   starts a port anew\r\
+KILL number                  ends a connection, USERS has the numbers\r\
+RESET port [call]            starts a port anew, or the link to a neighbour\r\
 CAL port [minutes]           calibrates the modem, 0 ends it\r\
 TALK * text                  a line for everybody at the prompt\r\
 STAT R                       counters of STAT and PARMS begin anew\r";
@@ -380,7 +380,7 @@ impl Node {
     pub(crate) fn begin_text(&mut self, link: LinkId, args: &[&str]) -> bool {
         let text = args.first().filter(|_| args.len() == 1).and_then(|a| Text::of(a));
         let Some(text) = text else {
-            self.say(link, "*** WRITE a|b|c|h|i|m|r|s|t|v|x\r");
+            self.say(link, &airtext::usage("WRITE a|b|c|h|i|m|r|s|t|v|x"));
             return false;
         };
         if let Some(s) = self.links.get_mut(&link).and_then(|l| l.session()) {

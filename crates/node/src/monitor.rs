@@ -143,7 +143,7 @@ impl Node {
                 },
                 Err(_) if pattern.is_none() => pattern = Some(a.to_ascii_uppercase()),
                 Err(_) => {
-                    self.say(link, "*** MONITOR [ports] [call]\r");
+                    self.say(link, &airtext::usage("MONITOR [ports] [call]"));
                     return false;
                 }
             }

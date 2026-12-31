@@ -1,7 +1,7 @@
 # Hashes of the forms drawn with the built-in fonts (crates/paxon/tests/renders.rs).
 # Rewritten by: PAXON_BLESS=1 cargo test -p paxon --release --test renders
 # scale/language/form hash width height
-1/DE/add_device 8ba7870070583c5c 177 274
+1/DE/add_device f35a61b2328efcff 473 319
 1/DE/addon_device 2421776c1ebe36f9 403 420
 1/DE/agwpe_device bd414603de865861 403 425
 1/DE/allow_client 7184d2b4a78171b7 280 476
@@ -76,7 +76,7 @@
 1/DE/tnc7multi_device 3984003978a722ba 403 422
 1/DE/tnc_device 30bd11f01d635611 403 419
 1/DE/unhandled_exception 5c0756d5559c716f 385 228
-1/EN/add_device ed07abb516c8c0fe 177 274
+1/EN/add_device 0e1393668a00aec1 473 319
 1/EN/addon_device e61c4e4841efc682 403 420
 1/EN/agwpe_device 73c862ccaa51e3ed 403 425
 1/EN/allow_client 5fd68fd9eff481de 280 476
@@ -151,7 +151,7 @@
 1/EN/tnc7multi_device c66560271b325233 403 422
 1/EN/tnc_device c82d78b9cfb5cf07 403 419
 1/EN/unhandled_exception 0935cb62d98dea9a 385 228
-2/DE/add_device 4796149501859de6 354 548
+2/DE/add_device 5d39493940e8b24a 946 638
 2/DE/addon_device c8191dc81e54ae35 806 840
 2/DE/agwpe_device 5332ed63d1e9fa4c 806 850
 2/DE/allow_client be1fc1fdb31cee4f 560 952
@@ -226,7 +226,7 @@
 2/DE/tnc7multi_device 3d3f5bc1ed18366b 806 844
 2/DE/tnc_device 3bbeea8f3d74f2be 806 838
 2/DE/unhandled_exception 387e555826fe4c79 770 456
-2/EN/add_device 2f91e7831415cf81 354 548
+2/EN/add_device 1f61b62862597bed 946 638
 2/EN/addon_device b3eb148919e7bb7d 806 840
 2/EN/agwpe_device 2a9c534b900c7486 806 850
 2/EN/allow_client 31edf77a675d0ff2 560 952

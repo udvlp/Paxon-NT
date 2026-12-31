@@ -1,6 +1,10 @@
 Dit soort apparaat verbindt Paxon met KISS via TCP met Dire Wolf of een ander softwaremodem, lokaal of op een andere computer. Laag 2
 draait in Paxon.
 
+::: since 4.0.4070
+Dit soort apparaat heet `KISS via TCP`; tot en met versie 4.0.4069 was dat `Direwolf`.
+:::
+
 Alleen om een geluidskaart te gebruiken heb je Dire Wolf niet nodig; daarvoor heeft Paxon een eigen [soundmodem](page:soundmodem).
 
 ## Geschikte programma’s {#hardware}
@@ -21,9 +25,9 @@ Dit soort apparaat is ontwikkeld voor Dire Wolf. Met de genoemde programma’s z
 
 ## Instellen {#setup}
 
-![De eigenschappen van een Direwolf-apparaat](scene:direwolf)
+![De eigenschappen van een apparaat voor KISS via TCP](scene:direwolf)
 
-1. Kies **Extra › Instellingen › Apparaten**, klik op **Toevoegen** en kies `Direwolf`.
+1. Kies **Extra › Instellingen › Apparaten**, klik op **Toevoegen** en kies `KISS via TCP`.
 2. Vul onder **Computer** adres of naam in; `localhost` staat voor je eigen computer.
 3. **KISS-poort** kiest het radiokanaal van het programma, beginnend met 0.
 4. Klik op **OK** en dan op **Toepassen**.

@@ -66,6 +66,10 @@ impl Node {
                 self.pings.push(p);
                 true
             }
+            Err(text) if text.starts_with("PING ") => {
+                self.say(link, &airtext::usage(text));
+                false
+            }
             Err(text) => {
                 self.say(link, &format!("*** {text}\r"));
                 false

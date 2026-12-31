@@ -17,12 +17,16 @@ een ander programma of een IP-traject. Elk soort apparaat heeft een eigen pagina
 
 Het soort apparaat kies je onder **Extra › Instellingen › Apparaten** met **Toevoegen**.
 
+::: since 4.0.4070
+Het dialoogvenster beschrijft bij elk soort apparaat voor welke hardware of programma’s het is bedoeld en wat het vereist.
+:::
+
 | Hardware of andere kant | Soort apparaat |
 |---|---|
 | Transceiver met USB-geluidskaart of geluidskaartinterface | `Soundmodem`, zie [Soundmodem](page:soundmodem) |
 | TNC met 6PACK, los of in een ring | `6PACK`, zie [6PACK](page:sixpack) |
-| TNC2, TNC3, NinoTNC, Mobilinkd en andere TNC’s met KISS | `KISS`, zie [KISS-TNC](page:kiss) |
-| Kenwood TH-D72, TH-D74, TH-D75, TM-D710 | `KISS`, zie [Kenwood](page:kiss#kenwood) |
+| TNC2, TNC3, NinoTNC, Mobilinkd en andere TNC’s met KISS | `KISS serieel`, zie [KISS-TNC](page:kiss) |
+| Kenwood TH-D72, TH-D74, TH-D75, TM-D710 | `KISS serieel`, zie [Kenwood](page:kiss#kenwood) |
 | Digipeater via internet of HAMNET | `AXUDP`, zie [AXUDP](page:axudp) |
 | Gebruikers vanaf elk adres, op je eigen digipeater | `AXUDP-gebruikerstoegang`, zie [AXUDP-gebruikerstoegang](page:axudp-users) |
 | TNC2 of TNC3 met WA8DED-hostmode | `Hostmode`, zie [Hostmode-TNC](page:hostmode) |
@@ -30,7 +34,7 @@ Het soort apparaat kies je onder **Extra › Instellingen › Apparaten** met **
 | USB-modem AS296 of AS607 van AATiS | `AATiS`, zie [AATiS-modems](page:aatis) |
 | PR430, Quansheng UV-K5 V3 met Paxon-Modem | `PR430`, zie [PR430 en UV-K5 V3](page:pr430) |
 | TNC7multi in de stand voor FlexNet | `TNC7multi`, zie [TNC7multi](page:tnc7multi) |
-| Dire Wolf en andere programma’s met KISS via TCP | `Direwolf`, zie [Direwolf](page:direwolf) |
+| Dire Wolf en andere programma’s met KISS via TCP | `KISS via TCP`, zie [KISS via TCP](page:direwolf) |
 | Programma’s met AGWPE-interface | `AGWPE`, zie [AGWPE](page:agwpe) |
 | FlexNet32 onder Windows | `PC/FlexNet`, zie [PC/FlexNet](page:flexnet) |
 | Andere kant die alleen AXIP ondersteunt | `AXIP`, zie [AXIP](page:axip) |

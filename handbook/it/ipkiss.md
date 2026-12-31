@@ -7,7 +7,7 @@ canale è nel TNC, il layer 2 in Paxon.
 |---|---|
 | TNC4e di DL4SAI e DL1GJI | con il programma `ipkiss`, fino a tre porte radio |
 
-I TNC seriali su un adattatore di rete parlano invece KISS su TCP e appartengono al tipo di dispositivo [Direwolf](page:direwolf#hardware).
+I TNC seriali su un adattatore di rete parlano invece KISS su TCP e appartengono al tipo di dispositivo [KISS su TCP](page:direwolf#hardware).
 
 ## Requisiti {#needs}
 

@@ -18,12 +18,16 @@ Parametern.
 
 Die Geräteart wird unter **Extras › Einstellungen › Geräte** mit **Hinzufügen** gewählt.
 
+::: since 4.0.4070
+Der Dialog beschreibt zu jeder Geräteart, für welche Hardware oder Programme sie da ist und was sie voraussetzt.
+:::
+
 | Hardware oder Gegenstelle | Geräteart |
 |---|---|
 | Transceiver mit USB-Soundkarte oder Soundkarten-Interface | `Soundmodem`, siehe [Soundmodem](page:soundmodem) |
 | TNC mit 6PACK, einzeln oder im Ring | `6PACK`, siehe [6PACK](page:sixpack) |
-| TNC2, TNC3, NinoTNC, Mobilinkd und andere TNCs mit KISS | `KISS`, siehe [KISS-TNC](page:kiss) |
-| Kenwood TH-D72, TH-D74, TH-D75, TM-D710 | `KISS`, siehe [Kenwood](page:kiss#kenwood) |
+| TNC2, TNC3, NinoTNC, Mobilinkd und andere TNCs mit KISS | `KISS seriell`, siehe [KISS-TNC](page:kiss) |
+| Kenwood TH-D72, TH-D74, TH-D75, TM-D710 | `KISS seriell`, siehe [Kenwood](page:kiss#kenwood) |
 | Digipeater über Internet oder HAMNET | `AXUDP`, siehe [AXUDP](page:axudp) |
 | Benutzer von beliebigen Adressen, am eigenen Digipeater | `AXUDP-Userzugang`, siehe [AXUDP-Userzugang](page:axudp-users) |
 | TNC2 oder TNC3 mit WA8DED-Hostmode | `Hostmode`, siehe [Hostmode-TNC](page:hostmode) |
@@ -31,7 +35,7 @@ Die Geräteart wird unter **Extras › Einstellungen › Geräte** mit **Hinzuf�
 | USB-Modem AS296 oder AS607 von AATiS | `AATiS`, siehe [AATiS-Modems](page:aatis) |
 | PR430, Quansheng UV-K5 V3 mit Paxon-Modem | `PR430`, siehe [PR430 und UV-K5 V3](page:pr430) |
 | TNC7multi in der Stellung für FlexNet | `TNC7multi`, siehe [TNC7multi](page:tnc7multi) |
-| Dire Wolf und andere Programme mit KISS über TCP | `Direwolf`, siehe [Direwolf](page:direwolf) |
+| Dire Wolf und andere Programme mit KISS über TCP | `KISS über TCP`, siehe [KISS über TCP](page:direwolf) |
 | Programme mit AGWPE-Schnittstelle | `AGWPE`, siehe [AGWPE](page:agwpe) |
 | FlexNet32 unter Windows | `PC/FlexNet`, siehe [PC/FlexNet](page:flexnet) |
 | Gegenstelle, die nur AXIP unterstützt | `AXIP`, siehe [AXIP](page:axip) |

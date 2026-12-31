@@ -1,6 +1,10 @@
 Diese Geräteart verbindet Paxon per KISS über TCP mit Dire Wolf oder einem anderen Softwaremodem, lokal oder auf einem anderen
 Rechner. Layer 2 läuft in Paxon.
 
+::: since 4.0.4070
+Die Geräteart heißt `KISS über TCP`, bis Version 4.0.4069 hieß sie `Direwolf`.
+:::
+
 Für den Betrieb einer Soundkarte allein ist Dire Wolf nicht nötig; dafür enthält Paxon ein eigenes [Soundmodem](page:soundmodem).
 
 ## Geeignete Programme {#hardware}
@@ -21,9 +25,9 @@ Entwickelt ist die Geräteart für Dire Wolf. Mit den genannten Programmen selbs
 
 ## Einrichten {#setup}
 
-![Die Eigenschaften eines Direwolf-Geräts](scene:direwolf)
+![Die Eigenschaften eines Geräts für KISS über TCP](scene:direwolf)
 
-1. Wähle **Extras › Einstellungen › Geräte**, klicke auf **Hinzufügen** und wähle `Direwolf`.
+1. Wähle **Extras › Einstellungen › Geräte**, klicke auf **Hinzufügen** und wähle `KISS über TCP`.
 2. Trag unter **Rechner** Adresse oder Namen ein; `localhost` steht für den eigenen Rechner.
 3. **KISS-Port** wählt den Funkkanal des Programms, beginnend mit 0.
 4. Klicke auf **OK** und dann auf **Übernehmen**.

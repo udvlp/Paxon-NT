@@ -7,7 +7,7 @@ layer 2 runs in Paxon.
 |---|---|
 | AGW Packet Engine and Packet Engine Pro | 8000 |
 | SoundModem by UZ7HO | 8000, to be enabled in its settings |
-| Dire Wolf | 8000; the kind of device [Direwolf](page:direwolf) is preferable |
+| Dire Wolf | 8000; the kind of device [KISS over TCP](page:direwolf) is preferable |
 
 If a program offers KISS over TCP as well, [KISS](page:direwolf#hardware) is preferable.
 

@@ -1,6 +1,10 @@
 En mode KISS, le TNC se charge du modem, du HDLC et de l’accès au canal, la couche 2 fonctionne dans Paxon. Presque tous les TNC
 connaissent KISS, y compris ceux qui sont intégrés à certains transceivers.
 
+::: since 4.0.4070
+Ce type de périphérique s’appelle `KISS série` ; jusqu’à la version 4.0.4069, c’était `KISS`.
+:::
+
 S’il existe un firmware 6PACK pour le TNC, préférez [6PACK](page:sixpack) : le TNC signale alors la DCD et l’état d’émission en temps
 réel, et Paxon voit s’il répond.
 
@@ -26,7 +30,7 @@ Ces indications reposent sur la documentation des fabricants ; tous les apparei
 
 ## Configuration {#setup}
 
-1. Choisissez **Outils › Paramètres › Périphériques**, cliquez sur **Ajouter** et choisissez `KISS`.
+1. Choisissez **Outils › Paramètres › Périphériques**, cliquez sur **Ajouter** et choisissez `KISS série`.
 2. Choisissez [**Port série**](page:devices#serial-ports) et **Débit**.
 3. Si le TNC ne démarre pas en mode KISS, indiquez sur la page **Mode KISS** les commandes qui l’y font passer, voir ci-dessous.
 4. Cliquez sur **OK**, puis sur **Appliquer**.
@@ -46,7 +50,7 @@ Ces indications reposent sur la documentation des fabricants ; tous les apparei
 
 Les TH-D72, TH-D74, TH-D75 et TM-D710 ont un TNC intégré, qui apparaît comme port série.
 
-1. Ajoutez un périphérique `KISS` avec ce port.
+1. Ajoutez un périphérique `KISS série` avec ce port.
 2. Sur la page **Mode KISS**, choisissez le modèle du transceiver.
 3. Réglez **Bande de données** et **Débit radio (bit/s)** (1200 ou 9600) et cliquez sur **Insérer**.
 4. Cliquez sur **OK**, puis sur **Appliquer**.

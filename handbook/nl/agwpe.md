@@ -7,7 +7,7 @@ overgedragen; laag 2 draait in Paxon.
 |---|---|
 | AGW Packet Engine en Packet Engine Pro | 8000 |
 | SoundModem van UZ7HO | 8000, in de instellingen daarvan in te schakelen |
-| Dire Wolf | 8000; beter is het soort apparaat [Direwolf](page:direwolf) |
+| Dire Wolf | 8000; beter is het soort apparaat [KISS via TCP](page:direwolf) |
 
 Biedt een programma ook KISS via TCP, kies dan [KISS](page:direwolf#hardware).
 

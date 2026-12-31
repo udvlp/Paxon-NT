@@ -17,12 +17,16 @@ programme ou liaison IP. Chaque type de périphérique a sa propre page avec les
 
 Le type de périphérique se choisit sous **Outils › Paramètres › Périphériques** avec **Ajouter**.
 
+::: since 4.0.4070
+Pour chaque type de périphérique, la boîte de dialogue indique à quel matériel ou à quels programmes il est destiné et ce qu’il exige.
+:::
+
 | Matériel ou station distante | Type de périphérique |
 |---|---|
 | Transceiver à carte son USB ou interface à carte son | `Soundmodem`, voir [Soundmodem](page:soundmodem) |
 | TNC avec 6PACK, seul ou en anneau | `6PACK`, voir [6PACK](page:sixpack) |
-| TNC2, TNC3, NinoTNC, Mobilinkd et autres TNC avec KISS | `KISS`, voir [TNC KISS](page:kiss) |
-| Kenwood TH-D72, TH-D74, TH-D75, TM-D710 | `KISS`, voir [Kenwood](page:kiss#kenwood) |
+| TNC2, TNC3, NinoTNC, Mobilinkd et autres TNC avec KISS | `KISS série`, voir [TNC KISS](page:kiss) |
+| Kenwood TH-D72, TH-D74, TH-D75, TM-D710 | `KISS série`, voir [Kenwood](page:kiss#kenwood) |
 | Digipeater par Internet ou HAMNET | `AXUDP`, voir [AXUDP](page:axudp) |
 | Utilisateurs de n’importe quelle adresse, sur votre propre digipeater | `AXUDP accès utilisateurs`, voir [AXUDP accès utilisateurs](page:axudp-users) |
 | TNC2 ou TNC3 en mode hôte WA8DED | `Hostmode`, voir [TNC en mode hôte](page:hostmode) |
@@ -30,7 +34,7 @@ Le type de périphérique se choisit sous **Outils › Paramètres › Périphé
 | Modem USB AS296 ou AS607 d’AATiS | `AATiS`, voir [Modems AATiS](page:aatis) |
 | PR430, Quansheng UV-K5 V3 avec modem Paxon | `PR430`, voir [PR430 et UV-K5 V3](page:pr430) |
 | TNC7multi en position FlexNet | `TNC7multi`, voir [TNC7multi](page:tnc7multi) |
-| Dire Wolf et autres programmes avec KISS sur TCP | `Direwolf`, voir [Direwolf](page:direwolf) |
+| Dire Wolf et autres programmes avec KISS sur TCP | `KISS sur TCP`, voir [KISS sur TCP](page:direwolf) |
 | Programmes avec interface AGWPE | `AGWPE`, voir [AGWPE](page:agwpe) |
 | FlexNet32 sous Windows | `PC/FlexNet`, voir [PC/FlexNet](page:flexnet) |
 | Station distante qui ne connaît qu’AXIP | `AXIP`, voir [AXIP](page:axip) |

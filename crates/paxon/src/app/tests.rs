@@ -256,8 +256,8 @@ fn axudp_of(config: &Config, i: usize) -> config::AxudpSettings {
 fn kinds_on(system: &str) -> Vec<String> {
     let flexnet: &[&str] = if system == "windows" { &["PC/FlexNet"] } else { &[] };
     [
-        &["6PACK", "AATiS", "AGWPE", "AXIP", "AXUDP", "AXUDP-Userzugang", "Direwolf"][..],
-        &["Hostmode", "IPKISS", "KISS"],
+        &["6PACK", "AATiS", "AGWPE", "AXIP", "AXUDP", "AXUDP-Userzugang"][..],
+        &["Hostmode", "IPKISS", "KISS seriell", "KISS über TCP"],
         flexnet,
         &["PR430", "SCS PACTOR/PR", "Soundmodem", "SRP", "TNC7multi"],
     ]
@@ -279,6 +279,26 @@ fn the_kinds_of_device_are_those_of_the_core_system() {
         let (mut dialog, mut d) = settings_dialog(&FORMS, &fonts, &config, ctx).unwrap();
         let add = shown(click(&mut d, &mut dialog, dev::ADD, &fonts));
         assert_eq!(classes(&add), kinds_on(system), "{system}");
+    }
+}
+
+/// The add dialog says of the kind selected what it is for and what it needs.
+#[test]
+fn the_add_dialog_describes_the_kind_selected() {
+    let fonts = crate::resources::fonts();
+    let config = Config::default();
+    let ctx = running(&config, DeviceStatus::Ready);
+    let (mut dialog, mut d) = settings_dialog(&FORMS, &fonts, &config, ctx).unwrap();
+    let mut add = shown(click(&mut d, &mut dialog, dev::ADD, &fonts));
+    let about = |c: &Control| crate::controls::text(c, add_dev::ABOUT).unwrap();
+    assert!(about(&add).starts_with("TNCs mit 6PACK-Firmware"), "{}", about(&add));
+    let mut seen = vec![about(&add)];
+    for i in 1..classes(&add).len() {
+        crate::device_page::select_class(&mut add, i);
+        assert!(d.modal_event(&mut add, &Event::Change(add_dev::KINDS.into())).is_none());
+        assert!(about(&add).contains("\n\nVoraussetzungen: "), "{}", classes(&add)[i]);
+        assert!(!seen.contains(&about(&add)), "{}", classes(&add)[i]);
+        seen.push(about(&add));
     }
 }
 
@@ -948,7 +968,10 @@ fn extensions_are_offered_as_devices() {
 
     // a new one, with its settings
     let place = with.iter().position(|n| n == "Example modem");
-    set_selected(&mut add, crate::forms::add_device::id::KINDS, place);
+    set_selected(&mut add, add_dev::KINDS, place);
+    d.modal_event(&mut add, &Event::Change(add_dev::KINDS.into()));
+    let about = text(&add, add_dev::ABOUT);
+    assert_eq!(about.as_deref(), Some("Ein Beispiel. (Example modem 1.0.0)"));
     let mut props = shown(close_reply(&mut d, &mut dialog, &add, DialogResult::Ok));
     assert_eq!(props.name, addon::FORM);
     assert_eq!(text(&props, addon::LEVEL).as_deref(), Some("50"));

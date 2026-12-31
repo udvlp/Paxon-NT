@@ -13,6 +13,15 @@ At the prompt of the node, `CONVERS 7` enters channel 7, without a number channe
 
 Commands can be shortened. The idle timeout of the node does not apply in the convers.
 
+::: since 4.0.4070
+The lines of the server begin with `*** `, in lower case and without a full stop, as at the [prompt](page:paxnet-visitor#prompt). On entry
+it names the number of users and the channel, on leaving there is `*** 73 de db0xyz`.
+
+- `/help who` shows the lines of the help about a command; the help writes the letters that are enough in capitals.
+- `/mail` leads straight into the [mailbox](page:paxnet-mailbox) of the node, if it has one.
+- A line that is only `quit`, `bye`, `exit` or `help` does not go to the channel: the server names the command with `/`.
+:::
+
 ::: since 4.0.4069
 Other nodes and servers disconnect users who send nothing for a long time. In the convers Paxon therefore sends an empty line 25 minutes
 after your last own line; neither the others nor you see it. It does not do so in the chat of BPQ.
@@ -75,6 +84,11 @@ Whoever opens a channel from 1 upwards is its operator. `/mode` shows the modes,
 | `/width 0` | leaves line breaks to the terminal, otherwise the number of columns |
 | `/charset utf8` | character set: `iso`, `ibm`, `utf8` or `ascii`; `iso` suits Paxon |
 | `/verbose` | shows who comes and goes, or not |
+
+::: since 4.0.4070
+`/width` and `/charset` hold for the whole node: at the [prompt](page:paxnet-visitor#others) and in the mailbox they are `WIDTH` and
+`CHARSET`.
+:::
 
 ::: since 4.0.4066
 Paxon shows the convers of every node in the same way: the text of a message always begins after 10 characters, in the lines that

@@ -8,7 +8,6 @@ use ::convers::{Action as Does, Clock as Time, Convers, End, LinkCommand};
 use ax25::{Callsign, Digi};
 
 use crate::config::ConversLink;
-use crate::session::PROMPT;
 use crate::{Action, Change, Clock, ConversProfile, LinkId, Neighbour, Node, Port, QUEUE, Role};
 
 /// The first calls go out so long after the start (ms), when there are routes; the partner
@@ -73,7 +72,7 @@ pub(crate) fn offset(now: Clock) -> i64 {
     (local - now.unix + QUARTER / 2).div_euclid(QUARTER) * QUARTER
 }
 
-fn clock(now: Clock) -> Time {
+pub(crate) fn clock(now: Clock) -> Time {
     Time { ms: now.ms, unix: now.unix, offset: offset(now) }
 }
 
@@ -164,6 +163,13 @@ impl Node {
     /// A line of a visitor in the convers. The links belong to the settings: a sysop changes
     /// them here as well.
     pub(crate) fn convers_line(&mut self, now: Clock, link: LinkId, line: &[u8]) {
+        // straight on into the mailbox
+        let word = String::from_utf8_lossy(line).trim().to_ascii_lowercase();
+        if self.has_mailbox() && matches!(word.as_str(), "/mail" | "/bbs") {
+            self.to_mail = Some(link);
+            self.chat.convers.line(clock(now), link.0, b"/quit");
+            return self.run_convers(now);
+        }
         let command = LinkCommand::of(line);
         let sysop = self.is_sysop(link);
         let new = match &command {
@@ -178,6 +184,7 @@ impl Node {
                 if command == Some(LinkCommand::Show) && sysop && !self.config.convers.is_empty() {
                     let text = self.convers_text();
                     self.say(link, &text);
+                    self.empty_line(link);
                 }
                 return;
             }
@@ -193,7 +200,7 @@ impl Node {
         };
         match change {
             Some(change) => self.ask_change(link, change),
-            None => self.say(link, "*** /links + [port:]call [digipeaters] | host[:port]\r"),
+            None => self.say(link, "*** usage: /links + [port:]call [digipeaters] | host[:port]\r"),
         }
     }
 
@@ -300,7 +307,10 @@ impl Node {
                         self.end(id, true);
                     } else if let Some(s) = l.session() {
                         s.convers = false;
-                        self.say(id, PROMPT);
+                        match self.to_mail.take_if(|l| *l == id) {
+                            Some(_) => self.enter_mailbox(id, false),
+                            None => self.prompt(id),
+                        }
                     }
                 }
             }

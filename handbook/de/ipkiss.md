@@ -7,7 +7,7 @@ Kanalzugriff liegt im TNC, Layer 2 in Paxon.
 |---|---|
 | TNC4e von DL4SAI und DL1GJI | mit dem Programm `ipkiss`, bis zu drei Funkports |
 
-Serielle TNCs an einem Netzwerkadapter sprechen dagegen KISS über TCP und gehören zur Geräteart [Direwolf](page:direwolf#hardware).
+Serielle TNCs an einem Netzwerkadapter sprechen dagegen KISS über TCP und gehören zur Geräteart [KISS über TCP](page:direwolf#hardware).
 
 ## Voraussetzungen {#needs}
 

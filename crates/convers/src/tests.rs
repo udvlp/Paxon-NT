@@ -146,9 +146,9 @@ fn a_talk_over_three_servers() {
     let tom = n.login(0, "DL1AAA", 5);
     assert_eq!(
         n.reads(tom),
-        "*** starting convers at db0aaa, PaxNet99\r* Type /help for help, /quit to leave.\r\
-         *** (14:05) You are on channel 5, alone.\r\
-         * Please tell the others your name and town: /personal Tom, Ulm\r"
+        "\r*** starting convers at db0aaa, PaxNet99\r*** /help shows the commands, /quit leaves\r\
+         *** you are on channel 5, alone\r\
+         *** tell the others your name and town: /personal Tom, Ulm\r\r"
     );
     n.types(tom, "/personal Tom, Ulm");
     n.types(tom, "/topic 73 & 55");
@@ -156,8 +156,8 @@ fn a_talk_over_three_servers() {
     n.link(2, 1);
     let eva = n.login(2, "dl2bbb", 5);
     let text = n.reads(eva);
-    assert!(text.contains("*** (14:05) You are on channel 5 with 1 user.\r"), "{text}");
-    assert!(text.contains("*** Topic, set by dl1aaa:\r    73 & 55\r"), "{text}");
+    assert!(text.contains("*** you are on channel 5 with 1 user\r"), "{text}");
+    assert!(text.contains("*** topic, set by dl1aaa:\r    73 & 55\r"), "{text}");
     n.reads(tom);
     n.types(eva, "/pers Eva");
     assert_eq!(n.reads(tom), "*** (14:05) dl2bbb@db0ccc set the personal text:\r    Eva\r");
@@ -174,7 +174,7 @@ fn a_talk_over_three_servers() {
     n.types(tom, "/me winkt");
     assert_eq!(n.reads(eva), "*** dl1aaa@db0aaa winkt\r");
     n.types(eva, "/quit bis morgen");
-    assert_eq!(n.reads(tom), "*** (14:05) dl2bbb@db0ccc left channel 5 (\"bis morgen\").\r");
+    assert_eq!(n.reads(tom), "*** (14:05) dl2bbb@db0ccc left channel 5 (\"bis morgen\")\r");
     assert_eq!(n.ended, [(2, eva.1, End::Quit)]);
     n.types(eva, "nobody");
     assert_eq!(n.reads(tom), "");
@@ -221,7 +221,7 @@ fn a_link_that_breaks() {
     n.reads(c);
     n.cut(ab);
     assert_eq!(n.reads(a), "*** (14:05) db0aaa<>db0bbb, gone from channel 5:\r    dl2bbb dl3ccc\r");
-    assert_eq!(n.reads(c), "*** (14:05) dl1aaa@db0aaa left channel 5 (db0bbb<>db0aaa).\r");
+    assert_eq!(n.reads(c), "*** (14:05) dl1aaa@db0aaa left channel 5 (db0bbb<>db0aaa)\r");
     assert_eq!(n.servers[2].hosts.len(), 1);
     assert_eq!(n.servers[0].users.len(), 1);
     n.link(0, 1);
@@ -322,23 +322,23 @@ fn channels_with_modes() {
     n.types(a, "/mode +ps");
     n.reads(b);
     n.types(b, "/join 5");
-    assert_eq!(n.reads(b), "*** Channel 5 is private: only by invitation.\r");
-    assert!(n.reads(a).contains("dl2bbb@db0bbb wants to join this channel."));
+    assert_eq!(n.reads(b), "*** channel 5 is private: only by invitation\r");
+    assert!(n.reads(a).contains("dl2bbb@db0bbb wants to join this channel"));
     n.types(b, "/list");
     assert!(!n.reads(b).contains(" 5 "));
     n.types(a, "/invite dl2bbb");
     assert_eq!(n.reads(b), "\x07*** (14:05) dl1aaa invites you to channel 5: /channel 5\r");
-    assert_eq!(n.reads(a), "*** (14:05) dl2bbb has got your invitation.\r");
+    assert_eq!(n.reads(a), "*** (14:05) dl2bbb has got your invitation\r");
     n.types(b, "/join 5");
-    assert!(n.reads(b).contains("You are on channel 5 with 1 user."));
+    assert!(n.reads(b).contains("you are on channel 5 with 1 user"));
     n.types(b, "/mode +m");
-    assert_eq!(n.reads(b), "*** You are no operator of this channel.\r");
+    assert_eq!(n.reads(b), "*** you are no operator of this channel\r");
     n.types(a, "/mode 5 +mt-s");
     assert_eq!(n.reads(b), "*** (14:05) db0aaa set the modes of channel 5: +ptm\r");
     n.types(b, "hello");
-    assert_eq!(n.reads(b), "*** Only operators may write on this channel.\r");
+    assert_eq!(n.reads(b), "*** only operators write on this channel\r");
     n.types(b, "/topic mine");
-    assert_eq!(n.reads(b), "*** Only operators set the topic of this channel.\r");
+    assert_eq!(n.reads(b), "*** only operators set the topic of this channel\r");
     n.types(a, "/mode +o dl2bbb");
     n.reads(b);
     n.types(b, "/topic mine");
@@ -363,17 +363,17 @@ fn questions_to_other_servers() {
          *** route: db0ccc\r"
     );
     n.types(a, "/sysinfo db0ccc");
-    assert_eq!(n.reads(a), "*** db0ccc: PaxNet99, up 0 h\r");
+    assert_eq!(n.reads(a), "*** db0ccc: PaxNet99, up 0m\r");
     n.types(a, "/links db0bbb");
     let text = n.reads(a);
     assert!(text.contains("db0aaa      up            1 PaxNet99 0m\r"), "{text}");
     n.types(a, "/links nobody");
-    assert_eq!(n.reads(a), "*** No such server: nobody\r");
+    assert_eq!(n.reads(a), "*** no such server nobody\r");
     n.types(a, "/hosts");
     assert_eq!(
         n.reads(a),
-        "Host        Time Users Software Over\rdb0aaa         -     1 PaxNet99\r\
-         db0bbb         1     0 PaxNet99\rdb0ccc         2     0 PaxNet99 db0bbb\r"
+        "\rHost        Time Users Software Over\rdb0aaa         -     1 PaxNet99\r\
+         db0bbb         1     0 PaxNet99\rdb0ccc         2     0 PaxNet99 db0bbb\r\r"
     );
 }
 
@@ -420,7 +420,7 @@ fn other_programs() {
         "*** (14:05) dl9old@db0old joined channel 5:\r    Olaf\r<dl9old>: hi\r\
          *** (14:05) dl9old@db0old set the personal text:\r    Olaf, Kiel\r\
          *** (14:05) dl9old@db0old has gone away:\r    out\r\
-         *** (14:05) dl9old@db0old left channel 5 (to channel 6).\r"
+         *** (14:05) dl9old@db0old left channel 5 (to channel 6)\r"
     );
     assert_eq!(n.servers[1].users.len(), 1);
 }
@@ -493,14 +493,14 @@ fn logins_hear_of_each_other() {
         assert_eq!(n.reads(a), text);
         assert_eq!(n.reads(other), text);
     };
-    told(&mut n, "*** (14:05) dl1aaa@db0aaa joined channel 5.\r");
+    told(&mut n, "*** (14:05) dl1aaa@db0aaa joined channel 5\r");
     n.types(b, "/personal Tom, Ulm");
     told(&mut n, "*** (14:05) dl1aaa@db0aaa set the personal text:\r    Tom, Ulm\r");
     n.types(b, "/away tea");
     told(&mut n, "*** (14:05) dl1aaa@db0aaa has gone away:\r    tea\r");
     assert!(!n.reads(b).contains("dl1aaa"));
     n.types(b, "/quit");
-    told(&mut n, "*** (14:05) dl1aaa@db0aaa left channel 5.\r");
+    told(&mut n, "*** (14:05) dl1aaa@db0aaa left channel 5\r");
     assert!(!n.reads(b).contains("left"));
 }
 
@@ -658,7 +658,7 @@ fn what_a_user_has_set_is_kept() {
     assert!(!text.contains("Please tell"), "{text}");
     n.login(0, "dl2bbb", 0);
     n.types(a, "/width");
-    assert_eq!(n.reads(a), "*** Width: 40 columns.\r");
+    assert_eq!(n.reads(a), "*** width: 40 columns\r");
 }
 
 /// ... also across the end of the program, whether the user has left by then or not.
@@ -754,7 +754,7 @@ fn hidden_and_watched_stations() {
     n.types(a, "/notify dl2bbb");
     n.reads(a);
     let b = n.login(1, "dl2bbb", 9);
-    assert_eq!(n.reads(a), "*** (14:05) dl2bbb@db0bbb signed on.\r");
+    assert_eq!(n.reads(a), "*** (14:05) dl2bbb@db0bbb signed on\r");
     n.types(b, "/join 0");
     n.types(a, "/filter dl2bbb");
     n.reads(a);
@@ -762,7 +762,7 @@ fn hidden_and_watched_stations() {
     n.types(b, "/msg dl1aaa spam");
     assert_eq!(n.reads(a), "");
     n.types(a, "/filter -dl2bbb");
-    assert_eq!(n.reads(a), "*** Hidden: nobody\r");
+    assert_eq!(n.reads(a), "*** hidden: nobody\r");
     n.types(b, "ham");
     assert_eq!(n.reads(a), "<dl2bbb>: ham\r");
 }

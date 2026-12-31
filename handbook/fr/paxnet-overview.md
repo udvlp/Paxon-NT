@@ -24,9 +24,9 @@ PaxNet a aussi sa [propre BBS](page:paxnet-mailbox) pour les messages au nœud, 
 
 ## Canaux {#channels}
 
-PaxNet travaille sur tous les périphériques pour lesquels Paxon gère lui-même la couche 2 : AXUDP, AXIP, IPKISS, 6PACK, KISS, SRP, modems
-AATiS, TNC7multi, PR430, Direwolf, AGWPE et soundmodem. Les TNC en mode hôte et `PC/FlexNet` gèrent la couche 2 dans le périphérique et ne
-conviennent pas aux liaisons avec des voisins.
+PaxNet travaille sur tous les périphériques pour lesquels Paxon gère lui-même la couche 2 : AXUDP, AXIP, IPKISS, 6PACK, KISS série et sur
+TCP, SRP, modems AATiS, TNC7multi, PR430, AGWPE et soundmodem. Les TNC en mode hôte et `PC/FlexNet` gèrent la couche 2 dans le périphérique
+et ne conviennent pas aux liaisons avec des voisins.
 
 ::: since 4.0.4066
 Comme [accès](page:paxnet-ports#access) pour les utilisateurs, PaxNet se sert aussi des TNC en mode hôte et de `PC/FlexNet`.

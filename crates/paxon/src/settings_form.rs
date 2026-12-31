@@ -590,6 +590,11 @@ impl SettingsDialog {
             (add_dev::FORM, Event::DoubleClick(n)) if n == add_dev::KINDS => {
                 return Some(DialogResult::Ok);
             }
+            (add_dev::FORM, Event::Change(n)) if n == add_dev::KINDS => {
+                if let Some((_, Pending::Device(DeviceModal::Add(offers)))) = &self.pending {
+                    self.devices.add_kind_changed(offers, dialog)
+                }
+            }
             (soundmodem::FORM | addon::FORM, Event::Change(n)) if n == soundmodem::PTT => {
                 self.devices.soundmodem_ptt_changed(dialog)
             }

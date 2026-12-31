@@ -405,13 +405,13 @@
 				},
 				{
 					"id": "direwolf",
-					"de": { "title": "Direwolf", "slug": "direwolf", "description": "Dire Wolf und andere Softwaremodems mit KISS über TCP." },
-					"en": { "title": "Direwolf", "slug": "direwolf", "description": "Dire Wolf and other software modems with KISS over TCP." },
-					"fr": { "title": "Direwolf", "slug": "direwolf", "description": "Dire Wolf et autres modems logiciels en KISS sur TCP." },
-					"es": { "title": "Direwolf", "slug": "direwolf", "description": "Dire Wolf y otros módems por software con KISS sobre TCP." },
-					"it": { "title": "Direwolf", "slug": "direwolf", "description": "Dire Wolf e altri modem software con KISS su TCP." },
-					"pt": { "title": "Direwolf", "slug": "direwolf", "description": "Dire Wolf e outros modems por software com KISS sobre TCP." },
-					"nl": { "title": "Direwolf", "slug": "direwolf", "description": "Dire Wolf en andere softwaremodems met KISS via TCP." }
+					"de": { "title": "KISS über TCP", "slug": "direwolf", "description": "Dire Wolf und andere Softwaremodems mit KISS über TCP." },
+					"en": { "title": "KISS over TCP", "slug": "direwolf", "description": "Dire Wolf and other software modems with KISS over TCP." },
+					"fr": { "title": "KISS sur TCP", "slug": "direwolf", "description": "Dire Wolf et autres modems logiciels en KISS sur TCP." },
+					"es": { "title": "KISS sobre TCP", "slug": "direwolf", "description": "Dire Wolf y otros módems por software con KISS sobre TCP." },
+					"it": { "title": "KISS su TCP", "slug": "direwolf", "description": "Dire Wolf e altri modem software con KISS su TCP." },
+					"pt": { "title": "KISS sobre TCP", "slug": "direwolf", "description": "Dire Wolf e outros modems por software com KISS sobre TCP." },
+					"nl": { "title": "KISS via TCP", "slug": "direwolf", "description": "Dire Wolf en andere softwaremodems met KISS via TCP." }
 				},
 				{
 					"id": "agwpe",
