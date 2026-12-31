@@ -23,8 +23,8 @@ neueste zuerst, wie in den (englischen) Release-Notizen auf GitHub
   und Pings je Minute.
 - Ansicht › Wasserfall zeigt die eigene Aussendung, während das Soundmodem sendet, und das Bild läuft
   gleichmäßig.
-- PaxNet: `MAILBOX`, kurz `M`, führt in die Mailbox; `MY` steht kurz für `MYCALL`. An einem Knoten
-  ohne Mailbox bleibt `M` `MYCALL`.
+- PaxNet: `MAILBOX`, kurz `M`, führt in die Mailbox. `MYCALL` heißt kurz jetzt `MY`, und zwar an jedem
+  Knoten: Ohne Mailbox ist `M` kein Befehl.
 - PaxNet: Eine Station, die sich nur als FlexNet-Knoten ankündigt, gilt erst als einer, wenn sie ihr
   Init gesendet hat. Bis dahin bekommt sie den Prompt und macht nach einer Minute anderen Platz.
 - AX.25: Eine Station, die nicht empfangsbereit ist (`RNR`), wird nach 10 s gepollt, dann immer
