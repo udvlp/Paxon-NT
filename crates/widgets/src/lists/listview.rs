@@ -4,6 +4,7 @@
 use portable::time::{Duration, Instant};
 use std::collections::BTreeSet;
 
+use super::ListView;
 use crate::bitmap::{Bitmap, Rect};
 use crate::color;
 use crate::font::Face;
@@ -11,7 +12,6 @@ use crate::images::Assets;
 use crate::input::{Key, Mods, MouseButton};
 use crate::scrollbar::{self, Range, Scroll};
 use crate::theme::{self, Check, State};
-use crate::widget::ListView;
 
 use super::{
     HeaderDrag, ListViewState, Look, Press, Response, Row, RowCheck, RowDrag, SEARCH_TIMEOUT, Sel,

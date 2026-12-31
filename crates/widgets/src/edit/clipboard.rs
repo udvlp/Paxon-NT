@@ -34,4 +34,4 @@ mod system;
 
 pub use system::SystemClipboard;
 #[cfg(target_family = "wasm")]
-pub(crate) use system::hand_over;
+pub(crate) use system::{hand_over, paste_later_with};

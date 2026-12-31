@@ -84,41 +84,9 @@ pub fn parse_accel(caption: &str) -> (String, Option<usize>) {
     (out, accel)
 }
 
-/// Switches for trying out other renderings. Painting reads nothing from the environment:
-/// debug builds read the variables once, release builds always draw as measured.
-pub(crate) struct Tuning {
-    /// Access keys are underlined; `PAXON_KEYBOARD_CUES=0` hides them.
-    pub keyboard_cues: bool,
-    /// `PAXON_HINT` (`mono`, `normal`, `light`, `lcd`): hinting other than the smoothing's.
-    pub hint: Option<String>,
-    /// `PAXON_NATURAL=1`: enlarged text advances by unrounded widths; otherwise rounded, as a
-    /// program aware of the display scaling draws its text on Windows.
-    pub natural: bool,
-}
-
-pub(crate) fn tuning() -> &'static Tuning {
-    static TUNING: std::sync::OnceLock<Tuning> = std::sync::OnceLock::new();
-    TUNING.get_or_init(|| {
-        let var = |name: &str| {
-            if cfg!(debug_assertions) { std::env::var(name).ok() } else { None }
-        };
-        Tuning {
-            keyboard_cues: var("PAXON_KEYBOARD_CUES").is_none_or(|v| v != "0"),
-            hint: var("PAXON_HINT"),
-            natural: var("PAXON_NATURAL").is_some_and(|v| v == "1"),
-        }
-    })
-}
-
-/// Whether access keys are underlined. Paxon's reference system has "Underline access keys"
-/// switched on (`SPI_GETKEYBOARDCUES`).
-pub(crate) fn keyboard_cues() -> bool {
-    tuning().keyboard_cues
-}
-
 /// Draws a caption with `&` markers at (`x`, `y`) as `DrawText` does: the access key underlined.
 pub fn draw_caption(bmp: &mut Bitmap, x: i32, y: i32, caption: &str, face: &Face, c: Rgb) {
-    draw_caption_cues(bmp, x, y, caption, face, c, keyboard_cues());
+    draw_caption_cues(bmp, x, y, caption, face, c, crate::tuning::keyboard_cues());
 }
 
 /// `draw_caption` with the access key underlined if `underline` (else `DT_HIDEPREFIX`).
@@ -282,12 +250,6 @@ pub(crate) fn rounded_coverage(
         }
     }
     inside as f32 / (N * N) as f32
-}
-
-/// Mixes `b` into `a` with coverage `t` (0–1).
-pub(crate) fn mix(a: Rgb, b: Rgb, t: f32) -> Rgb {
-    let m = |a: u8, b: u8| (a as f32 + (b as f32 - a as f32) * t + 0.5) as u8;
-    Rgb::new(m(a.r(), b.r()), m(a.g(), b.g()), m(a.b(), b.b()))
 }
 
 /// A Windows 11 push button face: 1 px margin, rounded border with a bottom edge of its own.
@@ -1003,137 +965,6 @@ fn edge_frame(bmp: &mut Bitmap, r: Rect, tl: Rgb, br: Rgb) {
     }
 }
 
-/// The top of a chart's scale: the least round number (1, 2 or 5 times a power of ten) not
-/// below `v`.
-pub fn chart_top(v: f64) -> f64 {
-    if !v.is_finite() || v <= 0.0 {
-        return 1.0;
-    }
-    let mut p = 1.0;
-    while p * 10.0 <= v {
-        p *= 10.0;
-    }
-    while p > v {
-        p /= 10.0;
-    }
-    [1.0, 2.0, 5.0, 10.0].into_iter().map(|m| m * p).find(|&t| t >= v).unwrap_or(10.0 * p)
-}
-
-/// A chart (`widget::Chart`): a sunken frame in the window colour, the caption top left, the
-/// top of the scale top right, a grid line at half the height, and the series as step lines
-/// or filled columns, the newest sample at the right edge.
-pub fn chart(bmp: &mut Bitmap, r: Rect, c: &crate::widget::Chart, face: &Face) {
-    bmp.fill_rect(r, color::WINDOW);
-    bmp.frame2(r, color::BTN_SHADOW, color::BTN_HIGHLIGHT);
-    let inner = r.inflate(-1, -1);
-    let th = face.height() + 2;
-    let plot = Rect::new(inner.x + 1, inner.y + th, inner.w - 2, inner.h - th - 1);
-    if plot.w <= 0 || plot.h <= 1 {
-        return;
-    }
-    let span = c.span.max(1);
-    let shown =
-        |s: &crate::widget::Series| s.values[s.values.len().saturating_sub(span)..].to_vec();
-    let largest = c.series.iter().flat_map(shown).fold(0.0f64, f64::max);
-    let top = chart_top(largest.max(c.min_top));
-    let mid = plot.y + plot.h / 2;
-    bmp.hline(plot.x, plot.right(), mid, GRID);
-    bmp.hline(plot.x, plot.right(), plot.y, GRID);
-    let mut lx = inner.x + 3;
-    lx = face.draw(bmp, lx, inner.y + 1, &c.caption, color::WINDOW_TEXT) + 8;
-    // the legend: a square in the colour of each series and its name
-    let square = (face.height() / 2).max(4);
-    for s in c.series.iter().filter(|s| !s.name.is_empty()) {
-        let sy = inner.y + 1 + (face.height() - square) / 2;
-        bmp.fill_rect(Rect::new(lx, sy, square, square), s.color);
-        lx = face.draw(bmp, lx + square + 3, inner.y + 1, &s.name, color::BTN_SHADOW) + 8;
-    }
-    let scale = format!("{} {}", number(top), c.unit);
-    let w = face.text_width(&scale);
-    face.draw(bmp, inner.right() - 3 - w, inner.y + 1, &scale, color::BTN_SHADOW);
-    // sample i of n (the last at the right edge) covers x(i)..x(i + 1)
-    let x = |i: usize, n: usize| plot.x + (plot.w as usize * (span + i - n) / span) as i32;
-    let y = |v: f64| {
-        plot.bottom() - 1 - ((v / top).clamp(0.0, 1.0) * (plot.h - 1) as f64).round() as i32
-    };
-    for s in &c.series {
-        let values = shown(s);
-        let n = values.len();
-        let mut last: Option<i32> = None;
-        for (i, &v) in values.iter().enumerate() {
-            let (x0, x1, y1) = (x(i, n), x(i + 1, n), y(v));
-            if s.filled {
-                bmp.fill_rect(Rect::new(x0, y1, (x1 - x0).max(1), plot.bottom() - y1), s.color);
-            } else {
-                if let Some(y0) = last {
-                    bmp.vline(x0, y0.min(y1), y0.max(y1) + 1, s.color);
-                }
-                bmp.hline(x0, x1.max(x0 + 1), y1, s.color);
-            }
-            last = Some(y1);
-        }
-    }
-}
-
-/// A picture of values (`widget::Plot`): framed as a [`chart`], the caption top left, the grid
-/// with its numbers below, and the curve or the points.
-pub fn plot(bmp: &mut Bitmap, r: Rect, p: &crate::widget::Plot, face: &Face) {
-    use crate::widget::PlotShape;
-    bmp.fill_rect(r, color::WINDOW);
-    bmp.frame2(r, color::BTN_SHADOW, color::BTN_HIGHLIGHT);
-    let inner = r.inflate(-1, -1);
-    let th = face.height() + 2;
-    let below = if p.ticks.iter().any(|t| !t.1.is_empty()) { th } else { 1 };
-    let mut area = Rect::new(inner.x + 1, inner.y + th, inner.w - 2, inner.h - th - below);
-    if let PlotShape::Points(_) = p.shape {
-        let side = area.w.min(area.h);
-        area = Rect::new(area.x + (area.w - side) / 2, area.y, side, side);
-    }
-    if area.w <= 1 || area.h <= 1 {
-        return;
-    }
-    face.draw(bmp, inner.x + 3, inner.y + 1, &p.caption, color::WINDOW_TEXT);
-    let part = |of: i32, v: f32| ((of - 1) as f32 * v.clamp(0.0, 1.0)).round() as i32;
-    for (at, text) in &p.ticks {
-        let x = area.x + part(area.w, *at);
-        bmp.vline(x, area.y, area.bottom(), GRID);
-        let w = face.text_width(text);
-        let left = (x - w / 2).min(inner.right() - 3 - w).max(inner.x + 3);
-        face.draw(bmp, left, area.bottom() + 1, text, color::BTN_SHADOW);
-    }
-    for at in &p.lines {
-        bmp.hline(area.x, area.right(), area.bottom() - 1 - part(area.h, *at), GRID);
-    }
-    match &p.shape {
-        PlotShape::Curve(values) if !values.is_empty() => {
-            for x in 0..area.w {
-                let v = values[x as usize * values.len() / area.w as usize];
-                let y = area.bottom() - 1 - part(area.h, v);
-                bmp.vline(area.x + x, y, area.bottom(), p.color);
-            }
-        }
-        PlotShape::Curve(_) => {}
-        PlotShape::Points(points) => {
-            // (at every scale large enough to see)
-            let size = (face.height() / 5).max(3);
-            for [x, y] in points {
-                let x = area.x + part(area.w, (x + 1.0) / 2.0) - size / 2;
-                let y = area.bottom() - 1 - part(area.h, (y + 1.0) / 2.0) - size / 2;
-                bmp.fill_rect(Rect::new(x, y, size, size), p.color);
-            }
-        }
-    }
-}
-
-/// The grid lines of a chart.
-const GRID: Rgb = Rgb::hex(0xE0E0E0);
-
-/// A number for a chart's scale: without decimals from 1 on ("2000"), else as few as needed
-/// ("0.5").
-fn number(v: f64) -> String {
-    if v >= 1.0 { format!("{v:.0}") } else { format!("{v}") }
-}
-
 /// Horizontal progress bar: frame, bar, percentage.
 #[allow(clippy::too_many_arguments)]
 pub fn gauge(
@@ -1162,10 +993,37 @@ pub fn gauge(
     }
 }
 
+/// A themed button with a glyph left of the caption, 4 px apart, centred together in the
+/// content rectangle of the theme (3 px inside).
+pub fn picture_button(
+    bmp: &mut Bitmap,
+    r: Rect,
+    s: State,
+    g: &crate::images::Picture,
+    caption: &str,
+    face: &Face,
+    fg: Rgb,
+) {
+    let (gw, gh) = (g.width(), g.height());
+    button(bmp, r, s, "", face, fg);
+    let (tw, spacing) = if caption.is_empty() { (0, 0) } else { (caption_width(caption, face), 4) };
+    let gx = r.x + 3 + (r.w - 6 - (gw + spacing + tw) + 1) / 2;
+    let gy = r.y + 3 + (r.h - 6 - gh + 1) / 2;
+    let off = i32::from(s.pressed);
+    g.draw_symbol(bmp, gx + off, gy + off, s.disabled.then_some(DISABLED_CAPTION));
+    if !caption.is_empty() {
+        let ty = r.y + (r.h - face.scaled_height(bmp.scale())) / 2;
+        let c = if s.disabled { DISABLED_CAPTION } else { fg };
+        draw_caption(bmp, gx + gw + spacing + off, ty + off, caption, face, c);
+    }
+}
+
+/// Glyph and caption of a disabled button.
+const DISABLED_CAPTION: Rgb = Rgb::hex(0xA0A0A0);
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::widget::{Chart, Series};
 
     /// The focus rectangle of a check box with wrapped text lies around its lines, from the
     /// top, as wide as the longest.
@@ -1259,80 +1117,5 @@ mod tests {
         // a line narrower than one character: one character each, and an end
         let narrow = wrap_words("abc", 1, &face);
         assert_eq!(narrow, ["a", "b", "c"]);
-    }
-
-    #[test]
-    fn the_top_of_a_chart_is_a_round_number() {
-        let tops: Vec<f64> =
-            [0.0, 0.3, 1.0, 1.5, 7.0, 120.0, 4999.0, f64::NAN].into_iter().map(chart_top).collect();
-        assert_eq!(tops, [1.0, 0.5, 1.0, 2.0, 10.0, 200.0, 5000.0, 1.0]);
-        assert_eq!((number(5000.0), number(0.5)), ("5000".to_string(), "0.5".to_string()));
-    }
-
-    /// A curve from edge to edge, points on a square around the middle.
-    #[test]
-    fn a_plot_draws_a_curve_or_points() {
-        use crate::widget::{Plot, PlotShape};
-        let Some(fonts) = crate::console::tests::fonts() else { return };
-        let face = fonts.dialog(false);
-        let ink = Rgb::hex(0x2F6FD0);
-        let draw = |shape: PlotShape| {
-            let caption = "Plot".into();
-            let p = Plot { caption, color: ink, shape, ticks: Vec::new(), lines: Vec::new() };
-            let mut b = Bitmap::new(204, 80, color::BTN_FACE);
-            plot(&mut b, Rect::new(0, 0, 204, 80), &p, &face);
-            b
-        };
-        let (left, top, bottom) = (2, 1 + face.height() + 2, 77);
-        let b = draw(PlotShape::Curve(vec![0.0, 1.0]));
-        assert_eq!(b.get(left, bottom), Some(ink), "0 is the lowest line");
-        assert_eq!(b.get(left, bottom - 1), Some(color::WINDOW));
-        assert_eq!(b.get(left + 199, top), Some(ink), "1 is the whole height");
-        let b = draw(PlotShape::Points(vec![[0.0, 0.0]]));
-        let side = bottom + 1 - top;
-        assert_eq!(b.get(left + (200 - side) / 2 + side / 2, top + side / 2), Some(ink));
-        let far = draw(PlotShape::Points(vec![[9.0, -9.0]]));
-        assert_eq!(far.get(left + (200 + side) / 2 - 1, bottom), Some(ink), "kept on the edge");
-    }
-
-    /// The newest sample at the right edge, a filled series from the bottom up to its value,
-    /// a line at its value.
-    #[test]
-    fn a_chart_draws_its_series_from_the_right() {
-        let Some(fonts) = crate::console::tests::fonts() else { return };
-        let face = fonts.dialog(false);
-        let (fill, line) = (Rgb::hex(0x2E9E4F), Rgb::hex(0x2F6FD0));
-        let c = Chart {
-            caption: "Durchsatz".into(),
-            series: vec![
-                Series {
-                    name: "rx".into(),
-                    color: fill,
-                    values: vec![0.0, 50.0, 100.0],
-                    filled: true,
-                },
-                Series {
-                    name: "tx".into(),
-                    color: line,
-                    values: vec![20.0, 20.0, 20.0],
-                    filled: false,
-                },
-            ],
-            span: 100,
-            min_top: 10.0,
-            unit: "B/s".into(),
-        };
-        let r = Rect::new(0, 0, 202, 80);
-        let mut b = Bitmap::new(202, 80, color::BTN_FACE);
-        chart(&mut b, r, &c, &face);
-        // the plot: 200 px for 100 samples, 2 px each, the last at the right edge
-        let th = face.height() + 2;
-        let plot = Rect::new(2, 1 + th, 198, 80 - 2 - th - 1);
-        let bottom = plot.bottom() - 1;
-        assert_eq!(b.get(plot.right() - 1, bottom), Some(fill), "the newest sample");
-        assert_eq!(b.get(plot.right() - 1, plot.y + 1), Some(fill), "100 of 100: full height");
-        assert_eq!(b.get(plot.right() - 7, bottom - 1), Some(color::WINDOW), "before the first");
-        let y20 = bottom - ((plot.h - 1) as f64 * 0.2).round() as i32;
-        assert_eq!(b.get(plot.right() - 5, y20), Some(line), "tx 20 of 100");
     }
 }

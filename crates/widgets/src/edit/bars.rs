@@ -2,9 +2,10 @@
 //! mouse on them and painting them. The text keeps clear of the bars: it wraps and scrolls in
 //! the area that is left.
 
+use super::Edit;
 use crate::bitmap::{Bitmap, Rect};
+use crate::props::ScrollBars;
 use crate::scrollbar::{self, Range, Scroll, ScrollBar};
-use crate::widget::{self, ScrollBars};
 use portable::time::Instant;
 
 use super::view::{Frame, frame, wrap_width};
@@ -26,7 +27,7 @@ impl Areas {
     /// The areas of the edit `e` in its control rectangle `r`. A memo's bars lie inside its
     /// two-pixel border; with `hide_scroll_bars` a bar is there only while the text does not
     /// fit without it. Formatted text (`rich_text`) has no bars.
-    pub fn of(r: Rect, e: &widget::Edit, m: &dyn Measure) -> Areas {
+    pub fn of(r: Rect, e: &Edit, m: &dyn Measure) -> Areas {
         let (has_v, has_h) = match e.scroll_bars {
             // formatted text is painted without bars (`rtf::paint`)
             _ if !e.multiline || e.rich_text.is_some() => (false, false),

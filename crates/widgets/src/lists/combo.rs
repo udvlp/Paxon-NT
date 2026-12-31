@@ -3,14 +3,14 @@
 
 use portable::time::Instant;
 
+use super::ComboBox;
 use crate::bitmap::{Bitmap, Rect};
 use crate::color::{self, Rgb};
 use crate::edit;
 use crate::font::Face;
-use crate::form::Ui;
 use crate::input::{Key, Mods, MouseButton};
+use crate::props::Ui;
 use crate::scrollbar::{self, ScrollBar};
-use crate::widget::ComboBox;
 
 use super::{
     COMBO_SEARCH_TIMEOUT, ComboState, ItemList, Press, Response, WHEEL_LINES, inside, is_editable,
@@ -342,7 +342,7 @@ pub fn combo_edit_area(r: Rect) -> Rect {
 
 /// The options of a combo box's edit (`max_length`, `char_case`).
 fn combo_options(cb: &ComboBox) -> edit::Options {
-    edit::Options::of_combo(cb)
+    cb.options()
 }
 
 /// Runs `f` on the edit of a combo box; returns its result and whether the text changed.

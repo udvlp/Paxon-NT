@@ -33,10 +33,13 @@ use tree::{
 };
 
 mod dispatch;
+mod hints;
+mod render;
 #[cfg(test)]
 mod tests;
 mod tree;
 
+pub use hints::{drop_path_at, drop_target_at, target_at};
 pub use tree::{Hit, HitPolicy, find_path, hit, hit_test, origin, tab_stops};
 
 /// Windows' default double-click time (`GetDoubleClickTime`) and size (`SM_CXDOUBLECLK`).
@@ -196,8 +199,7 @@ impl Interaction {
             (None, None)
         } else {
             // a list view's cut-off cell shows its whole text
-            let app = list_cell_hint(root, fonts, x, y)
-                .or_else(|| crate::hint::target_at(root, &m, x, y));
+            let app = list_cell_hint(root, fonts, x, y).or_else(|| target_at(root, &m, x, y));
             let hints = self.console_hints.as_ref();
             (app, hints.and_then(|h| console_hint(root, fonts, &*h.0, x, y)))
         };

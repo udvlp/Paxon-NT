@@ -120,9 +120,9 @@ impl OutlineFont {
         // Drawn as the system smooths text (`smoothing`) and hinted as GDI hints for it: for
         // ClearType (subpixel) as the ClearType interpreter does (stems kept where the outline
         // has them across, so the glyphs sit in their advances as on Windows), otherwise for
-        // bilevel rendering; `PAXON_HINT` tries other hinting (debug builds, `theme::Tuning`).
+        // bilevel rendering; `PAXON_HINT` tries other hinting (debug builds, `tuning`).
         let smoothing = smoothing::get();
-        let target: Target = match crate::theme::tuning().hint.as_deref() {
+        let target: Target = match crate::tuning::tuning().hint.as_deref() {
             Some("normal") => SmoothMode::Normal.into(),
             Some("light") => SmoothMode::Light.into(),
             Some("lcd") => SmoothMode::Lcd.into(),
@@ -663,7 +663,7 @@ impl Fonts {
     ) -> Option<Face> {
         let mut f = OutlineFont::new(data.clone(), height).ok()?;
         setup(&mut f);
-        let natural = crate::theme::tuning().natural;
+        let natural = crate::tuning::tuning().natural;
         let big = if s.is_one() {
             None
         } else {

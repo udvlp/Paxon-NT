@@ -289,7 +289,7 @@ impl Bitmap {
     pub fn mix_px(&mut self, px: i32, py: i32, c: Rgb, t: f32) {
         let c = self.tone(c);
         if let Some(bg) = self.get_px(px, py) {
-            self.put_px(px, py, crate::theme::mix(bg, c, t));
+            self.put_px(px, py, crate::color::mix(bg, c, t));
         }
     }
 
@@ -297,7 +297,7 @@ impl Bitmap {
     /// by `t`; only `c` is toned (see `mix_px`).
     pub fn put_over(&mut self, px: i32, py: i32, behind: Rgb, c: Rgb, t: f32) {
         let c = self.tone(c);
-        self.put_px(px, py, crate::theme::mix(behind, c, t));
+        self.put_px(px, py, crate::color::mix(behind, c, t));
     }
 
     /// Mixes `c` into a logical pixel with coverage `a` (0–255).

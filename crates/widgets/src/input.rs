@@ -1,7 +1,7 @@
 //! Input as the widget layer sees it, independent of the window system: keys, modifier keys,
 //! mouse buttons, and the events controls report to the program.
 
-use crate::form::{Control, ControlId};
+use crate::props::{ControlId, DialogResult};
 
 /// A key, as far as controls react to it. Letters and other printable characters arrive as
 /// text (`Interaction::text`); `Char` is used for shortcuts with Ctrl or Alt (lower case).
@@ -85,11 +85,6 @@ pub struct Source {
 }
 
 impl Source {
-    /// The control `c`.
-    pub fn of(c: &Control) -> Source {
-        Source { id: Some(c.id()), name: c.name.clone() }
-    }
-
     /// A menu item, or an event the program makes up.
     pub fn named(name: impl Into<String>) -> Source {
         Source { id: None, name: name.into() }
@@ -174,7 +169,7 @@ pub enum Event {
     RowMoved(Source, usize, usize),
     /// The form is to close with this result, e.g. from a button with a dialog result or Escape
     /// on a dialog with a cancel button.
-    Close(crate::widget::DialogResult),
+    Close(DialogResult),
     /// The named input line has text to transmit.
     SendText(Source, String),
     /// Context menu wanted for the named input line (right button released over its text, or

@@ -98,7 +98,7 @@ pub(super) fn dropdown_at(root: &Control, fonts: &Fonts, path: &[usize]) -> Rect
 
 /// The mouse left the window: lists and consoles drop their hot scroll bar parts.
 pub(super) fn leave_all(c: &mut Control) -> bool {
-    let mut changed = lists::mouse_leave(&mut c.kind).repaint;
+    let mut changed = lists_mouse_leave(&mut c.kind);
     if let Some(b) = c.console_mut() {
         changed |= b.mouse_leave();
     }
@@ -390,4 +390,14 @@ pub(super) fn control_wheel(c: &mut Control, fonts: &Fonts, lines: i32) -> Answe
         k => return no_model(k),
     };
     Answer::done(repaint, Vec::new())
+}
+
+/// The mouse left a list box, list view or combo box: the hot parts of its bars go dark.
+fn lists_mouse_leave(kind: &mut Kind) -> bool {
+    match kind {
+        Kind::ListBox(lb) => lb.list.vbar.mouse_leave(),
+        Kind::ListView(lv) => lv.list.vbar.mouse_leave() | lv.list.hbar.mouse_leave(),
+        Kind::ComboBox(cb) => cb.list.vbar.mouse_leave(),
+        _ => false,
+    }
 }

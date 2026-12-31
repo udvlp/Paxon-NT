@@ -1,11 +1,11 @@
 //! Text helpers: setting an edit's text, chars and bytes, the change between two texts.
 
-use super::Splice;
+use super::{Edit, Splice};
 
 /// The program sets the text of an edit or memo (`WM_SETTEXT`). In a memo CR LF, CR and LF each
 /// break the line. A text other than the one it has starts the editing anew: caret and scroll
 /// position at the start, nothing to undo.
-pub fn set_text(e: &mut crate::widget::Edit, text: &str) {
+pub fn set_text(e: &mut Edit, text: &str) {
     let text = if e.multiline { normalize_newlines(text) } else { text.to_string() };
     if e.text != text {
         e.text = text;
@@ -14,7 +14,7 @@ pub fn set_text(e: &mut crate::widget::Edit, text: &str) {
 }
 
 /// The user changed the text: what the editor made of it, with the state it left.
-pub(crate) fn put_edited(e: &mut crate::widget::Edit, text: String) {
+pub(crate) fn put_edited(e: &mut Edit, text: String) {
     e.text = if e.multiline { normalize_newlines(&text) } else { text };
 }
 

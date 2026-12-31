@@ -190,13 +190,13 @@ impl Assets {
 
 /// An image control: `stretch` fills `r` (a bitmap's nearest pixel, an SVG rendered for the
 /// physical pixels), `center` centres the picture, else it sits at the top left.
-pub fn draw_picture(bmp: &mut Bitmap, r: Rect, picture: &Picture, img: &crate::widget::Image) {
+pub fn draw_picture(bmp: &mut Bitmap, r: Rect, picture: &Picture, stretch: bool, center: bool) {
     let (pw, ph) = (picture.width(), picture.height());
     if pw <= 0 || ph <= 0 {
         return;
     }
     if let Picture::Vector(v) = picture
-        && img.stretch
+        && stretch
         && r.w > 0
         && r.h > 0
     {
@@ -204,7 +204,7 @@ pub fn draw_picture(bmp: &mut Bitmap, r: Rect, picture: &Picture, img: &crate::w
         return;
     }
     if let Picture::Bitmap(picture) = picture
-        && img.stretch
+        && stretch
         && (pw, ph) != (r.w, r.h)
         && r.w > 0
         && r.h > 0
@@ -223,7 +223,7 @@ pub fn draw_picture(bmp: &mut Bitmap, r: Rect, picture: &Picture, img: &crate::w
         }
         return;
     }
-    let (x, y) = if img.center { (r.x + (r.w - pw) / 2, r.y + (r.h - ph) / 2) } else { (r.x, r.y) };
+    let (x, y) = if center { (r.x + (r.w - pw) / 2, r.y + (r.h - ph) / 2) } else { (r.x, r.y) };
     picture.draw(bmp, x, y, None);
 }
 

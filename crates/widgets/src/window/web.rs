@@ -96,6 +96,7 @@ fn page_size() -> (f64, f64) {
 /// Before the first window: the look of the frames, and the event loop to wake.
 pub(super) fn begin(proxy: EventLoopProxy) {
     PAGE.with_borrow_mut(|p| p.proxy = Some(proxy));
+    crate::edit::paste_later_with(paste_into_active);
     // (a sheet made by the program: the page's Content-Security-Policy allows no <style>)
     if let Ok(sheet) = web_sys::CssStyleSheet::new() {
         let _ = sheet.replace_sync(STYLE);
@@ -655,7 +656,7 @@ fn paste(canvas: &HtmlCanvasElement, text: String, held: bool) {
 }
 
 /// Pastes `text` into the window with the focus, which asked for it.
-pub(crate) fn paste_into_active(text: String) {
+fn paste_into_active(text: String) {
     let canvas =
         PAGE.with_borrow(|p| p.active.and_then(|a| p.frames.get(&a)).map(|f| f.canvas.clone()));
     if let Some(canvas) = canvas {

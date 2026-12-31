@@ -25,11 +25,11 @@ use crate::color::Rgb;
 use crate::font::Face;
 use crate::input::{Answer, Event, Key, Mods, MouseButton, Source};
 use crate::scrollbar::{self, Range, Scroll, ScrollBar};
-use crate::widget::{ComboBox, ComboStyle, Items};
 
 mod combo;
 mod listbox;
 mod listview;
+mod model;
 #[cfg(test)]
 mod tests;
 
@@ -47,6 +47,8 @@ pub use listbox::{
 pub use listview::{
     ListViewAt, columns, listview_mouse_up, select_row, selected_row, selected_rows, show_row,
 };
+
+pub use model::{Column, ComboBox, ComboStyle, Items, ListBox, ListView};
 
 /// A mouse button pressed on a list: where (in the list's coordinates), which button, with
 /// which modifier keys, and the how-manieth click it is (2: a double click).
@@ -181,14 +183,14 @@ pub trait HasList {
     fn list_state(&mut self) -> &mut Self::State;
 }
 
-impl HasList for crate::widget::ListBox {
+impl HasList for ListBox {
     type State = ListBoxState;
     fn list_state(&mut self) -> &mut ListBoxState {
         &mut self.list
     }
 }
 
-impl HasList for crate::widget::ListView {
+impl HasList for ListView {
     type State = ListViewState;
     fn list_state(&mut self) -> &mut ListViewState {
         &mut self.list
@@ -821,15 +823,4 @@ impl ItemList {
     fn scroll(&self, top: &mut usize, s: Scroll) -> bool {
         apply(top, &self.range(*top), s, self.page() as i32 - 1)
     }
-}
-
-/// The mouse left a list box, list view or combo box: the hot parts of its bars go dark.
-pub fn mouse_leave(kind: &mut crate::widget::Kind) -> Response {
-    use crate::widget::Kind;
-    Response::repaint(match kind {
-        Kind::ListBox(lb) => lb.list.vbar.mouse_leave(),
-        Kind::ListView(lv) => lv.list.vbar.mouse_leave() | lv.list.hbar.mouse_leave(),
-        Kind::ComboBox(cb) => cb.list.vbar.mouse_leave(),
-        _ => false,
-    })
 }

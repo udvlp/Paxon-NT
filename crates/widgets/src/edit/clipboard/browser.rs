@@ -2,7 +2,7 @@
 //! gets its text only with the browser's own paste ([`hand_over`]), or by asking for it, which
 //! takes a moment and the user's consent.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 use super::Clipboard;
 
@@ -11,6 +11,13 @@ thread_local! {
     static PASTED: RefCell<Option<String>> = const { RefCell::new(None) };
     /// The text the program copied last: what is pasted where the browser gives none.
     static COPIED: RefCell<Option<String>> = const { RefCell::new(None) };
+    /// See [`paste_later_with`].
+    static LATER: Cell<Option<fn(String)>> = const { Cell::new(None) };
+}
+
+/// Pastes into the window with the focus: what the browser hands out after it was asked.
+pub(crate) fn paste_later_with(paste: fn(String)) {
+    LATER.set(Some(paste));
 }
 
 /// The paste that comes now is one of `text`.
@@ -51,7 +58,9 @@ impl Clipboard for SystemClipboard {
             let text =
                 asked.and_then(|t| t.as_string()).or_else(|| COPIED.with_borrow(Clone::clone));
             if let Some(text) = text.filter(|t| !t.is_empty()) {
-                crate::window::paste_into_active(text);
+                if let Some(paste) = LATER.get() {
+                    paste(text);
+                }
             }
         });
         None

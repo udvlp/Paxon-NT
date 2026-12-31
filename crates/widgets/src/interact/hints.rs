@@ -6,7 +6,8 @@ use crate::form::Control;
 use crate::menu::Menus;
 use crate::widget::Kind;
 
-use super::{Target, short_hint};
+use super::{HitPolicy, hit, origin};
+use crate::hint::{Target, short_hint};
 
 /// The hint target at (`x`, `y`) in form coordinates; `None` where no control shows hints.
 /// `menus`: the form's bars.
@@ -89,8 +90,8 @@ pub fn drop_path_at(root: &Control, x: i32, y: i32) -> Option<Vec<usize>> {
 /// The control under the point for hints and dropping (`HitPolicy::Drop`): its path and the
 /// form's origin.
 fn drag_target(root: &Control, x: i32, y: i32) -> Option<(Vec<usize>, i32, i32)> {
-    let (ox, oy) = crate::interact::origin(root, &[]);
-    crate::interact::hit(root, x, y, crate::interact::HitPolicy::Drop).map(|h| (h.path, ox, oy))
+    let (ox, oy) = origin(root, &[]);
+    hit(root, x, y, HitPolicy::Drop).map(|h| (h.path, ox, oy))
 }
 
 /// The status bar panel at (`x`, `y`) in the bar's coordinates: its hint and bounds (from 2 px

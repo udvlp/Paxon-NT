@@ -504,9 +504,5 @@ pub fn paint(bmp: &mut Bitmap, hint: &Hint, face: &Face) {
     bmp.frame2(r, EDGE_LIGHT, EDGE_DARK);
 }
 
-mod target;
-
-pub use target::{drop_path_at, drop_target_at, target_at};
-
 #[cfg(test)]
 mod tests;

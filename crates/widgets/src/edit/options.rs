@@ -86,7 +86,7 @@ impl Options {
     }
 
     /// The options of an edit or memo.
-    pub fn of(e: &crate::widget::Edit) -> Self {
+    pub fn of(e: &super::Edit) -> Self {
         Options {
             multiline: e.multiline,
             word_wrap: e.word_wrap,
@@ -101,10 +101,5 @@ impl Options {
             undo: true,
             mac_keys: crate::input::on_mac(),
         }
-    }
-
-    /// The options of a combo box's edit (maximal length, letter case).
-    pub fn of_combo(cb: &crate::widget::ComboBox) -> Self {
-        Options { max_length: cb.max_length, char_case: cb.char_case, ..Options::single_line() }
     }
 }

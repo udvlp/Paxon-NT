@@ -240,6 +240,12 @@ pub const GRAY_TEXT: Rgb = Rgb(SYSTEM[17]);
 pub const HIGHLIGHT: Rgb = Rgb(SYSTEM[13]);
 pub const HIGHLIGHT_TEXT: Rgb = Rgb(SYSTEM[14]);
 
+/// Mixes `b` into `a` with coverage `t` (0–1).
+pub(crate) fn mix(a: Rgb, b: Rgb, t: f32) -> Rgb {
+    let m = |a: u8, b: u8| (a as f32 + (b as f32 - a as f32) * t + 0.5) as u8;
+    Rgb::new(m(a.r(), b.r()), m(a.g(), b.g()), m(a.b(), b.b()))
+}
+
 #[cfg(test)]
 mod dark_tests {
     use super::*;

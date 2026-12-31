@@ -15,18 +15,13 @@ use crate::font::{Face, ScaledFonts};
 use crate::form::Control;
 use crate::images::Assets;
 use crate::input::{self, Answer, Event, Key, Mods, MouseButton};
+pub use crate::toolbar::menu_face;
 use crate::toolbar::{self, BarLook, Item, PopupLook};
 use crate::widget::{MenuItem, PopupMenu, Shortcut, Toolbar};
 
 /// How long the mouse rests on a submenu entry before it opens (`SPI_GETMENUSHOWDELAY`,
 /// Windows' default).
 pub const SUBMENU_DELAY: Duration = Duration::from_millis(400);
-
-/// The font of bars and menus (`lfMenuFont`); `fonts`: the fonts themselves for measuring, or
-/// the fonts at the scale drawn at.
-pub fn menu_face<'f>(fonts: impl Into<ScaledFonts<'f>>) -> Face {
-    fonts.into().dialog(false)
-}
 
 /// A toolbar of a dock.
 ///

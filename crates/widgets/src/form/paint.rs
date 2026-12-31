@@ -2,6 +2,7 @@
 
 use super::Control;
 use crate::bitmap::{Bitmap, Rect};
+use crate::chart;
 use crate::color::{self, Rgb};
 use crate::font::{Face, ScaledFonts};
 use crate::lists::Look;
@@ -46,7 +47,7 @@ impl Control {
     }
 
     /// `render_as` into `bmp`, which is made anew in its memory ([`Bitmap::reset`]).
-    fn render_into(&self, fonts: ScaledFonts<'_>, dark: bool, bmp: &mut Bitmap) {
+    pub(crate) fn render_into(&self, fonts: ScaledFonts<'_>, dark: bool, bmp: &mut Bitmap) {
         let dark = self.drawn_dark(dark);
         let (w, h) = (self.rect.w.max(1) as u32, self.rect.h.max(1) as u32);
         // a form draws all of itself; another control may leave its background to its parent
@@ -75,39 +76,6 @@ impl Control {
         bmp.set_dark(self.drawn_dark(crate::color::dark()));
         bmp.within(part, |b| self.paint(b, fonts, self.color));
         true
-    }
-
-    /// Renders the form with the open popup menus of `menus` and the hints of `hint` above
-    /// them (a live form; the bars' looks come from `Toolbar::look`, written by `Interaction`).
-    pub fn render_with<'f>(
-        &self,
-        fonts: impl Into<ScaledFonts<'f>>,
-        menus: &crate::menu::MenuState,
-        hint: &crate::hint::HintState,
-    ) -> Bitmap {
-        let mut bmp = Bitmap::new(0, 0, self.color);
-        self.render_with_into(fonts, menus, hint, &mut bmp);
-        bmp
-    }
-
-    /// `render_with` into `bmp`, in its memory: a window draws every frame into the same one.
-    pub fn render_with_into<'f>(
-        &self,
-        fonts: impl Into<ScaledFonts<'f>>,
-        menus: &crate::menu::MenuState,
-        hint: &crate::hint::HintState,
-        bmp: &mut Bitmap,
-    ) {
-        let fonts = fonts.into();
-        self.render_into(fonts, crate::color::dark(), bmp);
-        // the bars are collected only while popups can be open
-        if menus.is_active() {
-            menus.paint_popups(&crate::menu::Menus::new(self, fonts), bmp);
-        }
-        let face = crate::hint::hint_face(fonts);
-        for h in hint.visible() {
-            crate::hint::paint(bmp, h, &face);
-        }
     }
 
     /// Paints open popup menus over everything; `(x, y)`: this control's parent in the bitmap.
@@ -332,7 +300,7 @@ impl Control {
             Kind::Button(b) => {
                 match b.glyph.as_deref().and_then(|g| fonts.logical().assets().glyph(g)) {
                     None => theme::button(bmp, r, s, &b.caption, &face, fg),
-                    Some(g) => crate::glyph::button(bmp, r, s, &g, &b.caption, &face, fg),
+                    Some(g) => theme::picture_button(bmp, r, s, &g, &b.caption, &face, fg),
                 }
                 bg
             }
@@ -463,11 +431,11 @@ impl Control {
                 bg
             }
             Kind::Chart(c) => {
-                theme::chart(bmp, r, c, &face);
+                chart::chart(bmp, r, c, &face);
                 bg
             }
             Kind::Plot(p) => {
-                theme::plot(bmp, r, p, &face);
+                chart::plot(bmp, r, p, &face);
                 bg
             }
             Kind::Shape(sh) => {
@@ -502,7 +470,7 @@ impl Control {
             }
             Kind::Image(img) => {
                 if let Some(p) = &img.picture {
-                    crate::images::draw_picture(bmp, r, p, img);
+                    crate::images::draw_picture(bmp, r, p, img.stretch, img.center);
                 }
                 bg
             }

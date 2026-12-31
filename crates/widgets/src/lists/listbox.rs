@@ -1,14 +1,14 @@
 //! List boxes: item geometry, painting (owner-drawn items too), selection with the mouse
 //! and the keyboard, incremental search.
 
+use super::ListBox;
 use crate::bitmap::{Bitmap, Rect};
 use crate::color;
 use crate::font::Face;
-use crate::form::Ui;
 use crate::input::{Key, Mods, MouseButton};
+use crate::props::Ui;
 use crate::scrollbar;
 use crate::theme;
-use crate::widget::ListBox;
 use portable::time::Instant;
 
 use super::{

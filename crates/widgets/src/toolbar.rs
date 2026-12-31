@@ -6,14 +6,20 @@
 
 use std::sync::Arc;
 
+pub use crate::bars::{BarLook, Pane, Shrink, Truncation};
+use crate::bars::{MenuItem, PopupMenu, Shortcut, Toolbar};
 use crate::bitmap::{Bitmap, Rect};
 use crate::color::{self, Rgb};
-use crate::font::Face;
+use crate::font::{Face, ScaledFonts};
 use crate::images::{Assets, ImageList};
 use crate::status_mark::StatusMark;
 use crate::theme;
-use crate::widget::{MenuItem, PopupMenu, Shortcut, Toolbar};
-pub use crate::widget::{Pane, Shrink, Truncation};
+
+/// The font of bars and menus (`lfMenuFont`); `fonts`: the fonts themselves for measuring, or
+/// the fonts at the scale drawn at.
+pub fn menu_face<'f>(fonts: impl Into<ScaledFonts<'f>>) -> Face {
+    fonts.into().dialog(false)
+}
 
 /// Height of a toolbar row in a dock.
 pub const ROW_HEIGHT: i32 = 25;
@@ -146,7 +152,7 @@ pub fn item(m: &MenuItem, view: &View) -> Item {
 
 /// Whether access keys are underlined outside menu mode (as in theme.rs).
 fn keyboard_cues() -> bool {
-    crate::theme::keyboard_cues()
+    crate::tuning::keyboard_cues()
 }
 
 /// Frame, body and text colour of an item; `None`: not drawn.
@@ -653,27 +659,6 @@ fn frame(bmp: &mut Bitmap, r: Rect, fill: Rgb) {
     bmp.hline(x0 + 1, x1, y1, fill);
 }
 
-/// The state of a bar's items as painted (indices into its items).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct BarLook {
-    /// Under the mouse.
-    pub hot: Option<usize>,
-    /// Pressed with the mouse: looks pressed while it is also hot.
-    pub pressed: Option<usize>,
-    /// Its popup is open.
-    pub open: Option<usize>,
-    /// Selected with the keyboard in menu mode.
-    pub keyboard: Option<usize>,
-    /// Access keys underlined although keyboard cues are off (menu mode by keyboard, Alt held).
-    pub cues: bool,
-    /// How the bar lays out its items when they do not fit.
-    pub shrink: Shrink,
-    /// The chevron is under the mouse.
-    pub chevron_hot: bool,
-    /// The chevron's menu is open.
-    pub chevron_open: bool,
-}
-
 /// The chevron's arrows ('>>'), 8 × 5, the leftmost pixel in the highest bit.
 const CHEVRON_PATTERN: [u8; 5] = [0xCC, 0x66, 0x33, 0x66, 0xCC];
 
@@ -988,14 +973,14 @@ pub fn paint_popup(
 }
 
 /// Paints the status bar into `r`: framed panes with 2 px gaps (laid out by
-/// [`pane_bounds`](crate::widget::pane_bounds)), a size grip at the right. A caption stays
+/// [`pane_bounds`](crate::bars::pane_bounds)), a size grip at the right. A caption stays
 /// inside its pane, shortened as the pane's [`Truncation`] says. `bg`: the bar's colour (its
 /// control's).
 pub fn paint_statusbar(bmp: &mut Bitmap, r: Rect, panes: &[Pane], face: &Face, bg: Rgb) {
     bmp.fill_rect(r, bg);
     let top = r.y + 2;
     let h = r.bottom() - top;
-    for (p, at) in panes.iter().zip(crate::widget::pane_bounds(panes, r.w)) {
+    for (p, at) in panes.iter().zip(crate::bars::pane_bounds(panes, r.w)) {
         let Some((left, size)) = at else { continue };
         let pane = Rect::new(r.x + left, top, size - 2, h);
         if p.framed {
@@ -1112,7 +1097,7 @@ mod tests {
             Pane { size: 135, stretch: 1, max_size: 270, ..Pane::default() },
             Pane { size: 70, ..Pane::default() },
         ];
-        let b = crate::widget::pane_bounds;
+        let b = crate::bars::pane_bounds;
         assert_eq!(b(&panes, 400), [Some((0, 102)), Some((102, 228)), Some((330, 70))]);
         assert_eq!(b(&panes, 600), [Some((0, 102)), Some((102, 270)), Some((372, 70))]);
         assert_eq!(b(&panes, 300), [Some((0, 102)), Some((102, 135)), Some((237, 70))]);

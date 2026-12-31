@@ -191,7 +191,7 @@ impl Control {
                 // docks are as high as their rows at the width they got, panels with
                 // `fit_dock` as their dock (at least 4 px), growing upwards; a change aligns
                 // the controls again
-                let face = crate::menu::menu_face(fonts);
+                let face = crate::toolbar::menu_face(fonts);
                 let assets = fonts.assets();
                 for _ in 0..3 {
                     let mut changed = false;

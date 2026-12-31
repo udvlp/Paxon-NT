@@ -1,7 +1,9 @@
 //! Paxon's widget layer. Everything is drawn by our own code into a CPU framebuffer, so the
 //! program looks the same on every system: like a classic desktop program on Windows 11.
 
+pub mod bars;
 pub mod bitmap;
+pub mod chart;
 pub mod color;
 pub mod console;
 #[cfg(not(windows))]
@@ -20,6 +22,7 @@ pub mod lists;
 pub mod menu;
 #[cfg(windows)]
 mod ole_drop;
+pub mod props;
 pub mod retranslate;
 pub mod rtf;
 pub mod scale;
@@ -28,6 +31,7 @@ pub mod smoothing;
 pub mod status_mark;
 pub mod theme;
 pub mod toolbar;
+mod tuning;
 pub mod vector;
 pub mod widget;
 pub mod window;

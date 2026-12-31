@@ -114,8 +114,8 @@ pub fn context_menu(
     st: &EditState,
     opts: &Options,
     can_paste: bool,
-) -> crate::widget::PopupMenu {
-    use crate::widget::{MenuItem, PopupMenu};
+) -> crate::bars::PopupMenu {
+    use crate::bars::{MenuItem, PopupMenu};
     let item = |c: MenuCommand| MenuItem {
         name: c.name().to_string(),
         caption: c.caption(),

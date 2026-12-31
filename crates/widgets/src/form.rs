@@ -5,9 +5,9 @@
 use crate::bitmap::Rect;
 use crate::color::{self, Rgb};
 use crate::font::{Face, Fonts};
+use crate::input::Source;
+pub use crate::props::{ControlId, Ui};
 use crate::widget::{self, Kind};
-use std::num::NonZeroU32;
-use std::sync::atomic::{AtomicU32, Ordering};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Align {
@@ -95,39 +95,10 @@ pub struct ActionState {
     pub image_index: Option<usize>,
 }
 
-/// How the interaction shows on a control: mouse, focus, keyboard cues, caret. `Interaction`
-/// sets it on every change of these; what a control keeps of its own (the text and caret of
-/// an edit, the rows and scroll position of a list, the state of a check box) is in its
-/// `kind`.
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
-pub struct Ui {
-    /// Under the mouse.
-    pub hot: bool,
-    /// Pressed (mouse button down on it, or Space held).
-    pub pressed: bool,
-    /// Has the keyboard focus.
-    pub focused: bool,
-    /// Keyboard cues are on: a focused control shows its focus rectangle (hidden while the
-    /// mouse is used).
-    pub cues: bool,
-    /// Buttons: whether the button looks like the default one, set by focus changes (the
-    /// focused button takes the default look); `None` = as its `default` property says.
-    pub default: Option<bool>,
-    /// The caret is shown (focused text control, window active, in the blink phase).
-    pub caret_on: bool,
-}
-
-/// The identity of a control: it stays with the control while the tree around it changes
-/// (controls added, removed or moved before it). Every control the program makes gets a new
-/// one; a clone keeps it (a copy of a tree is the same controls).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct ControlId(NonZeroU32);
-
-impl ControlId {
-    fn next() -> ControlId {
-        static NEXT: AtomicU32 = AtomicU32::new(1);
-        let n = NEXT.fetch_add(1, Ordering::Relaxed);
-        ControlId(NonZeroU32::new(n).expect("fewer than 2^32 controls"))
+impl Source {
+    /// The control `c`.
+    pub fn of(c: &Control) -> Source {
+        Source { id: Some(c.id()), name: c.name.clone() }
     }
 }
 

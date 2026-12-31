@@ -32,7 +32,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
             let target = match (at, self.forms.get(id)) {
                 (Some((x, y)), Some(s)) => {
                     let menus = crate::menu::Menus::new(&s.root, self.fonts);
-                    crate::hint::drop_target_at(&s.root, &menus, x, y)
+                    crate::interact::drop_target_at(&s.root, &menus, x, y)
                 }
                 _ => None,
             };
@@ -53,7 +53,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
         let (f, s) = (self.windows.get(&id)?, self.forms.get(id)?);
         let (x, y) = f.logical(PhysicalPosition::new(x as f64, y as f64));
         let menus = crate::menu::Menus::new(&s.root, self.fonts);
-        crate::hint::drop_target_at(&s.root, &menus, x, y)
+        crate::interact::drop_target_at(&s.root, &menus, x, y)
     }
 
     /// The input line under (`x`, `y`) (physical pixels of the client area) of form `id`, if
@@ -62,7 +62,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
     fn drop_input(&self, id: FormId, x: i32, y: i32) -> Option<(Vec<usize>, i32, i32)> {
         let (f, s) = (self.windows.get(&id)?, self.forms.get(id)?);
         let (x, y) = f.logical(PhysicalPosition::new(x as f64, y as f64));
-        let path = crate::hint::drop_path_at(&s.root, x, y)?;
+        let path = crate::interact::drop_path_at(&s.root, x, y)?;
         let c = path.iter().try_fold(&s.root, |c, &i| c.children.get(i))?;
         (c.input_line().is_some() && c.enabled).then_some((path, x, y))
     }

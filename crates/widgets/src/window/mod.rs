@@ -43,8 +43,6 @@ pub use event_loop::run_in_page;
 pub use event_loop::{run_app, run_app_with_waker};
 pub use forms::{Context, Harness};
 #[cfg(target_family = "wasm")]
-pub(crate) use web::paste_into_active;
-#[cfg(target_family = "wasm")]
 pub use web::{again, repeated};
 
 /// The program's icon as a PNG, set once before the windows open ([`set_icon`]).

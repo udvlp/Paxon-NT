@@ -4,8 +4,6 @@
 
 use crate::bitmap::{Bitmap, Rect};
 use crate::color::Rgb;
-use crate::font::Face;
-use crate::theme::{self, State};
 
 /// A decoded glyph: `None` pixels are transparent.
 #[derive(Debug, Clone, PartialEq)]
@@ -174,35 +172,6 @@ impl Glyph {
         }
     }
 }
-
-/// A themed button with a glyph left of the caption, 4 px apart, centred together in the
-/// content rectangle of the theme (3 px inside).
-pub fn button(
-    bmp: &mut Bitmap,
-    r: Rect,
-    s: State,
-    g: &crate::images::Picture,
-    caption: &str,
-    face: &Face,
-    fg: Rgb,
-) {
-    let (gw, gh) = (g.width(), g.height());
-    theme::button(bmp, r, s, "", face, fg);
-    let (tw, spacing) =
-        if caption.is_empty() { (0, 0) } else { (theme::caption_width(caption, face), 4) };
-    let gx = r.x + 3 + (r.w - 6 - (gw + spacing + tw) + 1) / 2;
-    let gy = r.y + 3 + (r.h - 6 - gh + 1) / 2;
-    let off = i32::from(s.pressed);
-    g.draw_symbol(bmp, gx + off, gy + off, s.disabled.then_some(DISABLED));
-    if !caption.is_empty() {
-        let ty = r.y + (r.h - face.scaled_height(bmp.scale())) / 2;
-        let c = if s.disabled { DISABLED } else { fg };
-        theme::draw_caption(bmp, gx + gw + spacing + off, ty + off, caption, face, c);
-    }
-}
-
-/// Glyph and caption of a disabled button.
-const DISABLED: Rgb = Rgb::hex(0xA0A0A0);
 
 #[cfg(test)]
 mod tests {
