@@ -103,11 +103,15 @@ fn when(t: SystemTime) -> String {
         .unwrap_or_default()
 }
 
+/// The folder of the received files.
+fn reception(settings: &Path) -> PathBuf {
+    let config = config::Config::load_core(settings).unwrap_or_default();
+    Folders::new(&config.files, settings.parent()).reception
+}
+
 /// The places to start from: the received files, the home folder, the drives (or `/`).
 fn places(settings: &Path) -> Vec<FolderEntry> {
-    let config = config::Config::load_core(settings).unwrap_or_default();
-    let folders = Folders::new(&config.files, settings.parent());
-    let mut places = vec![folders.reception];
+    let mut places = vec![reception(settings)];
     places.extend(dirs::home_dir());
     if cfg!(windows) {
         places.extend(
@@ -165,6 +169,10 @@ fn folder(settings: &Path, request: RequestId, path: &str) -> Event {
     };
     let (entries, error) = match read() {
         Ok(e) => (e, String::new()),
+        // (made with the first file)
+        Err(e) if e.kind() == io::ErrorKind::NotFound && dir == reception(settings) => {
+            (Vec::new(), String::new())
+        }
         Err(e) => (Vec::new(), e.to_string()),
     };
     Event::Folder { request, path: path.to_string_lossy().into_owned(), entries, error }
@@ -297,6 +305,20 @@ mod tests {
         };
         assert_eq!(path, "");
         assert!(!entries.is_empty() && entries.iter().all(|e| e.folder));
+        // theirs is empty as long as none has come, another that is not there is an error
+        let list = |path: PathBuf| {
+            let path = path.to_string_lossy().into_owned();
+            let c = Command::ListFolder { request: RequestId(5), path };
+            match answer(&settings, 1, &c) {
+                Some(Event::Folder { entries, error, .. }) => (entries.len(), error.is_empty()),
+                e => panic!("{e:?}"),
+            }
+        };
+        let received = dir.path().join("received").to_string_lossy().into_owned();
+        fs::write(&settings, format!("[files]\nreceive = '{received}'\n")).unwrap();
+        assert_eq!(reception(&settings), Path::new(&received));
+        assert_eq!(list(reception(&settings)), (0, true));
+        assert_eq!(list(dir.path().join("nowhere")), (0, false));
     }
 
     /// What is no file is not opened: a pipe nobody writes to would hold the server up.
