@@ -7,8 +7,8 @@
 //!   them. It does not depend on fonts and is compared everywhere.
 //! - the geometry: the rectangle of every control after the layout. The layout takes heights
 //!   from the font (measured: with another font the pages of the tab controls move, the row
-//!   of tabs being as high as its text; widths of texts move nothing), so they are taken
-//!   with the built-in Selawik, the same on every system.
+//!   of tabs being as high as its text; the buttons of the devices are as wide as their
+//!   texts), so they are taken with the built-in Selawik, the same on every system.
 //!
 //! `PAXON_BLESS=1 cargo test -p paxon --test form_trees` rewrites the list;
 //! `PAXON_TREE_DUMP=<dir>` writes the descriptions that are hashed, one file per language and
