@@ -4,6 +4,8 @@
 // version resource) and by the program; the packaging scripts and the release workflow read
 // Cargo.toml themselves (packaging/version.sh, version.ps1; the tag vMAJOR.MINOR.BUILD).
 
+/// The program's name, as `--version` has it and a relay hears it. A fork takes one of its own.
+pub const NAME: &str = "Paxon NT";
 /// Major and minor version, as Paxon shows it ("Paxon 4.0").
 pub const VERSION: &str =
     concat!(env!("CARGO_PKG_VERSION_MAJOR"), ".", env!("CARGO_PKG_VERSION_MINOR"));
@@ -50,7 +52,7 @@ pub const COPYRIGHT: &str =
 /// The program with its version and platform ("Paxon NT 4.0.4060 Linux x64"), the copyright
 /// and the website, a line each.
 pub fn version_text() -> String {
-    format!("Paxon NT {}", node_text())
+    format!("{NAME} {}", node_text())
 }
 
 /// `--version`, the same for `paxon` and `paxon-core`: [`version_text`]. On Linux a program that

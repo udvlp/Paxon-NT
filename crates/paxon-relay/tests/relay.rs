@@ -7,10 +7,10 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use paxon_relay::protocol::{
-    CORE_PATH, CoreId, FromRelay, Identity, MAX_PUSH, Reason, Ticket, TicketHash, ToRelay, VERSION,
-    close, connect_path, decode, encode, session_path,
+    Bound, BuildKey, CORE_PATH, CoreId, FromRelay, Identity, MAX_PUSH, Program, Reason, Ticket,
+    TicketHash, ToRelay, VERSION, close, connect_path, decode, encode, session_path,
 };
-use paxon_relay::server::{Limits, PushSettings, Running, Settings, spawn};
+use paxon_relay::server::{BuildSettings, Limits, PushSettings, Running, Settings, spawn};
 use tungstenite::protocol::Message;
 
 type Sock = tungstenite::WebSocket<TcpStream>;
@@ -96,7 +96,7 @@ impl FakeCore {
             panic!("no challenge")
         };
         assert_eq!(version, VERSION);
-        send(&mut control, &me.login(&nonce, hashes(keys)));
+        send(&mut control, &me.login(&nonce, hashes(keys), None));
         match recv(&mut control) {
             FromRelay::LoggedIn { max_frame, push } => {
                 assert!(max_frame >= 65536);
@@ -126,8 +126,18 @@ impl FakeCore {
 
 /// A client asking for `core` with the ticket of `key`.
 fn connect(addr: SocketAddr, core: CoreId, key: [u8; 32]) -> Result<Sock, Reason> {
+    connect_as(addr, core, key, None)
+}
+
+/// [`connect`] with a client that names its program.
+fn connect_as(
+    addr: SocketAddr,
+    core: CoreId,
+    key: [u8; 32],
+    program: Option<Program>,
+) -> Result<Sock, Reason> {
     let mut ws = open(addr, &connect_path(&core));
-    send(&mut ws, &ToRelay::Connect { version: VERSION, ticket: Ticket::of(&key) });
+    send(&mut ws, &ToRelay::Connect { version: VERSION, ticket: Ticket::of(&key), program });
     match recv(&mut ws) {
         FromRelay::Ready { .. } => Ok(ws),
         FromRelay::Refused { reason } => Err(reason),
@@ -252,7 +262,7 @@ fn a_login_needs_the_challenge_signed() {
     let mut control = open(r.addr(), CORE_PATH);
     let FromRelay::Challenge { .. } = recv(&mut control) else { panic!() };
     // signed some other challenge
-    send(&mut control, &me.login(&[0; 32], Vec::new()));
+    send(&mut control, &me.login(&[0; 32], Vec::new(), None));
     assert_eq!(recv(&mut control), FromRelay::Refused { reason: Reason::Signature });
 }
 
@@ -567,7 +577,10 @@ fn behind_a_proxy_the_last_forwarded_line_counts() {
         let s = TcpStream::connect(addr).unwrap();
         s.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
         let (mut ws, _) = tungstenite::client(req, s).unwrap();
-        send(&mut ws, &ToRelay::Connect { version: VERSION, ticket: Ticket::of(&OTHER_KEY) });
+        send(
+            &mut ws,
+            &ToRelay::Connect { version: VERSION, ticket: Ticket::of(&OTHER_KEY), program: None },
+        );
         match recv(&mut ws) {
             FromRelay::Refused { reason } => reason,
             m => panic!("unexpected {m:?}"),
@@ -819,4 +832,110 @@ fn a_relay_without_a_service_account_passes_no_notifications_on() {
     // one all the same: passed over, the core stays
     notify(&mut core, "device", vec![1]);
     let _ = pair(r.addr(), &mut core, KEY);
+}
+
+/// The lines of the log; every relay of these tests writes into it.
+static LOG: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+struct Lines;
+
+fn listen_to_the_log() {
+    // (the first of the tests that read it)
+    let _ = log::set_logger(&Lines);
+    log::set_max_level(log::LevelFilter::Info);
+}
+
+impl log::Log for Lines {
+    fn enabled(&self, _: &log::Metadata) -> bool {
+        true
+    }
+
+    fn log(&self, r: &log::Record) {
+        LOG.lock().unwrap().push(r.args().to_string());
+    }
+
+    fn flush(&self) {}
+}
+
+/// Sessions that do not begin as Paxon's are named in the log, once each, and go on.
+#[test]
+fn sessions_of_other_software_are_logged() {
+    listen_to_the_log();
+    let r = relay(quick());
+    let mut core = FakeCore::login(r.addr(), 0x77, &[KEY]).unwrap();
+    let of_core = format!("of core {} is not of Paxon", core.id().short());
+    let prelude = |role| proto::Prelude::new(role).to_bytes().to_vec();
+    let paxon = (prelude(proto::Role::Desktop), prelude(proto::Role::Core));
+    let other = (b"GET / HTTP/1.1".to_vec(), b"HTTP/1.1 200 OK".to_vec());
+    for ((ask, answer), logged) in [(paxon, 0), (other, 1)] {
+        let (mut c, mut d) = pair(r.addr(), &mut core, KEY);
+        for _ in 0..2 {
+            c.send(Message::Binary(ask.clone().into())).unwrap();
+            assert_eq!(recv_bytes(&mut d), ask);
+            d.send(Message::Binary(answer.clone().into())).unwrap();
+            assert_eq!(recv_bytes(&mut c), answer);
+        }
+        let lines = LOG.lock().unwrap().clone();
+        assert_eq!(lines.iter().filter(|l| l.contains(&of_core)).count(), logged);
+    }
+    r.stop();
+    let lines = LOG.lock().unwrap().clone();
+    let counted = "2 sessions, 90 bytes, 0 refused, 0 notifications, 1 sessions not of Paxon";
+    assert!(lines.iter().any(|l| l.ends_with(counted)), "{lines:?}");
+}
+
+/// The programs of cores and clients stand in the log: release builds, others, none named.
+#[test]
+fn programs_are_logged_and_counted() {
+    listen_to_the_log();
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("keys");
+    std::fs::write(&file, format!("{}\n", "5c".repeat(32))).unwrap();
+    let builds = BuildSettings { key_file: file.to_str().unwrap().into() };
+    let listen = "127.0.0.1:0".into();
+    let r = spawn(Settings { listen, limits: quick(), builds, ..Settings::default() }).unwrap();
+    let build = BuildKey::parse(&"5c".repeat(32)).unwrap();
+
+    // the core: a release build
+    let me = Identity::from_seed([0x78; 32]);
+    let id = me.core_id();
+    let mut control = open(r.addr(), CORE_PATH);
+    let FromRelay::Challenge { nonce, .. } = recv(&mut control) else { panic!("no challenge") };
+    let bound = Bound::Login { key: &me.public(), nonce: &nonce };
+    let program = Program::new("Paxon NT", "4.0.4070", Some(&build), bound);
+    send(&mut control, &me.login(&nonce, hashes(&[KEY]), Some(program)));
+    assert!(matches!(recv(&mut control), FromRelay::LoggedIn { .. }));
+    let mut core = FakeCore { me, control, push: false };
+
+    let ticket = Ticket::of(&KEY);
+    let bound = Bound::Connect { core: &id, ticket: &ticket };
+    let clients = [
+        (
+            Some(Program::new("Paxon NT", "4.0.4070", Some(&build), bound)),
+            "Paxon NT 4.0.4070 (release build)",
+        ),
+        (
+            Some(Program::new("Paxon NT", "4.0.4070", None, bound)),
+            "Paxon NT 4.0.4070 (not a release build)",
+        ),
+        (Some(Program::new("Fork", "1", None, bound)), "Fork 1 (not Paxon)"),
+        (None, "program not named"),
+    ];
+    let named = clients.map(|(program, named)| {
+        let addr = r.addr();
+        let client = thread::spawn(move || connect_as(addr, id, KEY, program).unwrap());
+        let _data = core.accept(addr);
+        client.join().unwrap();
+        named
+    });
+    r.stop();
+    let lines = LOG.lock().unwrap().clone();
+    let has = |end: String| assert!(lines.iter().any(|l| l.ends_with(&end)), "{end}: {lines:?}");
+    has(format!("core {} logged in, Paxon NT 4.0.4070 (release build)", id.short()));
+    for n in named {
+        has(format!("of core {}: client {n}", id.short()));
+    }
+    has("cores 1 release, 0 unsealed, 0 other, 0 not named; \
+         clients 1 release, 1 unsealed, 1 other, 1 not named"
+        .into());
 }

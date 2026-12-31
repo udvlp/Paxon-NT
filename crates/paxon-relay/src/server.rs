@@ -11,6 +11,8 @@
 //! memory, for as long as their window lasts.
 
 mod limits;
+mod opening;
+mod programs;
 mod push;
 
 use std::collections::{HashMap, HashSet};
@@ -38,12 +40,14 @@ use tokio_tungstenite::tungstenite::protocol::{Message, WebSocketConfig};
 
 pub use limits::Limits;
 use limits::{IpEntry, IpKey, Throttle};
+pub use programs::BuildSettings;
+use programs::{Builds, Counts};
 pub use push::PushSettings;
 use push::{Notification, PER_CORE, Pusher};
 
 use crate::protocol::{
-    CORE_PATH, CoreId, FromRelay, MAX_PUSH, Nonce, Reason, SessionId, TicketHash, ToRelay, VERSION,
-    close, decode, encode, nonce, verify_login, verify_session,
+    Bound, CORE_PATH, CoreId, FromRelay, MAX_PUSH, Nonce, Reason, SessionId, TicketHash, ToRelay,
+    VERSION, close, decode, encode, nonce, verify_login, verify_session,
 };
 
 /// The relay's settings: the command line and the settings file (TOML).
@@ -58,6 +62,8 @@ pub struct Settings {
     pub limits: Limits,
     /// Access to the push service for the notifications of the app; without it there are none.
     pub push: PushSettings,
+    /// The keys by which release builds are told from others.
+    pub builds: BuildSettings,
 }
 
 impl Default for Settings {
@@ -67,6 +73,7 @@ impl Default for Settings {
             trust_proxy: false,
             limits: Limits::default(),
             push: PushSettings::default(),
+            builds: BuildSettings::default(),
         }
     }
 }
@@ -130,7 +137,11 @@ struct Stats {
     sessions: AtomicU64,
     bytes: AtomicU64,
     refused: AtomicU64,
+    foreign: AtomicU64,
     pushes: AtomicU64,
+    /// The programs of the logins and of the clients' sessions.
+    cores_programs: Counts,
+    clients_programs: Counts,
 }
 
 struct Shared {
@@ -139,6 +150,7 @@ struct Shared {
     state: Mutex<State>,
     stats: Stats,
     pusher: Option<Pusher>,
+    builds: Builds,
 }
 
 fn ms(v: u64) -> Duration {
@@ -429,12 +441,17 @@ pub async fn serve(
     if pusher.is_some() {
         info!("notifications are passed on");
     }
+    let builds = Builds::new(&settings.builds).map_err(io::Error::other)?;
+    if builds.known() {
+        info!("release builds are told from others");
+    }
     let shared = Arc::new(Shared {
         limits: settings.limits.clone(),
         trust_proxy: settings.trust_proxy,
         state: Mutex::default(),
         stats: Stats::default(),
         pusher,
+        builds,
     });
     let permits = Arc::new(Semaphore::new(settings.limits.connections));
     // connections per address that have not yet said what they want (behind a proxy, from
@@ -497,12 +514,18 @@ fn report(shared: &Shared) {
     let s = &shared.stats;
     info!(
         "{cores} cores, {sessions} sessions; since the start {} logins, {} sessions, {} bytes, \
-         {} refused, {} notifications",
+         {} refused, {} notifications, {} sessions not of Paxon",
         s.logins.load(Ordering::Relaxed),
         s.sessions.load(Ordering::Relaxed),
         s.bytes.load(Ordering::Relaxed),
         s.refused.load(Ordering::Relaxed),
         s.pushes.load(Ordering::Relaxed),
+        s.foreign.load(Ordering::Relaxed),
+    );
+    info!(
+        "programs since the start: cores {}; clients {}",
+        s.cores_programs.text(),
+        s.clients_programs.text()
     );
 }
 
@@ -834,7 +857,7 @@ async fn core(shared: &Shared, mut ws: Ws, ip: IpKey, open: Option<Opening>) {
     if !send(shared, &mut ws, &FromRelay::Challenge { version: VERSION, nonce: challenge }).await {
         return;
     }
-    let Some(ToRelay::Login { version, key, signature, tickets }) =
+    let Some(ToRelay::Login { version, key, signature, tickets, program }) =
         first(shared, &mut ws, open).await
     else {
         return refuse(shared, ws, Reason::Protocol).await;
@@ -848,7 +871,10 @@ async fn core(shared: &Shared, mut ws: Ws, ip: IpKey, open: Option<Opening>) {
         Err(r) => return refuse(shared, ws, r).await,
     };
     shared.stats.logins.fetch_add(1, Ordering::Relaxed);
-    info!("core {} logged in", id.short());
+    let bound = Bound::Login { key: &key, nonce: &challenge };
+    let (origin, program) = shared.builds.of(program.as_ref(), bound);
+    shared.stats.cores_programs.count(origin);
+    info!("core {} logged in, {program}", id.short());
     let mut code = None;
     let push = shared.pusher.is_some();
     if send(shared, &mut ws, &FromRelay::LoggedIn { max_frame: max_frame(shared), push }).await {
@@ -915,7 +941,8 @@ async fn control(
 
 /// A client asking for its core.
 async fn client(shared: &Shared, mut ws: Ws, ip: IpKey, open: Option<Opening>, core: CoreId) {
-    let Some(ToRelay::Connect { version, ticket }) = first(shared, &mut ws, open).await else {
+    let Some(ToRelay::Connect { version, ticket, program }) = first(shared, &mut ws, open).await
+    else {
         return refuse(shared, ws, Reason::Protocol).await;
     };
     if version == 0 {
@@ -935,6 +962,10 @@ async fn client(shared: &Shared, mut ws: Ws, ip: IpKey, open: Option<Opening>, c
         let reason = if revoked { Reason::Ticket } else { Reason::Unreachable };
         return refuse(shared, ws, reason).await;
     };
+    let bound = Bound::Connect { core: &core, ticket: &ticket };
+    let (origin, program) = shared.builds.of(program.as_ref(), bound);
+    shared.stats.clients_programs.count(origin);
+    info!("session {} of core {}: client {program}", session.short(), core.short());
     pipe(shared, session, core, ws, core_ws, &mut kill).await;
     shared.end_session(session);
 }
@@ -979,16 +1010,35 @@ enum Stop {
 /// Without it empty ones would pass without any limit.
 const MESSAGE_COST: usize = 64;
 
-/// Passes binary messages from `from` to `to`.
-async fn forward(
-    shared: &Shared,
+/// A session that runs, for both directions.
+struct Passing<'a> {
+    shared: &'a Shared,
+    session: SessionId,
     core: CoreId,
+    start: Instant,
+    /// When the last message passed, in milliseconds since `start`.
+    last: AtomicU64,
+    opening: opening::Opening,
+}
+
+impl Passing<'_> {
+    /// Another program uses the relay for data of its own: counted and logged, not ended.
+    fn foreign(&self) {
+        self.shared.stats.foreign.fetch_add(1, Ordering::Relaxed);
+        warn!("session {} of core {} is not of Paxon", self.session.short(), self.core.short());
+    }
+}
+
+/// Passes binary messages from `from` (the client: `from_client`, or the core) to `to`.
+async fn forward(
+    passing: &Passing<'_>,
+    from_client: bool,
     from: &mut SplitStream<Ws>,
     to: &mut SplitSink<Ws, Message>,
     throttle: &mut Throttle,
-    last: &AtomicU64,
-    start: Instant,
 ) -> Stop {
+    let Passing { shared, core, start, last, opening, .. } = passing;
+    let mut first = true;
     loop {
         let m = match from.next().await {
             Some(Ok(m)) => m,
@@ -999,14 +1049,25 @@ async fn forward(
             Message::Binary(b) => (b.len(), Some(b)),
             Message::Ping(b) | Message::Pong(b) => (b.len(), None),
             Message::Close(_) => return Stop::SourceGone,
-            Message::Text(_) => return Stop::Protocol,
+            Message::Text(_) => {
+                if opening.foreign() {
+                    passing.foreign();
+                }
+                return Stop::Protocol;
+            }
             Message::Frame(_) => continue,
         };
+        if let Some(b) = &passed_on
+            && std::mem::take(&mut first)
+            && opening.first(from_client, b)
+        {
+            passing.foreign();
+        }
         let now = Instant::now();
         if passed_on.is_some() {
-            last.store(now.duration_since(start).as_millis() as u64, Ordering::Relaxed);
+            last.store(now.duration_since(*start).as_millis() as u64, Ordering::Relaxed);
         }
-        if !shared.charge(core, bytes) {
+        if !shared.charge(*core, bytes) {
             return Stop::Quota;
         }
         let wait = throttle.take(bytes + MESSAGE_COST, now);
@@ -1063,21 +1124,22 @@ async fn pipe(
     info!("session {} of core {} started", session.short(), core.short());
     let l = &shared.limits;
     let start = Instant::now();
-    let last = AtomicU64::new(0);
+    let opening = opening::Opening::default();
+    let passing = Passing { shared, session, core, start, last: AtomicU64::new(0), opening };
     let mut up = Throttle::new(l.session_bytes_per_second, l.max_frame, start);
     let mut down = Throttle::new(l.session_bytes_per_second, l.max_frame, start);
     let (mut a_tx, mut a_rx) = a.split();
     let (mut b_tx, mut b_rx) = b.split();
     let (to_a, to_b) = tokio::select! {
-        s = forward(shared, core, &mut a_rx, &mut b_tx, &mut up, &last, start) => codes(s, true),
-        s = forward(shared, core, &mut b_rx, &mut a_tx, &mut down, &last, start) => {
-            codes(s, false)
-        }
+        s = forward(&passing, true, &mut a_rx, &mut b_tx, &mut up) => codes(s, true),
+        s = forward(&passing, false, &mut b_rx, &mut a_tx, &mut down) => codes(s, false),
         _ = kill.changed() => {
             let code = kill.borrow().unwrap_or(close::PEER_GONE);
             (Some(code), Some(code))
         }
-        _ = idle(&last, start, ms(l.session_idle_ms)) => (Some(close::IDLE), Some(close::IDLE)),
+        _ = idle(&passing.last, start, ms(l.session_idle_ms)) => {
+            (Some(close::IDLE), Some(close::IDLE))
+        }
     };
     let one_second = Duration::from_secs(1);
     for (tx, code) in [(&mut a_tx, to_a), (&mut b_tx, to_b)] {

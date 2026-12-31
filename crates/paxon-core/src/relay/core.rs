@@ -19,7 +19,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use paxon_relay::protocol::{
-    CORE_PATH, FromRelay, Identity, SessionId, Ticket, TicketHash, ToRelay, session_path,
+    Bound, CORE_PATH, FromRelay, Identity, SessionId, Ticket, TicketHash, ToRelay, session_path,
 };
 use tungstenite::protocol::Message;
 
@@ -33,6 +33,7 @@ use paxon_link::relay::client::{
 };
 use paxon_link::relay::fits;
 use paxon_link::relay::key::{core_id, identity, identity_path};
+use paxon_link::relay::program::program;
 use paxon_link::relay::wait::{Bell, Socket};
 use paxon_link::transport::HANDSHAKE;
 
@@ -225,7 +226,8 @@ fn control(
     let mut known = tickets(&parts.clients)?;
     // (told once)
     let mut unread = false;
-    send(&mut ws, &me.login(&nonce, known.clone()))?;
+    let program = program(Bound::Login { key: &me.public(), nonce: &nonce });
+    send(&mut ws, &me.login(&nonce, known.clone(), Some(program)))?;
     let push = match answer(&mut ws)? {
         FromRelay::LoggedIn { push, .. } => push,
         m => return Err(unexpected(&m)),
@@ -381,7 +383,8 @@ mod tests {
         tcp.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
         let mut relay = tungstenite::accept(tcp).unwrap();
         tell(&mut relay, &FromRelay::Challenge { version: VERSION, nonce: [1; 32] });
-        assert!(matches!(told(&mut relay), ToRelay::Login { .. }));
+        let ToRelay::Login { program: Some(p), .. } = told(&mut relay) else { panic!("no login") };
+        assert_eq!((p.name.as_str(), p.version.as_str()), ("Paxon NT", env!("CARGO_PKG_VERSION")));
         tell(&mut relay, &FromRelay::LoggedIn { max_frame: 1 << 20, push: true });
         relay
     }

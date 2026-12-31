@@ -17,7 +17,7 @@ use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 use paxcore::{Command, Waker};
-use paxon_relay::protocol::{self, FromRelay, Ticket, ToRelay, connect_path};
+use paxon_relay::protocol::{self, FromRelay, connect_path};
 use portable::time::Instant;
 use proto::client::{Greeted, Handshake, Packer, Progress, Unpacker};
 use proto::{Hello, Role, ToCore};
@@ -46,8 +46,8 @@ struct Opened {
 
 /// How far a connection is.
 enum Stage {
-    /// The WebSocket opens, the relay answers (`ticket`), or the handshake with the core runs.
-    Making { ticket: Option<Ticket>, handshake: Option<Handshake>, done: Option<Done> },
+    /// The WebSocket opens, the relay answers (`ask`: what it is sent first), or the handshake with the core runs.
+    Making { ask: Option<Vec<u8>>, handshake: Option<Handshake>, done: Option<Done> },
     /// `again`: made again, not yet resumed or new ([`Shared::came`]).
     Open { packer: Packer, unpacker: Unpacker, shared: Weak<Shared>, again: bool },
 }
@@ -184,7 +184,8 @@ impl Close for Ending {
 struct Way {
     url: String,
     at: String,
-    ticket: Option<Ticket>,
+    /// The first message, to a relay.
+    ask: Option<Vec<u8>>,
 }
 
 /// The ways to `target`, the first first.
@@ -203,13 +204,13 @@ fn ways(
         _ => None,
     };
     if let Some(url) = direct {
-        ways.push(Way { url, at: shown(address_text), ticket: None });
+        ways.push(Way { url, at: shown(address_text), ask: None });
     }
     if let Some((url, core)) = relay {
         ways.push(Way {
             url: format!("{}{}", url.trim().trim_end_matches('/'), connect_path(core)),
             at: format!("relay {}", short_url(url)),
-            ticket: Some(Ticket::of(key.as_bytes())),
+            ask: Some(protocol::encode(&crate::relay::program::connect(core, key))),
         });
     }
     ways
@@ -281,8 +282,8 @@ fn begin(way: Way, key: (String, proto::Key), done: Done) {
     let line = Line {
         ws,
         _handlers: vec![opened, message, closed],
-        relay: way.ticket.is_some(),
-        stage: Stage::Making { ticket: way.ticket, handshake: None, done: Some(done) },
+        relay: way.ask.is_some(),
+        stage: Stage::Making { ask: way.ask, handshake: None, done: Some(done) },
         key,
         hello: hello(),
         at: way.at,
@@ -297,9 +298,9 @@ fn opened(id: u64) {
     let greeted = with(id, |l| {
         l.heard = Instant::now();
         match &l.stage {
-            Stage::Making { ticket: Some(ticket), .. } => {
-                let connect = ToRelay::Connect { version: protocol::VERSION, ticket: *ticket };
-                l.write(&[protocol::encode(&connect)]);
+            Stage::Making { ask: Some(ask), .. } => {
+                let ask = ask.clone();
+                l.write(&[ask]);
                 Ok(())
             }
             _ => l.greet(),
@@ -367,8 +368,8 @@ impl Line {
                     Err(e) => Came::Event(shared, Err(e)),
                 }
             }
-            Stage::Making { ticket: ticket @ Some(_), .. } => {
-                *ticket = None;
+            Stage::Making { ask: ask @ Some(_), .. } => {
+                *ask = None;
                 let refused = match protocol::decode::<FromRelay>(bytes) {
                     Some(FromRelay::Ready { max_frame }) => crate::relay::fits(max_frame).err(),
                     Some(FromRelay::Refused { reason }) => Some(format!("refused: {reason}")),

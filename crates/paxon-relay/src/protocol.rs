@@ -21,6 +21,9 @@
 //!
 //! A refusal is [`FromRelay::Refused`], after which the relay closes the connection.
 //!
+//! Core and client name their program ([`Program`]), a release build with a [`Seal`]; an older
+//! one does not. The relay turns nobody away for it.
+//!
 //! A relay with access to a push service says so in [`FromRelay::LoggedIn`]; the core then
 //! sends [`ToRelay::Notify`] on its control connection for an app that is not connected. The
 //! content is encrypted with a key of the client ([`push_key`]): the relay and the push
@@ -29,7 +32,7 @@
 use std::fmt;
 use std::str::FromStr;
 
-use data_encoding::{BASE32_NOPAD, Encoding};
+use data_encoding::{BASE32_NOPAD, Encoding, HEXLOWER_PERMISSIVE};
 use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
 use hmac::{Hmac, KeyInit, Mac};
 use serde::{Deserialize, Serialize};
@@ -244,6 +247,95 @@ impl fmt::Debug for TicketHash {
     }
 }
 
+/// The key the builds of a release have and the relay knows: with it they seal the name of
+/// their program. It lies in every released program, so whoever takes it out of one can seal
+/// too: it tells builds apart, it protects nothing.
+#[derive(Clone, PartialEq, Eq)]
+pub struct BuildKey([u8; 32]);
+
+impl BuildKey {
+    /// Reads the key: 64 hexadecimal digits.
+    pub fn parse(text: &str) -> Option<BuildKey> {
+        let bytes = HEXLOWER_PERMISSIVE.decode(text.trim().as_bytes()).ok()?;
+        bytes.try_into().ok().map(BuildKey)
+    }
+}
+
+impl fmt::Debug for BuildKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("BuildKey(…)")
+    }
+}
+
+/// What a [`Seal`] is made for: it holds for this login or this client at this core only, so
+/// that one seen elsewhere is of no use.
+#[derive(Clone, Copy, Debug)]
+pub enum Bound<'a> {
+    /// The login of the core with the public key `key` for the challenge `nonce`.
+    Login { key: &'a [u8; 32], nonce: &'a Nonce },
+    /// The client with `ticket` asking for `core`.
+    Connect { core: &'a CoreId, ticket: &'a Ticket },
+}
+
+/// `HMAC-SHA256(build key, "paxon-relay program\0" | "login\0" key nonce or "connect\0" core
+/// ticket | length of the name (u32 BE), name, version)`.
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Seal(#[serde(with = "serde_bytes")] [u8; 32]);
+
+impl fmt::Debug for Seal {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Seal(…)")
+    }
+}
+
+/// The program of a core or client, as it names itself.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Program {
+    /// "Paxon NT"
+    pub name: String,
+    /// "4.0.4070"
+    pub version: String,
+    /// Only a release build has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seal: Option<Seal>,
+}
+
+impl Program {
+    /// The program `name` in `version`, sealed for `bound` with `key` if the build has one.
+    pub fn new(name: &str, version: &str, key: Option<&BuildKey>, bound: Bound<'_>) -> Program {
+        let mut p = Program { name: name.into(), version: version.into(), seal: None };
+        p.seal = key.map(|k| Seal(p.mac(k, bound).finalize().into_bytes().into()));
+        p
+    }
+
+    /// Whether it is sealed for `bound` with `key`.
+    pub fn sealed(&self, key: &BuildKey, bound: Bound<'_>) -> bool {
+        self.seal.is_some_and(|s| self.mac(key, bound).verify_slice(&s.0).is_ok())
+    }
+
+    fn mac(&self, key: &BuildKey, bound: Bound<'_>) -> Hmac<Sha256> {
+        let mut mac = Hmac::<Sha256>::new_from_slice(&key.0).expect("HMAC takes any key length");
+        mac.update(b"paxon-relay program\0");
+        match bound {
+            Bound::Login { key, nonce } => {
+                mac.update(b"login\0");
+                mac.update(key);
+                mac.update(nonce);
+            }
+            Bound::Connect { core, ticket } => {
+                mac.update(b"connect\0");
+                mac.update(core.as_bytes());
+                mac.update(ticket.as_bytes());
+            }
+        }
+        mac.update(&(self.name.len() as u32).to_be_bytes());
+        mac.update(self.name.as_bytes());
+        mac.update(self.version.as_bytes());
+        mac
+    }
+}
+
 /// A random number of the relay that the core signs.
 pub type Nonce = [u8; 32];
 
@@ -305,13 +397,20 @@ impl Identity {
         self.0.sign(&session_text(session, nonce)).to_bytes()
     }
 
-    /// The control connection's login.
-    pub fn login(&self, nonce: &Nonce, tickets: Vec<TicketHash>) -> ToRelay {
+    /// The control connection's login; `program` names the core's program for it
+    /// ([`Bound::Login`]).
+    pub fn login(
+        &self,
+        nonce: &Nonce,
+        tickets: Vec<TicketHash>,
+        program: Option<Program>,
+    ) -> ToRelay {
         ToRelay::Login {
             version: VERSION,
             key: self.public(),
             signature: self.sign_login(nonce),
             tickets,
+            program,
         }
     }
 
@@ -405,6 +504,9 @@ pub enum ToRelay {
         #[serde(with = "serde_bytes")]
         signature: [u8; 64],
         tickets: Vec<TicketHash>,
+        /// The core's program (None: not told, before 4.0.4070).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        program: Option<Program>,
     },
     /// Core, control connection: the tickets now (all of them).
     Tickets { tickets: Vec<TicketHash> },
@@ -417,7 +519,13 @@ pub enum ToRelay {
         signature: [u8; 64],
     },
     /// Client: asks for the core of the path.
-    Connect { version: u16, ticket: Ticket },
+    Connect {
+        version: u16,
+        ticket: Ticket,
+        /// The client's program (None: not told, before 4.0.4070).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        program: Option<Program>,
+    },
     /// Core, control connection: a notification for the app of a client that is not
     /// connected, only to a relay that names `push` in [`FromRelay::LoggedIn`]. `platform`:
     /// "android" or "ios"; `token`: the device at the push service; `payload`: the content,
@@ -524,6 +632,53 @@ mod tests {
         assert_ne!(k, push_key(&[2; 32]));
         assert_ne!(k, [1; 32]);
         assert_ne!(&k, Ticket::of(&[1; 32]).as_bytes());
+    }
+
+    #[test]
+    fn a_seal_holds_for_its_connection_only() {
+        let key = BuildKey::parse(&format!(" {}\r\n", "aB".repeat(32))).unwrap();
+        for bad in ["", "ab", &"g0".repeat(32), &"ab".repeat(33)] {
+            assert_eq!(BuildKey::parse(bad), None);
+        }
+        let other = BuildKey::parse(&"ac".repeat(32)).unwrap();
+        let (core, ticket) = (Identity::from_seed([1; 32]), Ticket::of(&[2; 32]));
+        let (id, public, nonce) = (core.core_id(), core.public(), [3; 32]);
+        let login = Bound::Login { key: &public, nonce: &nonce };
+        let connect = Bound::Connect { core: &id, ticket: &ticket };
+        for (bound, not) in [(login, connect), (connect, login)] {
+            let p = Program::new("Paxon NT", "4.0.4070", Some(&key), bound);
+            assert!(p.sealed(&key, bound));
+            assert!(!p.sealed(&other, bound));
+            assert!(!p.sealed(&key, not));
+            // another name with the seal of this one, also with the same letters in all
+            assert!(!Program { name: "Fork".into(), ..p.clone() }.sealed(&key, bound));
+            let moved = Program { name: "Paxon NT4".into(), version: ".0.4070".into(), ..p };
+            assert!(!moved.sealed(&key, bound));
+            assert!(!Program::new("Paxon NT", "4.0.4070", None, bound).sealed(&key, bound));
+        }
+        let next = Bound::Login { key: &public, nonce: &[4; 32] };
+        assert!(!Program::new("Paxon NT", "4.0.4070", Some(&key), login).sealed(&key, next));
+        let bound = Bound::Connect { core: &id, ticket: &Ticket::of(&[5; 32]) };
+        assert!(!Program::new("Paxon NT", "4.0.4070", Some(&key), connect).sealed(&key, bound));
+    }
+
+    /// A relay of before passes the program over, and one that names none says what it said.
+    #[test]
+    fn a_relay_of_before_reads_a_client_that_names_its_program() {
+        #[derive(Debug, PartialEq, Serialize, Deserialize)]
+        #[serde(tag = "t")]
+        enum Before {
+            Connect { version: u16, ticket: Ticket },
+        }
+        let ticket = Ticket::of(&[1; 32]);
+        let id = Identity::from_seed([1; 32]).core_id();
+        let bound = Bound::Connect { core: &id, ticket: &ticket };
+        let program = Some(Program::new("Paxon NT", "4.0.4070", None, bound));
+        let before = Before::Connect { version: 1, ticket };
+        let now = encode(&ToRelay::Connect { version: 1, ticket, program });
+        assert_eq!(decode::<Before>(&now).as_ref(), Some(&before));
+        let silent = ToRelay::Connect { version: 1, ticket, program: None };
+        assert_eq!(encode(&silent), encode(&before));
     }
 
     #[test]

@@ -2878,6 +2878,7 @@ dependencies = [
  "hmac",
  "jiff",
  "log",
+ "proto",
  "ring",
  "rustls",
  "serde",

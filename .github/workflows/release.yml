@@ -108,6 +108,8 @@ jobs:
 
   # The programs are compiled in jobs of their own, beside each other and the checks, and without
   # the signing secrets; `build-windows` and `build-macos` pack and sign what these hand over.
+  # PAXON_BUILD_KEY goes into the programs: by it a relay tells release builds from others
+  # (packaging/relay/README.md, "Programs"). Without the secret they have none.
   compile-windows:
     name: Build (Windows ${{ matrix.name }})
     needs: [version]
@@ -139,6 +141,8 @@ jobs:
           toolchain: stable
           targets: x86_64-pc-windows-msvc,i686-pc-windows-msvc
       - name: Build
+        env:
+          PAXON_BUILD_KEY: ${{ secrets.PAXON_BUILD_KEY }}
         run: ${{ matrix.build }}
       # As a tar file, which keeps their folders below target/.
       - name: Hand the programs over
@@ -383,6 +387,8 @@ jobs:
           toolchain: stable
           targets: ${{ matrix.arch }}-apple-darwin
       - name: Build
+        env:
+          PAXON_BUILD_KEY: ${{ secrets.PAXON_BUILD_KEY }}
         run: cargo build --profile dist --locked -p paxon -p paxon-core -p paxon-shared --features paxon/shared,paxon-core/shared --target "$TARGET"
       # As a tar file, which keeps their folder and mode.
       - name: Hand the programs over
@@ -579,6 +585,8 @@ jobs:
           toolchain: stable
 
       - name: Build
+        env:
+          PAXON_BUILD_KEY: ${{ secrets.PAXON_BUILD_KEY }}
         run: cargo build --profile dist --locked -p paxon -p paxon-core --features services/audio
 
       - name: Package for Linux
@@ -722,6 +730,8 @@ jobs:
           targets: i686-unknown-linux-gnu
 
       - name: Build
+        env:
+          PAXON_BUILD_KEY: ${{ secrets.PAXON_BUILD_KEY }}
         run: cargo build --profile dist --locked -p paxon -p paxon-core --features services/audio --target "$TARGET"
 
       - name: Package for Linux
@@ -783,6 +793,8 @@ jobs:
           targets: armv7-unknown-linux-gnueabihf
 
       - name: Build
+        env:
+          PAXON_BUILD_KEY: ${{ secrets.PAXON_BUILD_KEY }}
         run: cargo build --profile dist --locked -p paxon -p paxon-core --features services/audio --target "$TARGET"
 
       - name: Package for Linux

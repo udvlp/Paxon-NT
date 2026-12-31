@@ -11,12 +11,11 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender, TryRecvError
 use std::sync::{Arc, OnceLock};
 use std::thread;
 
-use paxon_relay::protocol::{
-    CoreId, FromRelay, Ticket, ToRelay, VERSION, connect_path, decode, encode,
-};
+use paxon_relay::protocol::{CoreId, FromRelay, ToRelay, connect_path, decode, encode};
 use proto::wire::{ReadMessage, WriteMessage};
 use tungstenite::protocol::Message;
 
+use super::program;
 use super::wait::{Bell, Socket};
 use super::{fits, parse_url};
 use crate::transport::{Close, Reader, Transport};
@@ -281,7 +280,7 @@ pub fn client(
     deadline: Duration,
 ) -> Result<Transport, String> {
     let mut ws = open(url, &connect_path(core))?;
-    send(&mut ws, &ToRelay::Connect { version: VERSION, ticket: Ticket::of(key.as_bytes()) })?;
+    send(&mut ws, &program::connect(core, key))?;
     match answer(&mut ws)? {
         FromRelay::Ready { max_frame } => fits(max_frame)?,
         m => return Err(unexpected(&m)),

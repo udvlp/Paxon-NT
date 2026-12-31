@@ -47,7 +47,8 @@ The connection is encrypted between window and core. The relay has no keys and c
 
 - the IP addresses of both computers,
 - the relay ID,
-- login and logout, start and duration of the sessions, and the amount of data.
+- login and logout, start and duration of the sessions, and the amount of data,
+- name and version of the programs on both sides, and whether they come from a release of Paxon.
 
 Whoever knows the relay ID can find out whether the core is logged in, but cannot reach it without a key. Details on the public relay are in
 its [privacy policy](https://paxon.app/en/privacy.html#relay).

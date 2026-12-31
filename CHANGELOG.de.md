@@ -65,6 +65,9 @@ neueste zuerst, wie in den (englischen) Release-Notizen auf GitHub
 - Fenster und Core komprimieren längere Nachrichten, bevor sie sie verschlüsseln: Über ein Relay
   ist der Text der Konsolen nach dem Verbinden schneller da. Beide brauchen diese Version, mit
   einer älteren geht alles wie bisher.
+- Fenster und Core nennen einem Relay ihren Namen und ihre Version, veröffentlichte Builds mit einem
+  Siegel: Das Relay unterscheidet in seinem Protokoll Forks und andere Builds von Veröffentlichungen.
+  Abgewiesen wird deshalb niemand.
 
 ## Paxon NT 4.0.4069 (Build 4069, 2026-12-30)
 

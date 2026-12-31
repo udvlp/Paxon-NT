@@ -46,13 +46,21 @@ export type ToRelay =
 			key: Uint8Array;
 			signature: Uint8Array;
 			tickets: TicketHash[];
+			/** The core's program (None: not told, before 4.0.4070). */
+			program?: Program | null;
 	  }
 	/** Core, control connection: the tickets now (all of them). */
 	| { t: 'Tickets'; tickets: TicketHash[] }
 	/** Core, data connection: takes the session of the path. */
 	| { t: 'Accept'; version: number; key: Uint8Array; signature: Uint8Array }
 	/** Client: asks for the core of the path. */
-	| { t: 'Connect'; version: number; ticket: Ticket }
+	| {
+			t: 'Connect';
+			version: number;
+			ticket: Ticket;
+			/** The client's program (None: not told, before 4.0.4070). */
+			program?: Program | null;
+	  }
 	/**
 	 * Core, control connection: a notification for the app of a client that is not
 	 * connected, only to a relay that names `push` in `FromRelay::LoggedIn`. `platform`:
@@ -66,11 +74,27 @@ export type ToRelay =
 /** SHA-256 of a `Ticket`: the relay knows only these. */
 export type TicketHash = Uint8Array;
 
+/** The program of a core or client, as it names itself. */
+export interface Program {
+	/** "Paxon NT" */
+	name: string;
+	/** "4.0.4070" */
+	version: string;
+	/** Only a release build has one. */
+	seal?: Seal | null;
+}
+
 /**
  * What a client shows the relay to reach its core: `HMAC-SHA256(client key,
  * "paxon-relay-ticket")`. It tells nothing about the key itself.
  */
 export type Ticket = Uint8Array;
+
+/**
+ * `HMAC-SHA256(build key, "paxon-relay program\0" | "login\0" key nonce or "connect\0" core
+ * ticket | length of the name (u32 BE), name, version)`.
+ */
+export type Seal = Uint8Array;
 
 /** The relay's messages to the core and the clients. */
 export type FromRelay =

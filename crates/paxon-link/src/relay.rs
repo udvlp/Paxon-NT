@@ -1,9 +1,11 @@
 //! The way through a relay (`paxon-relay`): a client's ([`client`]) and the key pair the core is
-//! known by there ([`key`]), waiting for a socket ([`wait`]). The core's own link to it is in `paxon-core`.
+//! known by there ([`key`]), the name of the program for it
+//! ([`program`]), waiting for a socket ([`wait`]). The core's own link to it is in `paxon-core`.
 
 #[cfg(not(target_family = "wasm"))]
 pub mod client;
 pub mod key;
+pub mod program;
 #[cfg(not(target_family = "wasm"))]
 pub mod wait;
 

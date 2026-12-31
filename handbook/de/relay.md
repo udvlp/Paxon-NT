@@ -48,7 +48,8 @@ Dateien lesen. Es verarbeitet:
 
 - die IP-Adressen beider Rechner,
 - die Relay-Kennung,
-- An- und Abmeldung, Beginn und Dauer der Sitzungen sowie die Datenmenge.
+- An- und Abmeldung, Beginn und Dauer der Sitzungen sowie die Datenmenge,
+- Name und Version der Programme auf beiden Seiten und ob sie aus einer Veröffentlichung von Paxon stammen.
 
 Wer die Relay-Kennung kennt, kann feststellen, ob der Core angemeldet ist, ihn ohne Schlüssel aber nicht erreichen. Einzelheiten zum
 öffentlichen Relay enthält dessen [Datenschutzerklärung](https://paxon.app/datenschutz.html#relay).

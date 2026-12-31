@@ -5,7 +5,8 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use paxon_relay::protocol::{
-    CoreId, FromRelay, Identity, Reason, SessionId, Ticket, ToRelay, VERSION, decode, encode,
+    Bound, BuildKey, CoreId, FromRelay, Identity, Program, Reason, SessionId, Ticket, ToRelay,
+    VERSION, decode, encode,
 };
 
 fn golden_file() -> PathBuf {
@@ -41,14 +42,22 @@ fn session() -> SessionId {
 fn samples() -> Vec<(&'static str, Vec<u8>)> {
     let me = core();
     let nonce = [0x33; 32];
-    let tickets = vec![Ticket::of(&CLIENT_KEY).hash()];
+    let ticket = Ticket::of(&CLIENT_KEY);
+    let tickets = vec![ticket.hash()];
+    let build = BuildKey::parse(&"66".repeat(32));
+    let program = |bound| Program::new("Paxon NT", "4.0.4070", build.as_ref(), bound);
+    let (public, id) = (me.public(), me.core_id());
+    let login = program(Bound::Login { key: &public, nonce: &nonce });
+    let connect = program(Bound::Connect { core: &id, ticket: &ticket });
     vec![
-        ("to-relay-login", encode(&me.login(&nonce, tickets.clone()))),
+        ("to-relay-login", encode(&me.login(&nonce, tickets.clone(), None))),
+        ("to-relay-login-program", encode(&me.login(&nonce, tickets.clone(), Some(login)))),
         ("to-relay-tickets", encode(&ToRelay::Tickets { tickets })),
         ("to-relay-accept", encode(&me.accept(&session(), &nonce))),
+        ("to-relay-connect", encode(&ToRelay::Connect { version: VERSION, ticket, program: None })),
         (
-            "to-relay-connect",
-            encode(&ToRelay::Connect { version: VERSION, ticket: Ticket::of(&CLIENT_KEY) }),
+            "to-relay-connect-program",
+            encode(&ToRelay::Connect { version: VERSION, ticket, program: Some(connect) }),
         ),
         (
             "to-relay-notify",
@@ -127,7 +136,9 @@ fn bytes_are_the_recorded_ones() {
 fn signatures_of_the_samples_hold() {
     let me = core();
     let nonce = [0x33; 32];
-    let ToRelay::Login { key, signature, .. } = me.login(&nonce, Vec::new()) else { panic!() };
+    let ToRelay::Login { key, signature, .. } = me.login(&nonce, Vec::new(), None) else {
+        panic!()
+    };
     assert!(paxon_relay::protocol::verify_login(&key, &nonce, &signature));
     let ToRelay::Accept { key, signature, .. } = me.accept(&session(), &nonce) else { panic!() };
     assert!(paxon_relay::protocol::verify_session(&key, &session(), &nonce, &signature));

@@ -36,7 +36,10 @@ jobs:
           echo "$WASM_BINDGEN_SHA256  $RUNNER_TEMP/wasm-bindgen.tar.gz" | sha256sum -c
           sudo tar -C /usr/local/bin --strip-components=1 -xzf "$RUNNER_TEMP/wasm-bindgen.tar.gz" "$name/wasm-bindgen"
 
+      # (the key by which a relay tells release builds from others, packaging/relay/README.md)
       - name: Package
+        env:
+          PAXON_BUILD_KEY: ${{ secrets.PAXON_BUILD_KEY }}
         run: bash packaging/web/build.sh
 
       # The archive holds the page that leads to the newest version, and that version.

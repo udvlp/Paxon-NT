@@ -30,3 +30,8 @@
 [push]
 # service_account = ""
 # endpoint = "https://fcm.googleapis.com"
+
+# Release builds of Paxon told from others in the log (see README.md): the file with their keys,
+# one a line. Only whoever makes the releases has it.
+[builds]
+# key_file = ""

@@ -97,9 +97,52 @@ service_account = "/run/credentials/paxon-relay.service/firebase.json"
 
 The log says `notifications are passed on` at the start, and why one was lost.
 
+## Programs
+
+Cores and clients from 4.0.4070 on name their program and version when they log in or connect; the
+log shows them:
+
+```
+core 34n5lz logged in, Paxon NT 4.0.4070 (release build)
+session ljnfws of core 34n5lz: client Paxon NT 4.0.4070 (not a release build)
+programs since the start: cores 5 release, 1 unsealed, 0 other, 3 not named; clients ...
+```
+
+- `release`: built by the release workflow of Paxon, which seals the name with a secret key.
+- `unsealed`: calls itself Paxon without the seal: built from the source by somebody else (also by
+  the PKGBUILD), or a fork that keeps the name.
+- `other`: has another name.
+- `not named`: Paxon before 4.0.4070 and the app.
+
+Nobody is turned away for it, and it proves nothing: the key lies in every released program, and
+whoever takes it out of one can seal as well.
+
+Only whoever makes the releases can tell `release` from `unsealed`. The key is 64 hexadecimal digits:
+the secret `PAXON_BUILD_KEY` of the GitHub repository, and a line of a file on the server, readable
+by root only, handed to the unit as a credential (`systemctl edit paxon-relay`):
+
+```
+[Service]
+LoadCredential=build-keys:/etc/paxon-relay-build-keys
+```
+
+and in `relay.toml`:
+
+```
+[builds]
+key_file = "/run/credentials/paxon-relay.service/build-keys"
+```
+
+For a new key add a line and change the secret; the old line stays as long as its releases are used.
+Without a key file the log shows names and versions only.
+
 ## Monitoring
 
 `GET /health` answers `ok`; `GET /` shows a plain page with the relay's version, other
 requests without a WebSocket upgrade get 404. The log (stderr, the journal) has connection
 events and, every hour, the counters; never contents and never addresses.
 `PAXON_RELAY_LOG=debug` adds the refusals.
+
+`session ... of core ... is not of Paxon` names a session that does not begin as Paxon's do (in
+clear text, `PXNT`): other software uses the relay for data of its own. The session goes on; the
+hourly line counts such sessions. Software that imitates this beginning is not recognised.
