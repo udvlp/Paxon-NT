@@ -7,6 +7,24 @@ Paxon, läuft jetzt aber unter Linux, macOS und Windows. Jede Version mit ihren 
 neueste zuerst, wie in den (englischen) Release-Notizen auf GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Paxon NT 4.0.4072 (Build 4072, 2026-12-31)
+
+Änderungen seit 4.0.4071.
+
+- Robust Packet: Bei gleicher Spitzenleistung (PEP) ist dein Signal mit R300 1,7 dB und mit R600
+  1,3 dB besser. Paxon begrenzt die Spitzen der Hüllkurve stärker, auf 4 dB über der mittleren
+  Leistung, und das Signal bleibt in seinem Kanal. Bei gleichem Pegel ist die mittlere Leistung rund
+  2 dB höher: Achte darauf, dass die ALC nicht regelt und der Sender das verträgt. Die Werte stammen
+  aus einer Simulation; mit WinRPR und Modems von SCS ist es noch nicht erprobt, Rückmeldungen sind
+  willkommen.
+- Robust Packet: Lange Pakete liest Paxon jetzt so weit hinunter wie kurze. 4.0.4071 gab viele davon
+  bei schwachem Signal auf, vor allem mit R600.
+- Robust Packet: Ein Paket, das nicht lesbar ist, hält das Soundmodem nicht mehr eine Sekunde oder
+  länger auf.
+- Robust Packet: Mit dem neuen Signal empfiehlt Paxon R600 bei Rauschen ab etwa -1 dB.
+- Berichtigt: Der für 4.0.4071 genannte Gewinn bei Fading gilt dort, wo ein Drittel bis die Hälfte der
+  Pakete verloren geht. Wo nur wenige verloren gehen, ist er klein.
+
 ## Paxon NT 4.0.4071 (Build 4071, 2026-12-31)
 
 Änderungen seit 4.0.4070.
