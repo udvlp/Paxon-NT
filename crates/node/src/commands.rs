@@ -71,8 +71,8 @@ impl Command {
 }
 
 /// The words with what HELP says of each, in the order of its list. Behind a word the letters
-/// that are enough for it: users know them from FlexNet, where "M" is MYCALL and "MH" MHEARD.
-/// The words of the mailbox and of the convers count only whole, for whoever has them in mind.
+/// that are enough for it. "M" is the mailbox, "MY" MYCALL and "MH" MHEARD; a node without a
+/// mailbox takes "M" for MYCALL, as FlexNet does ([`Command::without_mailbox`]).
 pub(crate) const WORDS: [Word<Command>; 41] = [
     Word::new(
         "CONNECT",
@@ -155,7 +155,7 @@ P T|P|W value port           TX delay, persistence, slot time\r",
         "BEACONS                      beacons of this node\r",
     ),
     Word::new("BAKEN", 2, Command::Beacons, ""),
-    Word::new("MYCALL", 1, Command::MyCall, "MYCALL                       calls of this node\r")
+    Word::new("MYCALL", 2, Command::MyCall, "MYCALL                       calls of this node\r")
         .sysop("MY call [low [high]]         calls of this node\r"),
     Word::new("VERSION", 1, Command::Version, "VERSION                      version\r"),
     Word::new(
@@ -174,10 +174,10 @@ P T|P|W value port           TX delay, persistence, slot time\r",
     Word::new("WHO", 3, Command::Users, ""),
     // (they are no commands without a mailbox)
     Word::new(
-        "MAIL",
-        2,
+        "MAILBOX",
+        1,
         Command::Mail,
-        "MAIL                         the mailbox: messages for others\r",
+        "MAILBOX                      the mailbox: messages for others\r",
     ),
     Word::new("BBS", 2, Command::Mail, ""),
     // the sysop's
@@ -231,6 +231,13 @@ impl Command {
             return Some(Command::Help);
         }
         airtext::find(&WORDS, &word).map(|w| w.command)
+    }
+
+    /// What `word` stands for at a node without a mailbox, where it would lead into one: "M" is
+    /// MYCALL there.
+    pub(crate) fn without_mailbox(word: &str) -> Option<Command> {
+        let word = word.strip_prefix('/').unwrap_or(word);
+        word.eq_ignore_ascii_case("M").then_some(Command::MyCall)
     }
 
     /// Whether no command of the sysop's own may have the name `word` (in capitals): the whole
@@ -764,8 +771,14 @@ mod tests {
     #[test]
     fn shortened_commands() {
         for (word, command) in [
-            ("m", Command::MyCall),
+            ("m", Command::Mail),
+            ("ma", Command::Mail),
+            ("mail", Command::Mail),
+            ("mailbox", Command::Mail),
+            ("my", Command::MyCall),
+            ("myc", Command::MyCall),
             ("mh", Command::Heard),
+            ("mhe", Command::Heard),
             ("h", Command::Help),
             ("?", Command::Help),
             ("a", Command::News),

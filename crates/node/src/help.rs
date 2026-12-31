@@ -53,7 +53,7 @@ them, /who shows who is there, /quit brings you back to this prompt.\r"
             }
             Command::Mail => {
                 "\
-MAIL                         the mailbox of this node\r\
+MAILBOX                      the mailbox of this node\r\
 Messages for a station or for everybody stay there until they are read. HELP\r\
 lists its commands, QUIT brings you back to this prompt.\r"
             }

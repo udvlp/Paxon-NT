@@ -305,7 +305,10 @@ impl Node {
 
     /// [`Command::find`], but for those of what the node does not have.
     pub(crate) fn find_command(&self, word: &str) -> Option<Command> {
-        Command::find(word).filter(|c| *c != Command::Mail || self.has_mailbox())
+        match Command::find(word)? {
+            Command::Mail if !self.has_mailbox() => Command::without_mailbox(word),
+            c => Some(c),
+        }
     }
 
     /// `C [port:]call [digipeaters]`, `C -ssid`. True: under way.

@@ -5,7 +5,7 @@ mailbox can be [attached](page:paxnet-local) just as well, even beside it.
 
 ## Access {#enter}
 
-`MAIL` at the prompt of the node leads into the mailbox, and so does `BBS`. If it has an SSID of its own, a connect to that is enough, at the
+`MAILBOX` at the prompt of the node leads into the mailbox, short `M` or `MAIL`, and so does `BBS`. If it has an SSID of its own, a connect to that is enough, at the
 prompt `C -7`.
 
 ```

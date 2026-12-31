@@ -5,7 +5,7 @@ die Ausgaben sind englisch. Eine andere Mailbox lässt sich ebenso [anschließen
 
 ## Zugang {#enter}
 
-`MAIL` am Prompt des Knotens führt in die Mailbox, `BBS` ebenso. Hat sie eine eigene SSID, genügt ein Connect dorthin, am Prompt `C -7`.
+`MAILBOX` am Prompt des Knotens führt in die Mailbox, kurz `M` oder `MAIL`, `BBS` ebenso. Hat sie eine eigene SSID, genügt ein Connect dorthin, am Prompt `C -7`.
 
 ```
 =>mail

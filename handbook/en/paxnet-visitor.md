@@ -6,7 +6,7 @@ Connect to the node as to any station. It answers with version, greeting and the
 
 ![A user at the prompt of PaxNet, onwards to DB0DEF](scene:paxnet-prompt)
 
-Commands can be shortened, upper and lower case are the same. Where several match: `C` = `CONNECT`, `D` = `DESTINATIONS`, `M` = `MYCALL`,
+Commands can be shortened, upper and lower case are the same. Where several match: `C` = `CONNECT`, `D` = `DESTINATIONS`, `M` = `MAILBOX` (without a mailbox `MYCALL`), `MY` = `MYCALL`, `MH` = `MHEARD`,
 `S` = `STAT`. An empty line brings the prompt back.
 
 ::: since 4.0.4070
@@ -154,7 +154,7 @@ data.
 ::: since 4.0.4069
 | Command | Output |
 |---|---|
-| `MAIL` | leads into the [mailbox](page:paxnet-mailbox) of the node, and so does `BBS` |
+| `MAILBOX` | leads into the [mailbox](page:paxnet-mailbox) of the node, and so does `BBS` |
 
 If it is switched off, the node answers `*** unknown command`.
 :::

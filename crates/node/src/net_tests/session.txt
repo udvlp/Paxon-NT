@@ -28,13 +28,13 @@ DL2BBB-7> h
 | Info                         about this node
 | Aktuell                      news
 | Beacons                      beacons of this node
-| Mycall                       calls of this node
+| MYcall                       calls of this node
 | Version                      version
 | WIDTH [n], CHARSET [name]    your screen, for the convers as well
 | SYsop                        the sysop logs in
 | Help command                 more about a command
 | Quit                         disconnect
-| MAil                         the mailbox: messages for others
+| Mailbox                      the mailbox: messages for others
 |
 : =>
 DL2BBB-7> help connect
@@ -356,13 +356,13 @@ DL1AAA> h
 | Info                         about this node
 | Aktuell                      news
 | Beacons                      beacons of this node
-| Mycall                       calls of this node
+| MYcall                       calls of this node
 | Version                      version
 | WIDTH [n], CHARSET [name]    your screen, for the convers as well
 | SYsop                        the sysop logs in
 | Help command                 more about a command
 | Quit                         disconnect
-| MAil                         the mailbox: messages for others
+| Mailbox                      the mailbox: messages for others
 |
 | Sysop:
 | L port call [digipeaters] [FLEXNET|NETROM|INP3|LOCAL] [number] [option]
@@ -372,7 +372,7 @@ DL1AAA> h
 | P N number port              another number for a port
 | P T|P|W value port           TX delay, persistence, slot time
 | Stat R                       counters of STAT and PARMS begin anew
-| My call [low [high]]         calls of this node
+| MY call [low [high]]         calls of this node
 | MOde [port [letters]]        - off, + on, a find neighbours, m DAMA master,
 |                              n NODES, k nodes only, p PaxNet only
 | MONitor [ports] [pattern]    frames as they come, an empty line ends it

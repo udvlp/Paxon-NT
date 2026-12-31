@@ -7,7 +7,7 @@ Connecte den Knoten wie jede Station. Er meldet sich mit Version, Begrüßung un
 ![Ein Benutzer am Prompt von PaxNet, weiter nach DB0DEF](scene:paxnet-prompt)
 
 Befehle lassen sich abkürzen, Groß- und Kleinschreibung ist gleichgültig. Bei Mehrdeutigkeit gilt: `C` = `CONNECT`, `D` =
-`DESTINATIONS`, `M` = `MYCALL`, `S` = `STAT`. Eine Leerzeile bringt den Prompt zurück.
+`DESTINATIONS`, `M` = `MAILBOX` (ohne Mailbox `MYCALL`), `MY` = `MYCALL`, `MH` = `MHEARD`, `S` = `STAT`. Eine Leerzeile bringt den Prompt zurück.
 
 ::: since 4.0.4070
 Prompt, [Convers](page:convers) und [Mailbox](page:paxnet-mailbox) antworten in derselben Form:
@@ -154,7 +154,7 @@ Befehle des Sysops erklärt der Knoten nur nach der Anmeldung.
 ::: since 4.0.4069
 | Befehl | Ausgabe |
 |---|---|
-| `MAIL` | führt in die [Mailbox](page:paxnet-mailbox) des Knotens, ebenso `BBS` |
+| `MAILBOX` | führt in die [Mailbox](page:paxnet-mailbox) des Knotens, ebenso `BBS` |
 
 Ist sie ausgeschaltet, antwortet der Knoten mit `*** unknown command`.
 :::
