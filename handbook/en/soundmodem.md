@@ -93,8 +93,9 @@ shows what it hands to the sound card, not the signal of the transmitter. With *
 
 ::: since 4.0.4070
 Robust Packet (RPR) by SCS carries AX.25 on HF in packets with an error correction of their own: eight carriers of 50 Bd each between 1290
-and 1710 Hz, with a convolutional code and an interleaver over the whole packet. In noise, a signal-to-noise ratio of about −5 dB (in 3 kHz)
-is enough for R300 and 1 dB for R600. Layer 2 remains AX.25.
+and 1710 Hz, with a convolutional code and an interleaver over the whole packet. Paxon decodes weak packets iteratively (turbo) and follows
+the phase of each carrier over all symbols. In noise, a signal-to-noise ratio of about −7.5 dB (in 3 kHz) is thus enough for R300 and −3 dB
+for R600. Layer 2 remains AX.25.
 
 | **Mode** | Net | Beacons, APRS and other UI frames |
 |---|---|---|

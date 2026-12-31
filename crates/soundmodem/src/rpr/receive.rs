@@ -7,11 +7,13 @@
 //! are turned gives the frequency exactly. From then on each symbol is taken once, at that time
 //! and frequency, which follows the signal. What looks like a preamble without a header after it
 //! is forgotten; several receptions may go on at once, so that a false one hides nothing.
+//! A packet that is damaged when it is decoded by its phase steps goes to the iterative decoder.
 
 use super::code::{
     Decoded, Header, WORD_BITS, best_word, coded_bits, decode, encode, first_header, preamble,
     second_header,
 };
+use super::iterate;
 use super::packet::unpack;
 use super::{BAUD, CARRIERS, Complex, FIRST, MIDDLE, ROLL_OFF, SPACING, SPAN, Speed, Speeds};
 use crate::decoders::Found;
@@ -68,7 +70,7 @@ const TRACK_GAIN: f32 = 0.02;
 /// phases of the bits than those of noise (0.64 at the slow speed, 0.90 at the fast one): the
 /// signal has gone, or it never was a packet. A fade does not last so long.
 const LOST_AFTER: f32 = 64.0;
-const LOST: [f32; 2] = [0.69, 0.912];
+const LOST: [f32; 2] = [0.67, 0.912];
 
 /// How regular the steps are with a signal that is hardly decoded, and with a clean one.
 const POOR: f32 = 0.64;
@@ -339,6 +341,12 @@ struct Reception {
     /// The bits of the data (positive: 0), and how long their steps were in all.
     bits: Vec<f32>,
     length: f32,
+    /// The filter's outputs since the preamble, once the header has come since its last symbol,
+    /// for the iterative decoder: each carrier `turned` so that its phase stays with a 0.
+    symbols: Vec<[Complex; CARRIERS]>,
+    turned: [Complex; CARRIERS],
+    /// The power of the noise in the header's.
+    noise: f32,
 }
 
 /// What became of a reception with a symbol.
@@ -368,6 +376,9 @@ impl Reception {
             steps: Vec::new(),
             bits: Vec::new(),
             length: 0.0,
+            symbols: Vec::new(),
+            turned: [Complex::turn(0.0); CARRIERS],
+            noise: 0.0,
         }
     }
 
@@ -395,12 +406,21 @@ impl Reception {
             }
             sum
         });
-        let Some(before) = self.last.replace(outputs) else { return Progress::More };
+        let Some(before) = self.last.replace(outputs) else {
+            self.symbols.push(outputs);
+            return Progress::More;
+        };
         // turned so that 0 points to the right
-        let steps: [Complex; CARRIERS] = std::array::from_fn(|k| {
-            let turns = (first + SPACING * k as f32) / BAUD as f32;
-            compressed(outputs[k] * before[k].conj() * Complex::turn(0.125 - turns)).0
+        let turns: [Complex; CARRIERS] = std::array::from_fn(|k| {
+            Complex::turn(0.125 - (first + SPACING * k as f32) / BAUD as f32)
         });
+        let steps: [Complex; CARRIERS] =
+            std::array::from_fn(|k| compressed(outputs[k] * before[k].conj() * turns[k]).0);
+        for (turned, turn) in self.turned.iter_mut().zip(turns) {
+            *turned = *turned * turn;
+            *turned = *turned * turned.abs().recip();
+        }
+        self.symbols.push(std::array::from_fn(|k| outputs[k] * self.turned[k]));
         match self.part {
             Part::Header(_) => {
                 self.steps.extend(steps);
@@ -444,6 +464,16 @@ impl Reception {
             sum += if super::code::word_bit(word, i) { s * -1.0 } else { s };
         }
         self.frequency += 0.5 * sum.turns() * BAUD as f32;
+        // the noise is what the steps do not have of the symbols' power
+        let bit = |i: usize| if super::code::word_bit(word, i) { -1.0 } else { 1.0 };
+        let steps = self.symbols.windows(2).flat_map(|s| {
+            std::array::from_fn::<f32, CARRIERS, _>(|k| (s[1][k] * s[0][k].conj()).re)
+        });
+        let signal = steps.enumerate().map(|(i, x)| bit(i) * x).sum::<f32>() / WORD_BITS as f32;
+        let powers = self.symbols.iter().flatten().map(|z| z.power());
+        let power = powers.sum::<f32>() / (self.symbols.len() * CARRIERS) as f32;
+        self.noise = power - signal;
+        self.symbols.drain(..self.symbols.len() - 1);
         Progress::More
     }
 
@@ -575,7 +605,13 @@ impl Receiver {
     /// Decodes a packet that has come to its end.
     fn finish(&mut self, r: Reception, now: u64, found: &mut Vec<Found>) {
         let Part::Data { speed, length } = r.part else { return };
-        let Decoded { data, corrected } = decode(speed, length, &r.bits);
+        let mut decoded = decode(speed, length, &r.bits);
+        if unpack(&decoded.data).is_none()
+            && let Some(better) = iterate::decode(speed, length, &r.symbols, r.noise, unpack)
+        {
+            decoded = better;
+        }
+        let Decoded { data, corrected } = decoded;
         let last = r.next - PER_SYMBOL as u64;
         let bits = |from: u64, to: u64| u32::try_from(to.saturating_sub(from)).unwrap_or(u32::MAX);
         let Some((frames, wanted)) = unpack(&data) else {

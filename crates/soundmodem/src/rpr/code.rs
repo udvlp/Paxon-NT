@@ -90,9 +90,9 @@ const WORDS: [u64; 64] = [
 
 /// The two bits of the generators of the convolutional code (constraint length 9), the newest
 /// bit lowest.
-const GENERATORS: [u16; 2] = [0x1EB, 0x171];
+pub(super) const GENERATORS: [u16; 2] = [0x1EB, 0x171];
 /// The states of the code.
-const STATES: usize = 256;
+pub(super) const STATES: usize = 256;
 
 /// What the header of a packet says: how its data go, and how many bytes they have.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -183,7 +183,7 @@ fn parity(x: u16) -> bool {
 }
 
 /// The bits of the convolutional code: two for each of `data`, lowest first.
-fn convolve(data: &[u8]) -> Vec<bool> {
+pub(super) fn convolve(data: &[u8]) -> Vec<bool> {
     let mut reg = 0u16;
     let mut out = Vec::with_capacity(data.len() * 16);
     for &byte in data {
@@ -257,6 +257,13 @@ pub(super) fn encode(speed: Speed, mut data: Vec<u8>) -> Vec<bool> {
     out
 }
 
+/// Where each bit of the convolutional code of a packet of `length` bytes is on the air; None:
+/// it is not sent.
+pub(super) fn places(speed: Speed, length: usize) -> Vec<Option<usize>> {
+    let mut places = interleaver(coded_bits(speed, length)).into_iter();
+    (0..length * 16).map(|i| if is_sent(speed, i) { places.next() } else { None }).collect()
+}
+
 /// Data decoded.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Decoded {
@@ -267,25 +274,25 @@ pub(super) struct Decoded {
 
 /// Decodes the bits on the air of a packet of `length` bytes (positive: the bit is 0).
 pub(super) fn decode(speed: Speed, length: usize, air: &[f32]) -> Decoded {
-    let n = coded_bits(speed, length).min(air.len());
-    let mut places = interleaver(n).into_iter();
     // a bit that was not sent says nothing
-    let soft: Vec<f32> = (0..length * 16)
-        .map(|i| {
-            let place = if is_sent(speed, i) { places.next() } else { None };
-            place.map_or(0.0, |p| air[p])
-        })
-        .collect();
-    let mut data = viterbi(&soft);
-    let wrong = |i: usize, bits: &[bool]| {
-        let soft = &soft[16 * i..16 * (i + 1)];
-        bits.iter().zip(soft).any(|(&bit, &x)| if bit { x > 0.0 } else { x < 0.0 })
-    };
-    let again = convolve(&data);
-    let corrected = again.chunks(16).enumerate().filter(|(i, bits)| wrong(*i, bits)).count();
+    let bit = |place: Option<usize>| place.and_then(|p| air.get(p)).copied().unwrap_or(0.0);
+    let soft: Vec<f32> = places(speed, length).into_iter().map(bit).collect();
+    let data = viterbi(&soft);
+    let corrected = corrected(&soft, &convolve(&data));
+    Decoded { data: unscramble(data), corrected }
+}
+
+/// The bytes with bits that came otherwise than `sent`, the bits of the convolutional code.
+pub(super) fn corrected(soft: &[f32], sent: &[bool]) -> usize {
+    let wrong = |(&bit, &x): (&bool, &f32)| if bit { x > 0.0 } else { x < 0.0 };
+    sent.chunks(16).zip(soft.chunks(16)).filter(|(b, s)| b.iter().zip(*s).any(wrong)).count()
+}
+
+/// The bytes of a packet from those that were coded.
+pub(super) fn unscramble(mut data: Vec<u8>) -> Vec<u8> {
     let end = data.len().saturating_sub(1);
     scramble(&mut data[..end]);
-    Decoded { data, corrected }
+    data
 }
 
 /// The most likely bytes for the bits of the convolutional code, which ends in the state it

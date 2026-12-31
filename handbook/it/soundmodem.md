@@ -94,8 +94,9 @@ invece la registrazione.
 
 ::: since 4.0.4070
 Robust Packet (RPR) di SCS trasmette AX.25 sulle HF in pacchetti con correzione errori propria: otto portanti da 50 Bd ciascuna tra 1290 e
-1710 Hz, codice convoluzionale e interleaver sull’intero pacchetto. Nel rumore basta un rapporto segnale/rumore di circa −5 dB (in 3 kHz)
-per R300 e di 1 dB per R600. Il layer 2 resta AX.25.
+1710 Hz, codice convoluzionale e interleaver sull’intero pacchetto. Paxon decodifica i pacchetti deboli in modo iterativo (turbo) e segue la
+fase di ogni portante su tutti i simboli. Nel rumore basta così un rapporto segnale/rumore di circa −7,5 dB (in 3 kHz) per R300 e di −3 dB
+per R600. Il layer 2 resta AX.25.
 
 | **Modalità** | Netto | Beacon, APRS e altri frame UI |
 |---|---|---|

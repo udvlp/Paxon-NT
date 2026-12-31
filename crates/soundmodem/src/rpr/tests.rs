@@ -200,11 +200,12 @@ fn several_packets_in_a_transmission() {
     }
 }
 
-/// The figures of the prototype: with 91 bytes R300 comes through at -6 dB, R600 at 0 dB.
+/// With the iterative decoder R300 comes through at -7.5 dB, R600 at -3 dB; without it hardly a
+/// packet did.
 #[test]
 fn through_noise() {
     let n = |mode, snr| count(mode, 20, Channel { snr, off: 100.0, ..CLEAN }, 1).len();
-    let got = [n(Mode::Rpr300, -5.0), n(Mode::Rpr600, 1.0)];
+    let got = [n(Mode::Rpr300, -7.5), n(Mode::Rpr600, -2.5)];
     println!("{got:?}");
     assert!(got[0] >= 18 && got[1] >= 18, "{got:?}");
 }
@@ -212,7 +213,7 @@ fn through_noise() {
 #[test]
 fn through_fading() {
     let n = |mode, snr| count(mode, 20, Channel { snr, off: 50.0, fading: true }, 2).len();
-    let got = [n(Mode::Rpr300, 3.0), n(Mode::Rpr600, 12.0)];
+    let got = [n(Mode::Rpr300, 0.0), n(Mode::Rpr600, 9.0)];
     println!("{got:?}");
     assert!(got[0] >= 18 && got[1] >= 17, "{got:?}");
 }
@@ -388,7 +389,7 @@ fn how_fast() {
 fn figures() {
     let runs: Vec<(Mode, bool, Vec<f32>)> = vec![
         (Mode::Rpr300, false, vec![-9.0, -8.0, -7.0, -6.0, -5.0, -3.0, 0.0, 3.0, 6.0]),
-        (Mode::Rpr600, false, vec![-4.0, -3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0, 4.0, 6.0]),
+        (Mode::Rpr600, false, vec![-5.0, -4.0, -3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 4.0, 6.0]),
         (Mode::Rpr300, true, vec![-6.0, -3.0, 0.0, 3.0, 6.0, 9.0, 12.0, 15.0]),
         (Mode::Rpr600, true, vec![0.0, 3.0, 6.0, 9.0, 12.0, 15.0, 20.0]),
     ];

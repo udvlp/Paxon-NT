@@ -13,6 +13,7 @@
 //! that Paxon has it); the code is Paxon's own. How each part works is described in its module.
 
 mod code;
+mod iterate;
 mod links;
 mod packet;
 mod receive;
@@ -75,6 +76,11 @@ impl Complex {
 
     fn abs(self) -> f32 {
         self.re.hypot(self.im)
+    }
+
+    /// The square of the length.
+    fn power(self) -> f32 {
+        self.re * self.re + self.im * self.im
     }
 
     /// The angle in turns, -0.5..0.5.
