@@ -7,7 +7,7 @@ Paxon, läuft jetzt aber unter Linux, macOS und Windows. Jede Version mit ihren 
 neueste zuerst, wie in den (englischen) Release-Notizen auf GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
-## Paxon NT 4.0.4070 (noch nicht veröffentlicht)
+## Paxon NT 4.0.4070 (Build 4070, 2026-12-31)
 
 Änderungen seit 4.0.4069.
 
@@ -34,15 +34,21 @@ neueste zuerst, wie in den (englischen) Release-Notizen auf GitHub
   FlexNet gilt nach einem Ausfall nicht mehr lange als teuer, und schlechte Nachrichten gehen vor. Ein
   Verbindungswunsch, der im Kreis läuft oder dessen Link beim Aufbau ausfällt, nimmt einmal einen
   anderen Weg.
+- Das Fenster von Paxon läuft auch in einem Desktop-Browser, ohne Installation: desktop.paxon.app. Den
+  Core auf dem Funkrechner erreicht es über ein Relay, mit einer Zugangszeile dieses Rechners. Für
+  Handys gibt es Paxon Remote.
 - Hinzufügen in den Geräte-Einstellungen beschreibt die gewählte Geräteart: für welche TNCs, Modems
   und Programme sie da ist und was sie voraussetzt. Die Gerätearten KISS und Direwolf heißen jetzt
   KISS seriell und KISS über TCP, da letztere jedes Programm und jeden TNC mit KISS über TCP
   erreicht.
+- Geräte lassen sich in ihrer Liste an eine andere Stelle ziehen.
 - Das Soundmodem beherrscht Robust Packet für Kurzwelle, R300 und R600, wie die Modems von SCS:
   AX.25 auf acht Trägern mit einer Fehlerkorrektur, die noch deutlich unter dem Rauschen
   funktioniert. Empfangen werden beide Geschwindigkeiten, und Verbindungen wählen von selbst die
   schnellere, wo der Empfang es zulässt. Mit einem Modem von SCS noch nicht erprobt.
   AFSK mit 300 Baud entfällt: Ein so eingestelltes Soundmodem läuft mit R300 weiter.
+- Soundmodem: Bei 1200 Baud lassen sich 2200 Hz um bis zu 12 dB lauter oder leiser senden als 1200 Hz,
+  für Funkgeräte, deren Mikrofonanschluss den höheren Ton dämpft.
 - Ansicht › Wasserfall zeigt das Spektrum der Aufnahme des Soundmodems über die Zeit, mit Marken am
   Platz seines Signals: eine Hilfe beim Abstimmen, vor allem bei Robust Packet.
 - Bei mehreren Rechnern in der Liste der Menüzeile bietet der Dialog Verbinden die Stationen und
@@ -55,6 +61,9 @@ neueste zuerst, wie in den (englischen) Release-Notizen auf GitHub
   angezeigten Kanals vorgelesen. Im Browser geht das nicht.
 - Die Buchstaben der Programmschrift stehen im Browser und überall, wo Text in Grau geglättet wird,
   in gleichmäßigem Abstand, etwa in `mm` oder `bt`.
+- Die Felder für Texte in den Einstellungen, bei den Stationen und bei PaxNet brechen lange Zeilen um;
+  gesendet werden die Zeilenenden wie eingegeben. Die Texte von PaxNet verlieren keine Leerzeilen am
+  Ende mehr.
 - Die Fenster zeichnen nur, was sich geändert hat; die Einstellungen erscheinen im dunklen Design bei
   hoher Skalierung schneller.
 - Behoben: Die klassische Schrift der Konsolen mit 300 % auf einem Bildschirm mit 300 % und mehr
@@ -62,6 +71,8 @@ neueste zuerst, wie in den (englischen) Release-Notizen auf GitHub
   Eine Markierung endet auch, wenn die Maustaste über einer Leiste losgelassen wird. Felder, die
   gesperrt werden, während sie den Fokus haben, nehmen keine Eingaben mehr an. Unter Linux bleibt in
   einem Dialog kopierter Text nach dessen Schließen erhalten.
+- Das Fenster erhält zuerst die letzten Zeilen aller Kanäle und danach die älteren: Über ein Relay
+  haben alle Kanäle nach wenigen Sekunden ihren Text.
 - Fenster und Core komprimieren längere Nachrichten, bevor sie sie verschlüsseln: Über ein Relay
   ist der Text der Konsolen nach dem Verbinden schneller da. Beide brauchen diese Version, mit
   einer älteren geht alles wie bisher.

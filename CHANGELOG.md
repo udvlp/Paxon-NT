@@ -7,7 +7,7 @@ but now runs on Linux, macOS and Windows. Each release with its changes, the new
 in the release notes on GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
-## Paxon NT 4.0.4070 (not released yet)
+## Paxon NT 4.0.4070 (Build 4070, 2026-12-31)
 
 Changes since 4.0.4069.
 
@@ -33,13 +33,19 @@ Changes since 4.0.4069.
   route is taken sooner. Links with many repetitions or frequent failures cost more, a link to
   FlexNet no longer counts as dear for long after a failure, and bad news goes first. A connect
   request that goes in circles, or whose link fails during the setup, takes another route once.
+- The window of Paxon also runs in a desktop browser, with nothing to install: desktop.paxon.app. It
+  reaches the core on the radio computer through a relay and needs an access line of that computer.
+  For phones there is Paxon Remote.
 - Add in the settings of the devices describes the kind of device selected: which TNCs, modems and
   programs it is for, and what it requires. The kinds KISS and Direwolf are now called KISS serial
   and KISS over TCP, as the latter reaches every program and TNC with KISS over TCP.
+- Devices can be dragged to another place in their list.
 - The soundmodem has Robust Packet for HF, R300 and R600, as the modems by SCS do: AX.25 on eight
   carriers with an error correction that still works well below the noise. Both speeds are
   received, and connections choose the faster one by themselves where reception allows it. Not yet
   tried with a modem by SCS. AFSK with 300 baud is gone: a soundmodem set to it goes on with R300.
+- Soundmodem: at 1200 baud, 2200 Hz can go out up to 12 dB louder or quieter than 1200 Hz, for
+  transceivers whose microphone socket attenuates the higher tone.
 - View › Waterfall shows the spectrum of what the soundmodem records over time, with marks where its
   signal lies: to tune the transceiver by, above all with Robust Packet.
 - With several computers in the list of the menu bar, the dialog Connect offers the stations and
@@ -52,12 +58,16 @@ Changes since 4.0.4069.
   channel shown is read aloud. The window in the browser cannot be read this way.
 - The letters of the program's font stand at even distances in the browser and wherever text is
   smoothed in grey, as in `mm` or `bt`.
+- The fields for texts in the settings, of a station and of PaxNet wrap long lines; what is sent keeps
+  the line ends as entered. The texts of PaxNet no longer lose the blank lines at their end.
 - The windows draw only what has changed; the settings appear faster in the dark design at a high
   scale.
 - Corrected: the classic font of the consoles at 300 % on a display at 300 % and more no longer ends
   Paxon. Enter in the open list of a combo box keeps what was typed. A selection ends when the mouse
   button is released over a bar. Controls that are disabled while they have the focus take no more
   input. On Linux, text copied in a dialog remains after the dialog is closed.
+- The window gets the last lines of every channel first and the older ones after them: through a relay
+  all channels have their text within seconds.
 - Window and core compress longer messages before they encrypt them: through a relay the text of the
   consoles is there sooner after connecting. Both need this version, with an older one all goes as
   before.
