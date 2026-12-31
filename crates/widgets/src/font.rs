@@ -88,7 +88,8 @@ pub struct OutlineFont {
     /// Where the characters the font lacks are taken from (unhinted, at the same size).
     fallback: Option<Rc<Vec<u8>>>,
     /// Glyphs advance by their design widths rounded, not by the auto-hinter's (Selawik, which
-    /// has no hinting instructions: so it is as wide as Segoe UI with its hdmx table).
+    /// has no hinting instructions: so it is as wide as Segoe UI with its hdmx table); see
+    /// `advance_by_design`.
     design_advances: bool,
     cache: RefCell<HashMap<char, Rc<GlyphImage>>>,
 }
@@ -157,6 +158,22 @@ impl OutlineFont {
 
     pub fn height(&self) -> i32 {
         self.ascent + self.descent
+    }
+
+    /// The glyphs advance by their design widths, for a font without hinting instructions. In
+    /// grey they are then hinted only in height: the auto-hinter would move the edges of each to
+    /// whole pixels across as well, away from the room its width leaves on both sides (at 150 %
+    /// Selawik's m had 3 pixels on its right instead of 1.3).
+    fn advance_by_design(&mut self) {
+        self.design_advances = true;
+        if self.smoothing != Smoothing::Gray || crate::tuning::tuning().hint.is_some() {
+            return;
+        }
+        let font = FontRef::new(&self.data).expect("checked in new");
+        let options =
+            HintingOptions { engine: Engine::AutoFallback, target: SmoothMode::Light.into() };
+        let (size, at) = (Size::new(self.ppem), LocationRef::default());
+        self.hinting = HintingInstance::new(&font.outline_glyphs(), size, at, options).ok();
     }
 
     fn glyph(&self, c: char) -> Rc<GlyphImage> {
@@ -649,7 +666,7 @@ impl Fonts {
     ) -> Option<Face> {
         self.outline_with(data, height, s, |f| {
             f.fallback = fallback.clone();
-            f.design_advances = true;
+            f.advance_by_design();
         })
     }
 
@@ -945,6 +962,39 @@ mod tests {
                 assert!(g.left >= 0, "{c} {height} {bold}: from {}", g.left);
                 let end = g.left + g.width;
                 assert!(end <= g.advance + 1, "{c} {height} {bold}: to {end} of {}", g.advance);
+            }
+        }
+    }
+
+    /// The room between two letters is that of the design, to the pixel the widths are rounded by.
+    #[test]
+    fn selawik_keeps_the_room_between_letters() {
+        let bounds = |f: &OutlineFont, c: char, hinted: bool| {
+            let font = FontRef::new(&f.data).unwrap();
+            let glyph = font.outline_glyphs().get(font.charmap().map(c).unwrap()).unwrap();
+            let mut pen = Pen { b: tiny_skia::PathBuilder::new(), sx: 1.0 };
+            let settings = match f.hinting.as_ref().filter(|_| hinted) {
+                Some(h) => DrawSettings::hinted(h, false),
+                None => DrawSettings::unhinted(Size::new(f.ppem), LocationRef::default()),
+            };
+            glyph.draw(settings, &mut pen).unwrap();
+            let b = pen.b.finish().unwrap().bounds();
+            (b.left(), b.right())
+        };
+        for (bold, height) in [(0, -12), (0, -15), (0, -18), (0, -24), (1, -12), (1, -18)] {
+            let data = Rc::new(SELAWIK[bold].1.to_vec());
+            let fonts = Fonts::new(None, &[]);
+            let Some(Face::Outline(f, ..)) = fonts.selawik(data, height, Scale::ONE, None) else {
+                panic!("Selawik as outlines");
+            };
+            for pair in ["mm", "mt", "im", "gi", "ib", "bt", "te", "nn", "on", "rd"] {
+                let (a, b) = (pair.chars().next().unwrap(), pair.chars().last().unwrap());
+                let font = FontRef::new(&f.data).unwrap();
+                let metrics = font.glyph_metrics(Size::new(f.ppem), LocationRef::default());
+                let width = metrics.advance_width(font.charmap().map(a).unwrap()).unwrap();
+                let design = width - bounds(&f, a, false).1 + bounds(&f, b, false).0;
+                let drawn = f.glyph(a).advance_f - bounds(&f, a, true).1 + bounds(&f, b, true).0;
+                assert!((drawn - design).abs() <= 0.6, "{pair} {height}: {drawn} for {design}");
             }
         }
     }
