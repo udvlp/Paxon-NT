@@ -536,6 +536,10 @@ impl NodeSide for FrameLayer {
         (info.state >= State::InfoTransfer).then(|| (most.saturating_sub(info.unack), most))
     }
 
+    fn sent(&self, link: LinkHandle) -> Option<(u32, u32)> {
+        self.engine.link_info(link.0).map(|i| (i.i_sent, i.i_resent))
+    }
+
     fn send_info(&mut self, link: LinkHandle, pid: u8, data: Vec<u8>) {
         if pid == ax25::PID_TEXT {
             self.engine.send_data(link.0, &data);

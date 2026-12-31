@@ -128,6 +128,7 @@ impl Node {
     /// Does what the protocols and the links have for each other, until nothing is left. Whether
     /// there was anything.
     pub(crate) fn settle(&mut self, now: Clock) -> bool {
+        self.reroute();
         let mut busy = false;
         for _ in 0..MAX_ROUNDS {
             self.flush(now);

@@ -311,6 +311,8 @@ mod messages {
 mod scenarios {
     use super::*;
 
+    mod rules;
+
     /// One node, its neighbours played by the test. The frames it sends are acknowledged at
     /// once.
     struct Bed {
@@ -579,9 +581,9 @@ mod scenarios {
         // now it is not: asked for first
         assert_eq!(b.gets(HIGH, "3DB0QQQ0?155 \r"), ["DB0AAA:3+"]);
         assert!(b.gets(HIGH, "3DB0RRR000 \r").is_empty());
-        // the neighbour tells the rest and hands it over
+        // the neighbour tells the rest and hands it over; what is gone goes first
         let out = b.gets(LOW, "3DB0LLL0?55 -\r");
-        assert_eq!(out, ["DB0AAA:3DB0QQQ0?175 DB0RRR000 ", "DB0XXX:3+"]);
+        assert_eq!(out, ["DB0AAA:3DB0RRR000 DB0QQQ0?175 ", "DB0XXX:3+"]);
     }
 
     #[test]
@@ -600,7 +602,8 @@ mod scenarios {
         b.gets(LOW, "3DB0QQQ005 -\r");
         // now it is known to do so
         assert_eq!(b.gets(LOW, "3+\r"), ["DB0AAA:3-"]);
-        assert_eq!(b.wait(31_000), ["DB0AAA:3+"]);
+        assert!(b.wait(4900).is_empty());
+        assert_eq!(b.wait(200), ["DB0AAA:3+"]);
         // never asked twice; the link ends when nothing comes
         let out = b.wait(290_000);
         assert!(!out.contains(&"DB0AAA:3+".to_string()), "{out:?}");
@@ -697,7 +700,7 @@ mod scenarios {
     }
 
     #[test]
-    fn worse_at_once_better_from_a_fifth_and_not_while_held() {
+    fn worse_once_the_eighth_is_used_up_better_from_a_fifth() {
         let mut b = Bed::new(OWN, 0, &[(HIGH, NORMAL), ("DB0YYY", NORMAL)]);
         b.link(HIGH, 1);
         b.link("DB0YYY", 1);
@@ -705,20 +708,130 @@ mod scenarios {
         assert_eq!(tell(&mut b, 80), ["DB0XXX:3DB0QQQ0091 "]);
         assert!(tell(&mut b, 70).is_empty());
         assert_eq!(tell(&mut b, 60), ["DB0XXX:3DB0QQQ0068 "]);
-        assert_eq!(tell(&mut b, 61), ["DB0XXX:3DB0QQQ0069 "]);
-        // 60 s and twice the cost
-        assert!(tell(&mut b, 8).is_empty());
-        let told = |out: Vec<String>| out.into_iter().filter(|s| s.contains("QQQ")).count();
-        assert_eq!(told(b.wait(72_100)), 0);
-        assert!(b.wait(200).contains(&"DB0XXX:3DB0QQQ0010 ".to_string()));
-        // gone at once, and not back for three minutes
+        assert!(tell(&mut b, 61).is_empty());
+        assert!(tell(&mut b, 67).is_empty());
+        assert_eq!(tell(&mut b, 68), ["DB0XXX:3DB0QQQ0077 "]);
+        assert_eq!(tell(&mut b, 8), ["DB0XXX:3DB0QQQ0010 "]);
+        b.wait(1000);
+        // gone at once, and back at once from a neighbour that is as near as before
         assert_eq!(tell(&mut b, 0), ["DB0XXX:3DB0QQQ000 "]);
-        assert!(tell(&mut b, 8).is_empty());
-        assert_eq!(b.cost("DB0QQQ"), Some(8));
-        assert_eq!(told(b.wait(179_000)), 0);
-        assert!(b.wait(2000).contains(&"DB0XXX:3DB0QQQ0010 ".to_string()));
+        assert_eq!(tell(&mut b, 8), ["DB0XXX:3DB0QQQ0010 "]);
         // other SSIDs are told, too
         assert_eq!(b.gets("DB0YYY", "3DB0QQQ0?8 \r"), ["DB0XXX:3DB0QQQ0?10 "]);
+    }
+
+    /// The nodes DB0XXX and DB0YYY have told ways to DB0QQQ, DB0ZZZ is to hear of the best.
+    fn two_ways(x: u32, y: u32) -> Bed {
+        let mut b = Bed::new(OWN, 0, &[(HIGH, NORMAL), ("DB0YYY", NORMAL), ("DB0ZZZ", NORMAL)]);
+        for n in [HIGH, "DB0YYY", "DB0ZZZ"] {
+            b.link(n, 1);
+        }
+        b.gets(HIGH, &format!("3DB0QQQ00{x} \r"));
+        b.gets("DB0YYY", &format!("3DB0QQQ00{y} \r"));
+        assert_eq!(b.via("DB0QQQ").unwrap(), HIGH);
+        b
+    }
+
+    #[test]
+    fn a_way_that_cannot_lead_back_is_taken_at_once() {
+        // DB0YYY is (113 - 1) * 8 / 9 = 99.6 away itself, nearer than this node was
+        let mut b = two_ways(100, 113);
+        let out = b.gets(HIGH, "3DB0QQQ000 \r");
+        assert_eq!(b.via("DB0QQQ").unwrap(), "DB0YYY");
+        assert!(!out.contains(&"DB0ZZZ:3DB0QQQ000 ".to_string()), "{out:?}");
+        // the same when the link ends or its way has become worse only
+        let mut b = two_ways(100, 113);
+        b.flex.down(b.now, at(HIGH));
+        assert_eq!(b.via("DB0QQQ").unwrap(), "DB0YYY");
+        let mut b = two_ways(100, 113);
+        b.gets(HIGH, "3DB0QQQ00200 \r");
+        assert_eq!(b.cost("DB0QQQ"), Some(113));
+    }
+
+    #[test]
+    fn a_way_that_may_lead_back_is_taken_after_a_wait() {
+        // 100 away: that may be over this node
+        let mut b = two_ways(100, 114);
+        let out = b.gets(HIGH, "3DB0QQQ000 \r");
+        assert!(out.contains(&"DB0ZZZ:3DB0QQQ000 ".to_string()), "{out:?}");
+        assert_eq!(b.cost("DB0QQQ"), None);
+        // 30 s and two round trips
+        b.wait(30_100);
+        assert_eq!(b.cost("DB0QQQ"), None);
+        let out = b.wait(200);
+        assert_eq!(b.cost("DB0QQQ"), Some(114));
+        assert!(out.contains(&"DB0ZZZ:3DB0QQQ00129 ".to_string()), "{out:?}");
+        // one that is near enough ends the wait
+        let mut b = two_ways(100, 114);
+        b.gets(HIGH, "3DB0QQQ000 \r");
+        b.gets("DB0ZZZ", "3DB0QQQ0090 \r");
+        assert_eq!(b.via("DB0QQQ").unwrap(), "DB0ZZZ");
+        // the neighbour used so far may still have a way, if a worse one
+        let mut b = two_ways(100, 114);
+        b.gets(HIGH, "3DB0QQQ00200 \r");
+        assert_eq!((b.via("DB0QQQ").unwrap(), b.cost("DB0QQQ")), (HIGH.into(), Some(200)));
+        b.wait(30_300);
+        assert_eq!(b.cost("DB0QQQ"), Some(114));
+    }
+
+    #[test]
+    fn the_wait_goes_on_while_the_ways_get_worse() {
+        let mut b = two_ways(100, 114);
+        b.gets(HIGH, "3DB0QQQ000 \r");
+        for cost in [130, 150, 170] {
+            b.wait(25_000);
+            b.gets("DB0YYY", &format!("3DB0QQQ00{cost} \r"));
+            assert_eq!(b.cost("DB0QQQ"), None);
+        }
+        b.wait(30_300);
+        assert_eq!(b.cost("DB0QQQ"), Some(170));
+        // not for ever, though
+        let mut b = two_ways(100, 114);
+        b.gets(HIGH, "3DB0QQQ000 \r");
+        for i in 1..table::WAIT_MOST / 25_000 {
+            b.now += 25_000;
+            b.gets("DB0YYY", "3-\r");
+            assert_eq!(b.cost("DB0QQQ"), None);
+            b.gets("DB0YYY", &format!("3DB0QQQ00{} \r", 200 + i));
+        }
+        b.now += 25_000;
+        b.gets("DB0YYY", "3-\r");
+        assert_eq!(b.cost("DB0QQQ"), Some(211));
+    }
+
+    #[test]
+    fn a_cost_that_rises_and_rises_is_that_of_a_circle() {
+        let tell = |b: &mut Bed, cost: u32| b.gets("DB0YYY", &format!("3DB0QQQ00{cost} \r"));
+        let new = || {
+            let mut b = Bed::new(OWN, 0, &[("DB0YYY", NORMAL)]);
+            b.link("DB0YYY", 1);
+            tell(&mut b, 100);
+            b
+        };
+        let mut b = new();
+        tell(&mut b, 150);
+        assert_eq!(b.cost("DB0QQQ"), Some(150));
+        b.wait(40_000);
+        tell(&mut b, 200);
+        assert_eq!(b.cost("DB0QQQ"), None);
+        b.wait(119_000);
+        assert_eq!(b.cost("DB0QQQ"), None);
+        b.wait(2000);
+        assert_eq!(b.cost("DB0QQQ"), Some(200));
+        // and then it stays
+        tell(&mut b, 201);
+        assert_eq!(b.cost("DB0QQQ"), Some(201));
+        // a little more now and then is none, nor is it one that has risen long ago
+        let mut b = new();
+        for cost in [102, 105, 108, 111] {
+            tell(&mut b, cost);
+            assert_eq!(b.cost("DB0QQQ"), Some(cost));
+        }
+        let mut b = new();
+        tell(&mut b, 150);
+        b.wait(121_000);
+        tell(&mut b, 200);
+        assert_eq!(b.cost("DB0QQQ"), Some(200));
     }
 
     #[test]
@@ -733,8 +846,9 @@ mod scenarios {
         assert_eq!(b.flex.costs(call("DB0QQQ")).len(), 2);
         // the way over the first is gone: the second one's is told to the first after a while
         b.gets(HIGH, "3DB0QQQ000 \r");
+        assert_eq!(b.via("DB0QQQ"), None);
+        let out = b.wait(31_000);
         assert_eq!(b.via("DB0QQQ").unwrap(), "DB0YYY");
-        let out = b.wait(64_000);
         assert!(out.contains(&"DB0XXX:3+".to_string()), "{out:?}");
         assert_eq!(b.gets(HIGH, "3-\r"), ["DB0XXX:3DB0QQQ0015 "]);
     }
@@ -759,6 +873,45 @@ mod scenarios {
         b.now += STABLE;
         b.flex.down(b.now, at("DB0YYY"));
         assert!(b.wait(5100).contains(&"open DB0YYY".to_string()));
+    }
+
+    #[test]
+    fn a_link_that_fails_often_costs_more() {
+        let mut b = Bed::new(OWN, 0, &[(HIGH, NORMAL)]);
+        let fail = |b: &mut Bed| {
+            b.link(HIGH, 1);
+            let cost = b.cost(HIGH).unwrap();
+            b.flex.down(b.now, at(HIGH));
+            b.taken();
+            b.now += 60_000;
+            cost
+        };
+        assert_eq!([0; 5].map(|_| fail(&mut b)), [1, 1, 1, 1, 21]);
+        b.link(HIGH, 1);
+        b.gets(HIGH, "3DB0QQQ0010 \r");
+        assert_eq!((b.cost(HIGH), b.cost("DB0QQQ")), (Some(41), Some(50)));
+        // what is told is that, but the link itself is as fast as it is
+        assert_eq!(b.info(HIGH).cost, Some(1));
+        // each counts for an hour
+        b.now += OUTAGES_TIME - 200_000;
+        b.gets(HIGH, "11\r");
+        assert_eq!((b.cost(HIGH), b.cost("DB0QQQ")), (Some(1), Some(10)));
+    }
+
+    #[test]
+    fn the_last_round_trips_outlast_an_outage() {
+        let mut b = Bed::new(OWN, 0, &[(HIGH, NORMAL)]);
+        b.link(HIGH, 20);
+        b.flex.down(b.now, at(HIGH));
+        b.taken();
+        assert_eq!(b.cost(HIGH), None);
+        b.flex.up(b.now, at(HIGH));
+        b.gets(HIGH, "0?%!\r");
+        // the neighbour hears of them before the first measurement
+        assert_eq!(b.gets(HIGH, "2\r"), ["DB0XXX:120"]);
+        b.now += 4000;
+        b.gets(HIGH, "120\r");
+        assert_eq!(b.info(HIGH).own, Some(30));
     }
 
     #[test]
@@ -1364,8 +1517,9 @@ mod partners {
         let link = f.peers[&partner].link.cost().unwrap();
         for (c, cost) in &truth {
             let told = s.learned.get(c).copied().unwrap_or(0);
-            let now = if *cost == 0 { 0 } else { cost + cost / 8 + link };
-            assert!(told >= now && told * 4 <= now * 5, "{c}: {told}, {now}");
+            let (least, now) =
+                if *cost == 0 { (0, 0) } else { (cost + link, cost + cost / 8 + link) };
+            assert!(told >= least && told * 4 <= now * 5, "{c}: {told}, {now}");
         }
         assert!(frames < 12_000, "{frames}");
     }
@@ -1382,6 +1536,82 @@ mod partners {
 mod nets {
     use super::*;
 
+    mod failures;
+    mod others;
+
+    use others::{Kind, Other};
+
+    /// A node of the net: this one, or one of another program.
+    enum Router {
+        Pax(Box<FlexNet>),
+        Other(Other),
+    }
+
+    impl Router {
+        fn pax(&self) -> &FlexNet {
+            match self {
+                Router::Pax(f) => f,
+                Router::Other(_) => panic!(),
+            }
+        }
+
+        fn pax_mut(&mut self) -> &mut FlexNet {
+            match self {
+                Router::Pax(f) => f,
+                Router::Other(_) => panic!(),
+            }
+        }
+
+        fn route(&self, to: Callsign) -> Option<(Neighbour, u32)> {
+            match self {
+                Router::Pax(f) => f.route(to),
+                Router::Other(o) => o.route(to),
+            }
+        }
+
+        fn up(&mut self, now: u64, n: Neighbour) {
+            match self {
+                Router::Pax(f) => f.up(now, n),
+                Router::Other(o) => o.up(now, n),
+            }
+        }
+
+        fn down(&mut self, now: u64, n: Neighbour) {
+            match self {
+                Router::Pax(f) => f.down(now, n),
+                Router::Other(o) => o.down(now, n),
+            }
+        }
+
+        fn received(&mut self, now: u64, n: Neighbour, data: &[u8]) {
+            match self {
+                Router::Pax(f) => f.received(now, n, false, data),
+                Router::Other(o) => o.received(now, n, data),
+            }
+        }
+
+        fn waiting(&mut self, now: u64, n: Neighbour, frames: usize) {
+            match self {
+                Router::Pax(f) => f.waiting(now, n, frames),
+                Router::Other(o) => o.waiting(now, n, frames),
+            }
+        }
+
+        fn poll(&mut self, now: u64) -> Option<u64> {
+            match self {
+                Router::Pax(f) => f.poll(now),
+                Router::Other(o) => o.poll(now),
+            }
+        }
+
+        fn take(&mut self) -> Vec<Out> {
+            match self {
+                Router::Pax(f) => f.take(),
+                Router::Other(o) => o.take(),
+            }
+        }
+    }
+
     /// A link between two of the routers: up when `on` and set up, with the frames under way.
     struct Wire {
         ends: [usize; 2],
@@ -1393,7 +1623,7 @@ mod nets {
 
     struct Net {
         now: u64,
-        routers: Vec<FlexNet>,
+        routers: Vec<Router>,
         next: Vec<u64>,
         wires: Vec<Wire>,
         answers: Vec<Out>,
@@ -1408,6 +1638,16 @@ mod nets {
 
     impl Net {
         fn new(routers: usize, locals: usize, links: &[(usize, usize, u64)]) -> Net {
+            Net::with(routers, locals, links, |_| None)
+        }
+
+        /// `other`: the nodes that are of another program.
+        fn with(
+            routers: usize,
+            locals: usize,
+            links: &[(usize, usize, u64)],
+            other: impl Fn(usize) -> Option<Kind>,
+        ) -> Net {
             let mut net = Net {
                 now: 0,
                 routers: Vec::new(),
@@ -1434,9 +1674,14 @@ mod nets {
                     let n = Neighbour { port: Port(99), call: call(&format!("DL{i}L{l}")) };
                     peers.insert(n, local(1, 0, LinkOption::Normal));
                 }
-                let mut f = FlexNet::default();
-                f.configure(0, settings(&format!("{}-0", name(i)), 9), peers, &[]);
-                net.routers.push(f);
+                net.routers.push(match other(i) {
+                    Some(kind) => Router::Other(Other::new(kind, name(i), 9, &peers)),
+                    None => {
+                        let mut f = FlexNet::default();
+                        f.configure(0, settings(&format!("{}-0", name(i)), 9), peers, &[]);
+                        Router::Pax(Box::new(f))
+                    }
+                });
             }
             net
         }
@@ -1482,7 +1727,9 @@ mod nets {
                         }
                         let wire = &mut self.wires[w];
                         if wire.up {
-                            wire.way[side].push_back((self.now + wire.delay, data));
+                            // one after the other
+                            let free = wire.way[side].back().map_or(0, |(t, _)| *t);
+                            wire.way[side].push_back((free.max(self.now) + wire.delay, data));
                             let len = wire.way[side].len();
                             self.routers[i].waiting(self.now, to, len);
                             self.next[i] = self.now;
@@ -1527,7 +1774,7 @@ mod nets {
                         let left = q.len();
                         let [a, b] = [self.wires[w].ends[side], self.wires[w].ends[1 - side]];
                         let (to, from) = (self.neighbour(w, side), self.neighbour(w, 1 - side));
-                        self.routers[b].received(self.now, from, false, &data);
+                        self.routers[b].received(self.now, from, &data);
                         self.routers[a].waiting(self.now, to, left);
                         self.next[a] = self.now;
                         self.next[b] = self.now;
@@ -1595,8 +1842,10 @@ mod nets {
         fn costs_agree(&self) {
             for (w, wire) in self.wires.iter().enumerate().filter(|(_, w)| w.up) {
                 for side in 0..2 {
-                    let (a, b) =
-                        (&self.routers[wire.ends[side]], &self.routers[wire.ends[1 - side]]);
+                    let (a, b) = (
+                        self.routers[wire.ends[side]].pax(),
+                        self.routers[wire.ends[1 - side]].pax(),
+                    );
                     let (to, from) = (self.neighbour(w, side), self.neighbour(w, 1 - side));
                     let link = a.peers[&to].link.cost().unwrap();
                     assert!(a.peers[&to].link.due.is_empty());
@@ -1610,7 +1859,8 @@ mod nets {
                                 assert_eq!(cost, k, "{c}");
                                 let best = e.best.unwrap().cost;
                                 let new = best + best / 8 + link;
-                                assert!(new <= *cost && *cost * 4 <= new * 5, "{c} {cost} {new}");
+                                let ok = best + link <= *cost && *cost * 4 <= new * 5;
+                                assert!(ok, "{c} {cost} {new}");
                             }
                             (Some(Slot::Told { .. }), there) => panic!("{c}: {there:?}"),
                             (here, Some(Slot::Learned { .. })) => panic!("{c}: {here:?}"),
@@ -1706,7 +1956,7 @@ mod nets {
             (2, "DB3NET-5", false, "DB0NET DB1NET DB2NET DB3NET DB3NET-5"),
             (3, "DL3L0", true, "DB0NET (1) DB1NET (1) DB2NET (1) DB3NET (1) DL3L0"),
         ] {
-            assert!(net.routers[0].ask(net.now, n, call(to), costs));
+            assert!(net.routers[0].pax_mut().ask(net.now, n, call(to), costs));
             net.next[0] = net.now;
             net.run(5000);
             let expected = Out::Route { number: n, chain: Some(chain.into()) };

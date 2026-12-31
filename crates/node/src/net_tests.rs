@@ -11,6 +11,7 @@ use crate::config::Way;
 
 mod abuse;
 mod convers;
+mod flexnet_connects;
 mod mail;
 mod resume;
 mod session;
@@ -426,6 +427,10 @@ impl Net {
 
     /// The station connects to `to` over the port it is on.
     fn call(&mut self, s: usize, to: &str, path: &str) {
+        self.call_for(s, to, path, 5000);
+    }
+
+    fn call_for(&mut self, s: usize, to: &str, path: &str, ms: u64) {
         let &(n, port, _) = self.at.iter().find(|a| a.2 == s).unwrap();
         let link = self.nodes[n].new_link();
         let (end, station) = (End::Node(n, link), End::Station(s));
@@ -438,7 +443,7 @@ impl Net {
         let (my, peer) = (call(to), self.stations[s].call);
         let i = Input::Incoming { link, port: Port(port), my, peer, via: via.collect() };
         self.input(n, i);
-        self.run(5000);
+        self.run(ms);
     }
 
     /// The station sends a line and gets this within `ms`.

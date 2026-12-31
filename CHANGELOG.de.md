@@ -29,6 +29,11 @@ neueste zuerst, wie in den (englischen) Release-Notizen auf GitHub
   gespeichert: Unter 80 Spalten bricht der Knoten seine Antworten an Leerzeichen um, die Listen der
   Mailbox werden auf die Breite gekürzt, und die Zeilen von `TALK` und `MSG` kommen im Zeichensatz
   des Lesers an.
+- PaxNet mit FlexNet: Fällt ein Weg aus, laufen Ziele nicht mehr im Kreis, und der Ersatzweg gilt
+  schneller. Links mit vielen Wiederholungen oder häufigen Ausfällen kosten mehr, ein Link zu
+  FlexNet gilt nach einem Ausfall nicht mehr lange als teuer, und schlechte Nachrichten gehen vor. Ein
+  Verbindungswunsch, der im Kreis läuft oder dessen Link beim Aufbau ausfällt, nimmt einmal einen
+  anderen Weg.
 - Hinzufügen in den Geräte-Einstellungen beschreibt die gewählte Geräteart: für welche TNCs, Modems
   und Programme sie da ist und was sie voraussetzt. Die Gerätearten KISS und Direwolf heißen jetzt
   KISS seriell und KISS über TCP, da letztere jedes Programm und jeden TNC mit KISS über TCP

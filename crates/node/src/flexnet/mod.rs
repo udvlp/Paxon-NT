@@ -5,15 +5,21 @@
 //! Strict in what it sends, generous in what it takes. The neighbours tell each other costs
 //! (100 ms) that hold as they are: the sender has added its link to the receiver and one eighth.
 //! A destination stays until it is withdrawn (cost 0) or the link ends; nothing is repeated.
-//! Bad news travels at once; good news only if it is better by a fifth, and not for a while
-//! after the way has become worse, so that ways that are gone do not come back in circles.
+//! Bad news travels at once, but for what the eighth covers, good news only if it is better by a
+//! fifth.
+//!
+//! The messages do not say which nodes a way leads over, so a way that is gone could come back in
+//! circles. What a neighbour tells shows how far it is itself from the destination, though: one that is
+//! nearer than this node was cannot have its way from here, and is taken at once. Others are taken
+//! after a wait only, in which this node takes back what it has told. So is a way whose cost rises
+//! and rises, as it does in circles through nodes that take any way at once.
 
 mod link;
 mod query;
 mod table;
 mod wire;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use ax25::Callsign;
 
@@ -29,6 +35,13 @@ const RETRY: [u64; 2] = [60_000, 180_000];
 const STABLE: u64 = 60_000;
 /// Then the node with the lower call is first, so that the two do not meet halfway.
 const RETURN: [u64; 2] = [5000, 15_000];
+/// A link that has failed more often than this in the time before costs so much more for each
+/// further one: a steadier way is better, even if it is slower.
+const OUTAGES: usize = 3;
+const OUTAGES_TIME: u64 = 3_600_000;
+const OUTAGE_COST: u32 = 20;
+/// So many count at most.
+const MAX_OUTAGES: usize = 8;
 /// A neighbour that has sent no init by then is no FlexNet node.
 const INIT_LOST: u64 = 180_000;
 /// An init on a link that is up is answered at most so often: two nodes that answer each other
@@ -196,10 +209,32 @@ struct Peer {
     state: State,
     /// Attempts in a row that have come to nothing.
     failures: u32,
+    /// When the link has failed.
+    #[serde(default)]
+    outages: VecDeque<u64>,
+    /// What they add to the cost of every way over it.
+    #[serde(default)]
+    extra: u32,
     link: Link,
 }
 
 impl Peer {
+    /// A link that was up has ended by itself.
+    fn failed(&mut self, now: u64) {
+        self.outages.push_back(now);
+        if self.outages.len() > MAX_OUTAGES {
+            self.outages.pop_front();
+        }
+        self.weigh(now);
+    }
+
+    /// What the outages add to the cost now; true: something else than before.
+    fn weigh(&mut self, now: u64) -> bool {
+        self.outages.retain(|t| now < t + OUTAGES_TIME);
+        let extra = self.outages.len().saturating_sub(OUTAGES) as u32 * OUTAGE_COST;
+        std::mem::replace(&mut self.extra, extra) != extra
+    }
+
     fn state(&self) -> PeerState {
         match (self.kind, self.state) {
             (PeerKind::Local { cost: 0 }, _) => PeerState::Down,
@@ -241,7 +276,7 @@ pub(crate) struct FlexNet {
     peers: BTreeMap<Neighbour, Peer>,
     /// By the call with the lowest SSID.
     table: BTreeMap<Callsign, Entry>,
-    /// The destinations whose improvements are held back, by the end of that.
+    /// The destinations that wait for the ways that lead back here to go, by the end of that.
     held: BTreeSet<(u64, Callsign)>,
     /// Destinations have been turned away.
     full: bool,
@@ -301,6 +336,8 @@ impl FlexNet {
                 found: None,
                 state: State::Down { open: Some(now) },
                 failures: 0,
+                outages: VecDeque::new(),
+                extra: 0,
                 link: Link::new(now),
             });
             if p.found.take().is_some() && matches!(p.state, State::Down { .. }) {
@@ -390,8 +427,11 @@ impl FlexNet {
     /// The link is up, whoever has set it up.
     pub fn up(&mut self, now: u64, from: Neighbour) {
         let Some(p) = self.peers.get_mut(&from).filter(|p| p.is_node()) else { return };
+        if matches!(p.state, State::Up { .. }) {
+            p.failed(now);
+        }
         p.state = State::Waiting { since: now };
-        p.link = Link::new(now);
+        p.link = p.link.again(now);
         self.forget(now, from, true);
         self.send_init(from);
         self.run(now);
@@ -400,6 +440,9 @@ impl FlexNet {
     pub fn down(&mut self, now: u64, from: Neighbour) {
         let Some(p) = self.peers.get_mut(&from).filter(|p| p.is_node()) else { return };
         let lower = self.settings.call < from.call;
+        if matches!(p.state, State::Up { .. }) {
+            p.failed(now);
+        }
         let wait = match p.state {
             State::Down { .. } => return,
             State::Closing { renew: true } => 0,
@@ -415,7 +458,7 @@ impl FlexNet {
         // a neighbour found is called by the node with the lower call only
         let calls = p.found.is_none() || lower;
         p.state = State::Down { open: calls.then_some(now + wait) };
-        p.link = Link::new(now);
+        p.link = p.link.again(now);
         let given_up = p.found.is_some() && p.failures >= FOUND_TRIES;
         self.forget(now, from, true);
         if given_up {
@@ -486,7 +529,7 @@ impl FlexNet {
         }
         if let Some(cost) = cost {
             self.set_direct(now, from, cost, high);
-            self.review(now, from);
+            self.review(from);
         }
     }
 
@@ -508,7 +551,7 @@ impl FlexNet {
                 }
             }
         }
-        self.review(now, from);
+        self.review(from);
     }
 
     /// A UI frame to FLXNET with PID 0xCE has been heard.
@@ -529,6 +572,8 @@ impl FlexNet {
                     found: Some(now),
                     state: State::Down { open: first.then_some(now + FIRST_CALL) },
                     failures: 0,
+                    outages: VecDeque::new(),
+                    extra: 0,
                     link: Link::new(now),
                 };
                 self.peers.insert(from, p);
@@ -547,6 +592,13 @@ impl FlexNet {
         if let Some(p) = self.peers.get_mut(&to) {
             p.link.queued = frames;
             self.run(now);
+        }
+    }
+
+    /// The I frames of the link since it was made, and how many of them were repetitions.
+    pub fn carried(&mut self, n: Neighbour, sent: u32, again: u32) {
+        if let Some(p) = self.peers.get_mut(&n) {
+            p.link.carried(sent, again);
         }
     }
 
@@ -572,7 +624,7 @@ impl FlexNet {
     /// The cost of the way to `to` over each neighbour.
     pub fn costs(&self, to: Callsign) -> Vec<(Neighbour, u32)> {
         let Some((e, _)) = self.lookup(to) else { return Vec::new() };
-        let cost = |(n, p): (&Neighbour, &Peer)| Some((*n, e.cost(*n, p.option)?.cost));
+        let cost = |(n, p): (&Neighbour, &Peer)| Some((*n, e.cost(*n, p)?.cost));
         self.peers.iter().filter_map(cost).collect()
     }
 
@@ -634,7 +686,7 @@ impl FlexNet {
     }
 
     fn run(&mut self, now: u64) {
-        self.end_holds(now);
+        self.end_waits(now);
         self.end_asks(now);
         for i in 0..self.find.len() {
             let (port, at) = &mut self.find[i];
@@ -670,7 +722,7 @@ impl FlexNet {
             return;
         }
         p.state = State::Closing { renew };
-        p.link = Link::new(now);
+        p.link = p.link.again(now);
         self.out.push(Out::Close { to: n });
         self.forget(now, n, true);
     }

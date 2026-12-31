@@ -322,6 +322,12 @@ pub(crate) trait NodeSide: LinkLayer {
     /// The I frames the link takes now, and while none of them waits; None while it is not up.
     fn free(&self, link: LinkHandle) -> Option<(usize, usize)>;
 
+    /// The I frames the link has sent since it was made, the repeated ones included, and those; None:
+    /// the device does not tell.
+    fn sent(&self, _link: LinkHandle) -> Option<(u32, u32)> {
+        None
+    }
+
     /// One I frame.
     fn send_info(&mut self, link: LinkHandle, pid: u8, data: Vec<u8>);
 

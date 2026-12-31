@@ -37,6 +37,21 @@ Zeile schränkt ein, was gemeldet wird:
 | `=` | Ziele des Nachbarn werden nicht weitergemeldet, er selbst erhält keine Ziele |
 | `<` | der Nachbar erhält keine Ziele |
 
+::: since 4.0.4070
+Fällt ein Weg aus oder wird er schlechter, nimmt PaxNet sofort einen anderen, wenn dessen Kosten zeigen, dass er nicht über PaxNet selbst
+zurückführt. Sonst nimmt es das Ziel zurück und wartet, bis die Nachbarn davon wissen: 30 s und zwei Laufzeiten des langsamsten Links,
+höchstens 5 Minuten, solange die gemeldeten Kosten noch steigen. So lange fehlt das Ziel in der Liste.
+
+Ein Link, der in einer Stunde mehr als dreimal ausfällt, kostet für jeden weiteren
+Ausfall 20 mehr, bis der Ausfall eine Stunde zurückliegt. Muss PaxNet Frames wiederholen, steigen die Kosten mit deren Anteil: Geht jeder
+zweite Frame doppelt hinaus, zählt die eigene Laufzeit anderthalbfach, höchstens vierfach. Wird ein Link plötzlich langsamer, steigen seine
+Kosten nach drei Messungen.
+
+Führt ein Verbindungswunsch über andere Knoten zu PaxNet zurück oder fällt der Link während des Aufbaus aus, versucht PaxNet es einmal
+über einen anderen Weg. Gibt es keinen, erhält der Anrufer sofort eine Absage. Antwortet die gerufene Station nicht oder lehnt sie ab,
+bleibt es bei einem Versuch.
+:::
+
 Mit **FlexNet-Nachbarn selbst finden** auf der Seite **Kanäle** rufen sich Knoten auf einem gemeinsamen Kanal mit UI-Frames an `FLXNET` und
 bauen den Link ohne Eintrag auf. Das eignet sich für Kanäle, auf denen nur bekannte Knoten arbeiten.
 
@@ -151,7 +166,8 @@ Zustand **verbunden**, aber keine Ziele
     Gegenseite die Ziele zurück.
 
 Kosten 600 kurz nach dem Aufbau
-:   Die Laufzeit ist noch nicht gemessen. Der Wert sinkt mit den nächsten Messungen.
+:   Die Laufzeit ist noch nicht gemessen. Der Wert sinkt mit den nächsten Messungen. FlexNet zeigt seinen Benutzern nach
+    einem Ausfall des Links länger höhere Kosten, weil sein Mittelwert mit 600 beginnt; PaxNet rechnet das ab Version 4.0.4070 heraus.
 
 »Zeile nicht verstanden«
 :   Die Reihenfolge der Angaben stimmt nicht, oder die Portnummer fehlt.

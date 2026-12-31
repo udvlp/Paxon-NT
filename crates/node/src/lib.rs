@@ -235,6 +235,18 @@ struct Link {
     /// The SABMs sent for it so far, if it is one to a station.
     #[serde(default)]
     tries: u32,
+    /// The FlexNet neighbour a link to a station leads over, if the node has chosen it, and the
+    /// digipeaters behind the station it was chosen for.
+    #[serde(default)]
+    over: Option<Neighbour>,
+    #[serde(default)]
+    rest: Vec<Callsign>,
+    /// The first way has failed the caller: there is no third one.
+    #[serde(default)]
+    second: bool,
+    /// Another way is to be tried once this link has ended.
+    #[serde(default)]
+    renew: bool,
     /// What it receives goes to this link, and the other way round.
     partner: Option<LinkId>,
     /// I frames the core takes for it now, and at most.
@@ -478,6 +490,13 @@ impl Node {
         }
     }
 
+    /// The I frames `link` has sent since it was made, and how many of them were repetitions.
+    pub fn carried(&mut self, link: LinkId, sent: u32, again: u32) {
+        if let Some(Role::Trunk(n)) = self.links.get(&link).map(|l| &l.role) {
+            self.flexnet.carried(*n, sent, again);
+        }
+    }
+
     /// The ports that do not work now, as PARMS shows them.
     pub fn set_down(&mut self, down: Vec<Port>) {
         self.down = down;
@@ -524,6 +543,10 @@ impl Node {
                 return self.refuse(link);
             }
             return self.take_trunk(now, link, from, l);
+        }
+        if let Some(far) = self.came_back(peer, my, Neighbour { port, call: l.hop }) {
+            self.leads_back(now, far);
+            return self.refuse(link);
         }
         if !self.admits(port, peer, &l.way) {
             return self.refuse(link);
@@ -572,6 +595,10 @@ impl Node {
             hop: peer,
             up: false,
             tries: 0,
+            over: None,
+            rest: Vec::new(),
+            second: false,
+            renew: false,
             partner: None,
             room: 0,
             most: 0,
@@ -632,6 +659,71 @@ impl Node {
         of_peer < limit && incoming().count() < MAX_CONNECTS
     }
 
+    /// The link to `my` that is being set up for the caller `peer`, who has come another way than
+    /// now over `from`: other nodes have sent its connect back here.
+    fn came_back(&self, peer: Callsign, my: Callsign, from: Neighbour) -> Option<LinkId> {
+        self.links.values().filter(|n| n.role.is_incoming() && n.peer == peer).find_map(|n| {
+            let far = self.links.get(&n.partner?)?;
+            let before = Neighbour { port: n.port, call: n.hop };
+            let under_way = matches!(far.role, Role::Far) && !far.up && far.over.is_some();
+            (under_way && far.peer == my && before != from).then_some(n.partner?)
+        })
+    }
+
+    /// The way of a link being set up leads back here: the destination has it no more for a
+    /// while, and the caller gets another one or its answer.
+    fn leads_back(&mut self, now: Clock, far: LinkId) {
+        let Some(l) = self.links.get_mut(&far).filter(|l| !l.renew) else { return };
+        l.renew = true;
+        let (over, next) = (l.over, l.rest.first().copied().unwrap_or(l.peer));
+        if let Some(n) = over {
+            self.flexnet.leads_back(now.ms, next, n);
+        }
+        self.end(far, false);
+    }
+
+    /// The FlexNet neighbour the way to `to` leads over if the node has chosen it, and the
+    /// digipeaters behind the station that is reached by it.
+    fn chosen(&self, to: Callsign, r: &route::Route) -> Option<(Neighbour, Vec<Callsign>)> {
+        let is_node = |&call: &Callsign| self.flexnet.knows(Neighbour { port: r.port, call });
+        let i = r.via.iter().position(is_node)?;
+        let rest = r.via[i + 1..].to_vec();
+        let same = self.route(to, &rest).as_ref() == Some(r);
+        same.then_some((Neighbour { port: r.port, call: r.via[i] }, rest))
+    }
+
+    /// Another way for the caller of `far`, which is being set up or has been.
+    fn other_way(&self, far: &Link) -> Option<route::Route> {
+        let near = self.links.get(&far.partner?).filter(|n| !n.ended)?;
+        let r = self.route(far.peer, &far.rest)?;
+        let (over, _) = self.chosen(far.peer, &r)?;
+        let back = r.port == near.port && r.hop(far.peer) == near.hop;
+        let fits = r.via.len() + 2 <= ax25::MAX_DIGIS && !back && !self.is_absent(far.peer, &r);
+        (fits && far.over.is_some_and(|n| n != over)).then_some(r)
+    }
+
+    /// Links being set up over a neighbour that has nothing to do with the destination any more,
+    /// as its link has failed or it has taken it back: another way is tried, once. Silence and a
+    /// refusal are no reason, they may be those of the station.
+    fn reroute(&mut self) {
+        let lost = |l: &&Link| {
+            let next = l.rest.first().copied().unwrap_or(l.peer);
+            let gone = |n| self.flexnet.costs(next).iter().all(|(m, _)| *m != n);
+            !l.up
+                && !l.ended
+                && !l.second
+                && l.over.is_some_and(gone)
+                && self.other_way(l).is_some()
+        };
+        let lost = self.links.iter().filter(|(_, l)| lost(l)).map(|(id, _)| *id);
+        for far in lost.collect::<Vec<_>>() {
+            if let Some(l) = self.links.get_mut(&far) {
+                l.renew = true;
+            }
+            self.end(far, false);
+        }
+    }
+
     /// Sets up the far link for the caller on `near`.
     fn connect_far(&mut self, now: Clock, near: LinkId, to: Callsign, route: route::Route) {
         let Some(caller) = self.links.get(&near).map(|n| n.peer) else { return };
@@ -651,6 +743,9 @@ impl Node {
         via.extend(route.via.iter().map(|&c| digi(c, false)));
         let my = self.config.call_on(route.port, caller, to);
         let mut l = self.link(now, route.port, to, Role::Far);
+        if let Some((over, rest)) = self.chosen(to, &route) {
+            (l.over, l.rest) = (Some(over), rest);
+        }
         l.hop = route.hop(to);
         l.partner = Some(near);
         self.links.insert(far, l);
@@ -663,6 +758,10 @@ impl Node {
         let Some(l) = self.links.get_mut(&link) else { return };
         if matches!(l.role, Role::Test(_)) {
             return self.tested(now, link, true);
+        }
+        // (it is about to end)
+        if l.renew {
+            return;
         }
         l.up = true;
         l.since = now.ms;
@@ -700,8 +799,17 @@ impl Node {
             _ => {}
         }
         let Some(id) = l.partner else { return };
+        let other = self.other_way(&l).filter(|_| l.renew && !l.second);
         let Some(p) = self.links.get_mut(&id) else { return };
         p.partner = None;
+        if let Some(route) = other {
+            self.connect_far(now, id, l.peer, route);
+            let far = self.links.get(&id).and_then(|n| n.partner);
+            if let Some(f) = far.and_then(|f| self.links.get_mut(&f)) {
+                f.second = true;
+            }
+            return;
+        }
         // the caller has gone: the other station gets what has come for it so far
         if !matches!(l.role, Role::Far) {
             let up = p.up;

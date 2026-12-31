@@ -36,6 +36,19 @@ the line restricts what is advertised:
 | `=` | the destinations of the neighbour are not advertised, and it gets no destinations itself |
 | `<` | the neighbour gets no destinations |
 
+::: since 4.0.4070
+When a route fails or gets worse, PaxNet takes another one at once if its cost shows that it does not lead back through PaxNet itself.
+Otherwise it withdraws the destination and waits until the neighbours know: 30 s and two round trips of the slowest link, up to 5 minutes
+while the advertised costs still rise. For that time the destination is missing from the list.
+
+A link that fails more than three times in an hour costs 20 more for each further failure, until that
+failure is an hour old. If PaxNet has to repeat frames, the cost rises with their share: if every second frame goes out twice, the own
+round trip counts one and a half times, four times at most. If a link suddenly gets slower, its cost rises after three measurements.
+
+If a connect request comes back to PaxNet through other nodes, or the link fails during the setup, PaxNet tries once more over another
+route. If there is none, the caller is refused at once. If the station called does not answer or refuses, it remains at one attempt.
+:::
+
 With **Find FlexNet neighbours by itself** on the page **Channels**, nodes on a common channel call each other with UI frames to `FLXNET` and
 set up the link without an entry. This suits channels on which only known nodes operate.
 
@@ -147,7 +160,8 @@ State **connected**, but no destinations
     side holds the destinations back.
 
 Cost 600 shortly after the setup
-:   The time has not been measured yet. The value drops with the next measurements.
+:   The time has not been measured yet. The value drops with the next measurements. After a failure of the link FlexNet
+    shows its users higher costs for longer, as its mean begins with 600; PaxNet takes this out from version 4.0.4070 on.
 
 »Line not understood«
 :   The order of the entries is wrong, or the port number is missing.

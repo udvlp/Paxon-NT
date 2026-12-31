@@ -84,6 +84,8 @@ pub(super) struct NodeLink {
     pub(super) room: usize,
     /// The room for I frames of the node it has been told last.
     told: Option<(usize, usize)>,
+    /// The I frames it has been told last that the link has sent, and sent again.
+    sent: (u32, u32),
 }
 
 impl NodeLink {
@@ -166,7 +168,18 @@ impl NodeHost {
         (my, peer): (Callsign, Callsign),
     ) {
         let (kept, room, told) = (None, RX_LIMIT, None);
-        self.links.push(NodeLink { id, port, link, my, peer, waiting, kept, room, told });
+        self.links.push(NodeLink {
+            id,
+            port,
+            link,
+            my,
+            peer,
+            waiting,
+            kept,
+            room,
+            told,
+            sent: (0, 0),
+        });
     }
 
     /// The node as it was before a restart.
@@ -625,7 +638,13 @@ impl Core {
         let mut rooms = Vec::new();
         for l in &mut h.links {
             let p = ports.iter_mut().find(|p| p.no == l.port && p.running);
-            let free = p.and_then(|p| p.node_side()).and_then(|p| p.free(l.link.link()?));
+            let side = p.and_then(|p| p.node_side());
+            if let Some(sent) = side.as_ref().and_then(|p| p.sent(l.link.link()?))
+                && std::mem::replace(&mut l.sent, sent) != sent
+            {
+                h.node.carried(l.id, sent.0, sent.1);
+            }
+            let free = side.and_then(|p| p.free(l.link.link()?));
             let Some((frames, most)) = free.filter(|_| !l.waiting) else { continue };
             if l.told.replace((frames, most)) != Some((frames, most)) {
                 rooms.push(Input::Room { link: l.id, frames, most });

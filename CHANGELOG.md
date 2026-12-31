@@ -29,6 +29,10 @@ Changes since 4.0.4069.
   callsign: on a screen of less than 80 columns the node breaks its answers at blanks, the lists of
   the mailbox are cut to the width, and the lines of `TALK` and `MSG` arrive in the character set
   of whoever reads them.
+- PaxNet with FlexNet: when a route fails, destinations no longer go in circles, and the other
+  route is taken sooner. Links with many repetitions or frequent failures cost more, a link to
+  FlexNet no longer counts as dear for long after a failure, and bad news goes first. A connect
+  request that goes in circles, or whose link fails during the setup, takes another route once.
 - Add in the settings of the devices describes the kind of device selected: which TNCs, modems and
   programs it is for, and what it requires. The kinds KISS and Direwolf are now called KISS serial
   and KISS over TCP, as the latter reaches every program and TNC with KISS over TCP.
