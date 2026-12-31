@@ -1947,7 +1947,6 @@ on-top = "&Toujours au premier plan"
 [form.waterfall]
 title = "Cascade"
 device-label = "&Soundmodem"
-picture = "Spectre de l’enregistrement, ligne la plus récente en haut"
 closed = "Le soundmodem ne fonctionne pas."
 on-top = "&Toujours au premier plan"
 

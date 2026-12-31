@@ -1892,7 +1892,6 @@ on-top = "Altijd op de voorgron&d"
 [form.waterfall]
 title = "Waterval"
 device-label = "&Soundmodem"
-picture = "Spectrum van de opname, nieuwste regel bovenaan"
 closed = "De soundmodem draait niet."
 on-top = "Altijd op de voorgron&d"
 

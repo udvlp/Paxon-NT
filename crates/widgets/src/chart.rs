@@ -32,7 +32,7 @@ pub struct Series {
 }
 
 /// A picture of values (not in Paxon 3): a curve filled down to the bottom, points on a
-/// square, or lines of colours. The caption is written top left.
+/// square, or lines of colours. The caption is written top left; an empty one takes no room.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Plot {
     pub caption: String,
@@ -53,8 +53,10 @@ pub enum PlotShape {
     Points(Vec<[f32; 2]>),
     /// Rows of `width` values each, one after the other, the oldest first: the newest is drawn
     /// at the top, a pixel high, from dark (0) to bright (255). The upright lines at `marks`,
-    /// parts of the width, lie over them.
-    Rows { width: usize, values: Vec<u8>, marks: Vec<f32> },
+    /// parts of the width, lie over them. The rows are counted, `next` is the number after the
+    /// last one; at the top edge is the place `at` in this count, so that a picture can move by
+    /// less than a row (at a display scale; those after it are not seen yet).
+    Rows { width: usize, values: Vec<u8>, next: u64, at: f64, marks: Vec<f32> },
 }
 
 /// The top of a chart's scale: the least round number (1, 2 or 5 times a power of ten) not
@@ -135,8 +137,9 @@ pub fn plot(bmp: &mut Bitmap, r: Rect, p: &Plot, face: &Face) {
     bmp.frame2(r, color::BTN_SHADOW, color::BTN_HIGHLIGHT);
     let inner = r.inflate(-1, -1);
     let th = face.height() + 2;
+    let above = if p.caption.is_empty() { 1 } else { th };
     let below = if p.ticks.iter().any(|t| !t.1.is_empty()) { th } else { 1 };
-    let mut area = Rect::new(inner.x + 1, inner.y + th, inner.w - 2, inner.h - th - below);
+    let mut area = Rect::new(inner.x + 1, inner.y + above, inner.w - 2, inner.h - above - below);
     if let PlotShape::Points(_) = p.shape {
         let side = area.w.min(area.h);
         area = Rect::new(area.x + (area.w - side) / 2, area.y, side, side);
@@ -157,8 +160,8 @@ pub fn plot(bmp: &mut Bitmap, r: Rect, p: &Plot, face: &Face) {
         bmp.hline(area.x, area.right(), area.bottom() - 1 - part(area.h, *at), GRID);
     }
     match &p.shape {
-        PlotShape::Rows { width, values, marks } => {
-            rows(bmp, area, *width, values);
+        PlotShape::Rows { width, values, next, at, marks } => {
+            rows(bmp, area, *width, values, (*next, *at));
             for at in marks {
                 let x = area.x + part(area.w, *at);
                 bmp.with_dark(false, |bmp| {
@@ -188,22 +191,32 @@ pub fn plot(bmp: &mut Bitmap, r: Rect, p: &Plot, face: &Face) {
     }
 }
 
-/// The rows of [`PlotShape::Rows`]; `area` below the last one is dark. Their colours are the same
-/// in dark windows.
-fn rows(bmp: &mut Bitmap, area: Rect, width: usize, values: &[u8]) {
+/// The rows of [`PlotShape::Rows`] with their count (`next`, `at`); `area` below the last one is
+/// dark. Their colours are the same in dark windows.
+fn rows(bmp: &mut Bitmap, area: Rect, width: usize, values: &[u8], (next, at): (u64, f64)) {
     let px = bmp.px_rect(area);
-    let rows = values.chunks_exact(width.max(1)).rev();
+    let factor = f64::from(bmp.scale().factor());
+    let rows: Vec<&[u8]> = values.chunks_exact(width.max(1)).collect();
+    // (row n covers the pixels from n to n + 1 times the factor, wherever the picture is: at 150 %
+    // a row keeps its one or two pixels while it moves)
+    let top = (at * factor).ceil();
+    let row = |line: i32| {
+        let n = (top - 1.0 - f64::from(line)) / factor;
+        let back = next.checked_sub(n.max(0.0) as u64).filter(|_| n >= 0.0)?;
+        rows.len().checked_sub(back as usize).and_then(|i| rows.get(i)).copied()
+    };
     let mut colors = vec![heat(0); px.w as usize];
-    let mut shown = rows.map(Some).chain(std::iter::repeat(None));
-    for y in area.y..area.bottom() {
-        let row = shown.next().flatten();
-        for (x, c) in colors.iter_mut().enumerate() {
-            *c = heat(row.map_or(0, |r| r[x * width / px.w as usize]));
-        }
-        for py in bmp.px_y(y)..bmp.px_y(y + 1) {
-            for (px, &c) in (px.x..).zip(&colors) {
-                bmp.put_px(px, py, c);
+    let mut last = None;
+    for line in 0..px.h {
+        let row = row(line);
+        if line == 0 || row != last {
+            for (x, c) in colors.iter_mut().enumerate() {
+                *c = heat(row.map_or(0, |r| r[x * width / px.w as usize]));
             }
+            last = row;
+        }
+        for (x, &c) in (px.x..).zip(&colors) {
+            bmp.put_px(x, px.y + line, c);
         }
     }
 }
@@ -236,6 +249,7 @@ fn number(v: f64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::scale::Scale;
 
     #[test]
     fn the_top_of_a_chart_is_a_round_number() {
@@ -251,13 +265,14 @@ mod tests {
         let Some(fonts) = crate::console::tests::fonts() else { return };
         let face = fonts.dialog(false);
         let ink = Rgb::hex(0x2F6FD0);
-        let draw = |shape: PlotShape| {
-            let caption = "Plot".into();
+        let draw_with = |caption: &str, shape: PlotShape| {
+            let caption = caption.into();
             let p = Plot { caption, color: ink, shape, ticks: Vec::new(), lines: Vec::new() };
             let mut b = Bitmap::new(204, 80, color::BTN_FACE);
             plot(&mut b, Rect::new(0, 0, 204, 80), &p, &face);
             b
         };
+        let draw = |shape| draw_with("Plot", shape);
         let (left, top, bottom) = (2, 1 + face.height() + 2, 77);
         let b = draw(PlotShape::Curve(vec![0.0, 1.0]));
         assert_eq!(b.get(left, bottom), Some(ink), "0 is the lowest line");
@@ -268,13 +283,42 @@ mod tests {
         assert_eq!(b.get(left + (200 - side) / 2 + side / 2, top + side / 2), Some(ink));
         // the newer row at the top, the older one below it, then nothing
         let values = vec![255, 0, 0, 255];
-        let b = draw(PlotShape::Rows { width: 2, values, marks: Vec::new() });
+        let rows = |at| PlotShape::Rows {
+            width: 2,
+            values: values.clone(),
+            next: 9,
+            at,
+            marks: Vec::new(),
+        };
+        let b = draw(rows(9.0));
         let (hot, cold) = (Some(heat(255)), Some(heat(0)));
         assert_eq!((b.get(left, top), b.get(left + 199, top)), (cold, hot));
         assert_eq!((b.get(left, top + 1), b.get(left + 199, top + 1)), (hot, cold));
         assert_eq!((b.get(left, top + 2), b.get(left, bottom)), (cold, cold));
+        // without a caption from the top; the newest row is not seen yet
+        let b = draw_with("", rows(8.0));
+        assert_eq!((b.get(left, 2), b.get(left + 199, 2)), (hot, cold));
+        assert_eq!((b.get(left + 199, 3), b.get(left, bottom)), (cold, cold));
         let far = draw(PlotShape::Points(vec![[9.0, -9.0]]));
         assert_eq!(far.get(left + (200 + side) / 2 - 1, bottom), Some(ink), "kept on the edge");
+    }
+
+    /// At a display scale the rows move by a pixel at a time, and each keeps its height.
+    #[test]
+    fn rows_move_by_less_than_a_row() {
+        let column = |dpi: u32, at: f64| {
+            let mut b = Bitmap::with_scale(4, 8, color::BTN_FACE, Scale::from_dpi(dpi));
+            rows(&mut b, Rect::new(0, 0, 4, 8), 1, &[255, 0, 255, 0], (4, at));
+            let hot = |y| b.get_px(0, y) == Some(heat(255));
+            (0..b.height() as i32).map(|y| if hot(y) { '#' } else { '.' }).collect::<String>()
+        };
+        assert_eq!(column(192, 4.0), "..##..##........");
+        assert_eq!(column(192, 3.5), ".##..##.........");
+        assert_eq!(column(192, 3.0), "##..##..........");
+        // rows of two pixels and one
+        assert_eq!(column(144, 4.0), ".##.##......");
+        assert_eq!(column(144, 3.5), ".##.##......");
+        assert_eq!(column(144, 3.0), "##.##.......");
     }
 
     /// The newest sample at the right edge, a filled series from the bottom up to its value,

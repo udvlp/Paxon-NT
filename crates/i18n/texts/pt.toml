@@ -1957,7 +1957,6 @@ on-top = "Sempre &visível"
 [form.waterfall]
 title = "Waterfall"
 device-label = "S&oundmodem"
-picture = "Espectro da gravação, linha mais recente em cima"
 closed = "O soundmodem não está em execução."
 on-top = "Sempre &visível"
 

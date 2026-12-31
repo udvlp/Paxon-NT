@@ -65,7 +65,9 @@ fn the_waterfall_grows_by_new_lines() {
     assert_eq!((port, from), (PortId(0), 0));
     told(&mut r, request, port, lines(12, vec![60, 60, 60, 200, 60, 60, 60, 60]));
     let p = picture(&mut r);
-    let PlotShape::Rows { width, values, marks } = &p.shape else { panic!("{p:?}") };
+    assert_eq!(p.caption, "");
+    let PlotShape::Rows { width, values, marks, next: 12, at } = &p.shape else { panic!("{p:?}") };
+    assert!((8.0..12.0).contains(at), "it begins behind the newest: {at}");
     assert_eq!((*width, values.len()), (4, 8));
     assert_eq!(values[3], 255, "far above the noise");
     assert!(values[0] < 40, "the noise is dark: {}", values[0]);
@@ -73,18 +75,26 @@ fn the_waterfall_grows_by_new_lines() {
     assert_eq!(p.ticks.len(), 5);
     let (request, port, from) = asked_again(&mut r);
     assert_eq!(from, 12);
-    // nothing new draws nothing
+    // it moves up to the last line; then nothing new draws nothing
+    let main = r.main;
+    let at = |r: &mut Rig| match picture(r).shape {
+        PlotShape::Rows { at, .. } => at,
+        _ => unreachable!(),
+    };
+    while at(&mut r) < 12.0 {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        r.event(main, AppEvent::Wake);
+    }
     r.h.take_changed();
     told(&mut r, request, port, lines(12, Vec::new()));
     assert_eq!(r.h.take_changed(), [""; 0]);
     let (request, port, _) = asked_again(&mut r);
     told(&mut r, request, port, lines(13, vec![60; 4]));
     assert_eq!(r.h.take_changed(), [fall::FORM]);
-    let caption = picture(&mut r).caption;
     // the device does not run
     let (request, port, _) = asked_again(&mut r);
     told(&mut r, request, port, None);
-    assert_ne!(picture(&mut r).caption, caption);
+    assert_ne!(picture(&mut r).caption, "");
     crate::controls::set_selected(r.root(w), fall::DEVICE, Some(1));
     r.event(w, AppEvent::Control(Event::Change(fall::DEVICE.into())));
     let (_, port, from) = asked(&r).unwrap_or_else(|| asked_again(&mut r));

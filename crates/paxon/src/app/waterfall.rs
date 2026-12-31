@@ -20,10 +20,10 @@ use crate::controls::{checked, selected, set_checked, set_items};
 use crate::forms::main::id as main_win;
 use crate::forms::waterfall::{MIN_WIDTH, id as fall};
 
-/// How often the event loop looks whether to ask, and the pause after an answer (the soundmodem
-/// tells its lines four times a second).
-const TICK: Duration = Duration::from_millis(125);
-const PAUSE: Duration = Duration::from_millis(200);
+/// How often the event loop looks whether the picture moves on and whether to ask, and the pause
+/// after an answer (the soundmodem tells its lines four times a second).
+const TICK: Duration = Duration::from_millis(25);
+const PAUSE: Duration = Duration::from_millis(100);
 /// A question without an answer is asked again.
 const ANSWER: Duration = Duration::from_secs(5);
 /// The lines kept: more than the height of a screen.
@@ -31,6 +31,53 @@ const KEPT: usize = 2400;
 /// Colours go from so much below the noise up to so much above it, in half dB.
 const BELOW: i32 = 6;
 const ABOVE: i32 = 64;
+/// The lines a soundmodem makes in a second.
+const LINES: f64 = 10.0;
+/// So many lines are left when the next ones come.
+const SPARE: f64 = 2.0;
+/// The picture begins so many lines behind the newest, and anew if it is behind by more than
+/// `LATE`.
+const BEHIND: f64 = 4.0;
+const LATE: f64 = 12.0;
+
+/// Moves the picture evenly, although the lines come several at once.
+struct Pace {
+    /// The place in the count of the lines at the top edge.
+    at: f64,
+    /// Lines per second: a little more or less than the soundmodem makes, so that some are always
+    /// left.
+    speed: f64,
+    since: Instant,
+}
+
+impl Pace {
+    fn new(now: Instant) -> Pace {
+        Pace { at: 0.0, speed: LINES, since: now }
+    }
+
+    /// New lines have come: `before` and `next` are the numbers after the last line until now and
+    /// from now on.
+    fn told(&mut self, before: u64, next: u64) {
+        let (left, behind) = (before as f64 - self.at, next as f64 - self.at);
+        if before == 0 || !(0.0..=LATE).contains(&behind) {
+            self.at = (next as f64 - BEHIND).max(0.0);
+            self.speed = LINES;
+        } else {
+            self.speed = LINES * (1.0 + (left - SPARE) / 10.0).clamp(0.8, 1.2);
+        }
+    }
+
+    /// Up to `now`, but not past the last line.
+    fn go_on(&mut self, now: Instant, next: u64) {
+        let time = now.saturating_duration_since(self.since).as_secs_f64();
+        (self.at, self.since) = ((self.at + time * self.speed).min(next as f64), now);
+    }
+
+    /// The place to draw: in half lines, a pixel at 200 %.
+    fn place(&self) -> f64 {
+        (self.at * 2.0).floor() / 2.0
+    }
+}
 
 /// The window while it is open.
 pub(super) struct WaterfallWindow {
@@ -46,6 +93,8 @@ pub(super) struct WaterfallWindow {
     /// What the core has told; its last answer was that the soundmodem does not run.
     told: Waterfall,
     closed: bool,
+    /// How far of it is shown.
+    pace: Pace,
 }
 
 impl WaterfallWindow {
@@ -58,6 +107,7 @@ impl WaterfallWindow {
     fn clear(&mut self) {
         self.ask_again();
         (self.told, self.closed) = (Waterfall::default(), false);
+        self.pace = Pace::new(Instant::now());
     }
 }
 
@@ -116,16 +166,18 @@ fn noise(lines: &[u8]) -> i32 {
     half.unwrap_or(0) as i32
 }
 
-/// The picture of `w`.
-fn show_picture(root: &mut Control, w: &Waterfall, closed: bool) {
+/// The picture of `w`, `at` at its top.
+fn show_picture(root: &mut Control, w: &Waterfall, at: f64, closed: bool) {
     let Some(Kind::Plot(p)) = root.find_mut(fall::PICTURE).map(|c| &mut c.kind) else { return };
-    p.caption = if closed { t::CLOSED } else { t::PICTURE }.text().into();
+    p.caption = if closed { t::CLOSED.text().into() } else { String::new() };
     let dark = noise(&w.lines) - BELOW;
     let color = |&v: &u8| ((i32::from(v) - dark) * 255 / (BELOW + ABOVE)).clamp(0, 255) as u8;
     let place = |hz: u16| f32::from(hz) / f32::from(w.top.max(1));
     p.shape = PlotShape::Rows {
         width: w.width.max(1).into(),
         values: w.lines.iter().map(color).collect(),
+        next: w.next,
+        at,
         marks: w.marks.iter().map(|&hz| place(hz)).collect(),
     };
     let step = if w.top > 4000 { 2000 } else { 500 };
@@ -181,13 +233,14 @@ impl App {
             next: Instant::now(),
             told: Waterfall::default(),
             closed: false,
+            pace: Pace::new(Instant::now()),
         });
         self.show_waterfall(cx);
         self.waterfall_wake(cx);
     }
 
-    /// At each wake of the event loop: asks the core when it is time; without a soundmodem the
-    /// window closes.
+    /// At each wake of the event loop: moves the picture on and asks the core when it is time;
+    /// without a soundmodem the window closes.
     pub(super) fn waterfall_wake(&mut self, cx: &mut Context) {
         let Some(w) = &self.ui.waterfall else { return };
         let (form, before) = (w.form, w.ports.clone());
@@ -206,6 +259,16 @@ impl App {
         let Some(w) = &mut self.ui.waterfall else { return };
         let Some(port) = w.port else { return };
         let now = Instant::now();
+        let before = w.pace.place();
+        w.pace.go_on(now, w.told.next);
+        let place = w.pace.place();
+        if place != before
+            && let Some(Kind::Plot(p)) =
+                cx.get(form).and_then(|r| r.find_mut(fall::PICTURE)).map(|c| &mut c.kind)
+            && let PlotShape::Rows { at, .. } = &mut p.shape
+        {
+            *at = place;
+        }
         if w.asked.map_or(now >= w.next, |(_, at)| now >= at + ANSWER) {
             w.asked = Some((request, now));
             self.core.send(Command::Waterfall { request, port, from: w.told.next });
@@ -245,7 +308,11 @@ impl App {
         let news = closed != w.closed || lines.as_ref().is_some_and(|l| !l.is_empty());
         w.closed = closed;
         if let Some(lines) = lines {
+            let before = w.told.next;
             w.told.add(lines, KEPT);
+            if w.told.next != before {
+                w.pace.told(before, w.told.next);
+            }
         }
         if news {
             self.show_waterfall(cx);
@@ -268,6 +335,62 @@ impl App {
             set_items(root, fall::DEVICE, &names, place);
             w.ports = ports;
         }
-        show_picture(root, &w.told, w.closed);
+        show_picture(root, &w.told, w.pace.place(), w.closed);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Lines that come two or three at once, asked for at uneven times: the picture moves at an
+    /// even speed and never stops, less than a second behind.
+    #[test]
+    fn the_picture_moves_evenly() {
+        let mut now = Instant::now();
+        let mut pace = Pace::new(now);
+        let mut next = 300;
+        pace.told(0, next);
+        assert_eq!(pace.place(), 296.0);
+        let mut steps = Vec::new();
+        // the soundmodem's lines each 250 ms, the window's questions each 125 or 150 ms
+        for tick in 1..1200u64 {
+            now += TICK;
+            if tick % 11 == 5 || tick % 11 == 10 {
+                let before = next;
+                next = 300 + tick / 10 * 25 / 10;
+                if next != before {
+                    pace.told(before, next);
+                }
+            }
+            let at = pace.place();
+            pace.go_on(now, next);
+            steps.push(pace.place() - at);
+            let behind = next as f64 - pace.at;
+            assert!(behind < 8.0, "{tick}: {behind}");
+        }
+        // (after the first seconds)
+        for (i, s) in steps[200..].windows(12).enumerate() {
+            let lines: f64 = s.iter().sum();
+            assert!((2.0..=4.0).contains(&lines), "{i}: {lines} lines in 0.3 s");
+            assert!(s.iter().all(|&s| s <= 0.5), "{i}: {s:?}");
+        }
+    }
+
+    /// Without new lines it stops at the last one; a device started anew, or a long gap, begins
+    /// near the newest.
+    #[test]
+    fn the_picture_stops_and_begins_anew() {
+        let now = Instant::now();
+        let mut pace = Pace::new(now);
+        pace.told(0, 40);
+        pace.go_on(now + Duration::from_secs(9), 40);
+        assert_eq!(pace.place(), 40.0);
+        pace.told(40, 43);
+        assert_eq!(pace.place(), 40.0, "goes on from there");
+        pace.told(43, 100);
+        assert_eq!(pace.place(), 96.0);
+        pace.told(100, 2);
+        assert_eq!(pace.place(), 0.0);
     }
 }

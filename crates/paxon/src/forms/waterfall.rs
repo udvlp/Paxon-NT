@@ -26,9 +26,15 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     let top = Anchors { left: true, top: true, right: true, bottom: false };
     let bottom = Anchors { left: true, top: false, right: false, bottom: true };
     let picture = Plot {
-        caption: tr(t::PICTURE),
+        caption: String::new(),
         color: color::WINDOW_TEXT,
-        shape: PlotShape::Rows { width: 1, values: Vec::new(), marks: Vec::new() },
+        shape: PlotShape::Rows {
+            width: 1,
+            values: Vec::new(),
+            next: 0,
+            at: 0.0,
+            marks: Vec::new(),
+        },
         ticks: Vec::new(),
         lines: Vec::new(),
     };

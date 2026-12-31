@@ -1912,7 +1912,6 @@ on-top = "Always on t&op"
 [form.waterfall]
 title = "Waterfall"
 device-label = "&Soundmodem"
-picture = "Spectrum of the recording, newest line at the top"
 closed = "The soundmodem is not running."
 on-top = "Always on t&op"
 

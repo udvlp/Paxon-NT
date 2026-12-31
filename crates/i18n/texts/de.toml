@@ -2062,7 +2062,6 @@ on-top = "&Immer im Vordergrund"
 [form.waterfall]
 title = "Wasserfall"
 device-label = "&Soundmodem"
-picture = "Spektrum der Aufnahme, neueste Zeile oben"
 closed = "Das Soundmodem läuft nicht."
 on-top = "&Immer im Vordergrund"
 

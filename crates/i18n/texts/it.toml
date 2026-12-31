@@ -1954,7 +1954,6 @@ on-top = "Sempre in &primo piano"
 [form.waterfall]
 title = "Waterfall"
 device-label = "S&oundmodem"
-picture = "Spettro della registrazione, riga più recente in alto"
 closed = "Il soundmodem non è in funzione."
 on-top = "Sempre in &primo piano"
 
