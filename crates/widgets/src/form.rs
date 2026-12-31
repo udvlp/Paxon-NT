@@ -372,6 +372,16 @@ impl Control {
 
     pub fn set_caption(&mut self, text: &str) {
         self.kind.set_caption(text);
+        self.take_caption_width();
+    }
+
+    /// The width a button has with its caption, if it has one of its own (`Button::widths`).
+    pub(crate) fn take_caption_width(&mut self) {
+        if let Kind::Button(b) = &self.kind
+            && let Some((_, w)) = b.widths.iter().find(|(caption, _)| *caption == b.caption)
+        {
+            self.rect.w = *w;
+        }
     }
 
     /// Whether a check box or radio button is checked.

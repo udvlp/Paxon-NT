@@ -178,6 +178,9 @@ pub struct Button {
     pub dialog_result: DialogResult,
     /// A picture next to the caption (name of a registered image).
     pub glyph: Option<String>,
+    /// For a button that changes its caption: how wide it is with each. `Control::set_caption`
+    /// gives it that width; with a caption not named here it keeps the one it has.
+    pub widths: Vec<(String, i32)>,
 }
 
 /// A check box.

@@ -140,7 +140,11 @@ macro_rules! caption {
 }
 
 fn control(cur: &mut Control, old: Option<&Control>, new: Option<&Control>, text: Translate) {
-    value(&mut cur.rect, old.map(|c| &c.rect), new.map(|c| &c.rect));
+    // (each on its own: a taller window moves a button down, its width is still that of its text)
+    value(&mut cur.rect.x, old.map(|c| &c.rect.x), new.map(|c| &c.rect.x));
+    value(&mut cur.rect.y, old.map(|c| &c.rect.y), new.map(|c| &c.rect.y));
+    value(&mut cur.rect.w, old.map(|c| &c.rect.w), new.map(|c| &c.rect.w));
+    value(&mut cur.rect.h, old.map(|c| &c.rect.h), new.map(|c| &c.rect.h));
     string(&mut cur.hint, old.map(|c| &c.hint), new.map(|c| &c.hint), text);
     match &mut cur.kind {
         Kind::Window(w) => {
@@ -155,7 +159,12 @@ fn control(cur: &mut Control, old: Option<&Control>, new: Option<&Control>, text
             }
         }
         Kind::Label(k) => caption!(k, old, new, Kind::Label, text),
-        Kind::Button(k) => caption!(k, old, new, Kind::Button, text),
+        Kind::Button(k) => {
+            caption!(k, old, new, Kind::Button, text);
+            let (o, n) = (of!(old, Kind::Button), of!(new, Kind::Button));
+            value(&mut k.widths, o.map(|b| &b.widths), n.map(|b| &b.widths));
+            cur.take_caption_width();
+        }
         Kind::CheckBox(k) => caption!(k, old, new, Kind::CheckBox, text),
         Kind::RadioButton(k) => caption!(k, old, new, Kind::RadioButton, text),
         Kind::GroupBox(k) => caption!(k, old, new, Kind::GroupBox, text),
@@ -322,6 +331,33 @@ mod tests {
         back.retranslate(&new, &old, &|_| None);
         assert_eq!(back.find("Name").unwrap().caption(), "Name:");
         assert_eq!(back.find("NameEdit").unwrap().rect.x, 48);
+    }
+
+    /// Also in a window made taller, where the button has moved down.
+    #[test]
+    fn a_button_that_changes_its_caption_has_the_width_of_the_new_one() {
+        let make = |captions: [&str; 2], widths: [i32; 2]| {
+            let window = Kind::Window(Default::default());
+            let mut root = Control::new("Form", window, Rect::new(0, 0, 200, 100));
+            let b = widget::Button {
+                caption: captions[0].into(),
+                widths: captions.map(String::from).into_iter().zip(widths).collect(),
+                ..Default::default()
+            };
+            root.children.push(Control::new("B", Kind::Button(b), Rect::new(5, 70, widths[0], 23)));
+            root
+        };
+        let old = make(["Neu", "Rufzeichen"], [40, 80]);
+        let new = make(["New", "Callsign"], [44, 70]);
+        let mut cur = old.clone();
+        cur.find_mut("B").unwrap().rect.y = 170;
+        for (caption, width, then) in [("Neu", 40, 44), ("Rufzeichen", 80, 70)] {
+            let mut cur = cur.clone();
+            cur.find_mut("B").unwrap().set_caption(caption);
+            assert_eq!(cur.find("B").unwrap().rect.w, width);
+            cur.retranslate(&old, &new, &translate);
+            assert_eq!(cur.find("B").unwrap().rect, Rect::new(5, 170, then, 23));
+        }
     }
 
     #[test]

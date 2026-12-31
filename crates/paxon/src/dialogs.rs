@@ -294,7 +294,7 @@ fn message_box_on(
                 default: b.default,
                 cancel: b.cancel,
                 dialog_result: b.result,
-                glyph: None,
+                ..Default::default()
             });
             let rect = Rect::new(x, 0, w, 23);
             x += w + BUTTON_GAP;

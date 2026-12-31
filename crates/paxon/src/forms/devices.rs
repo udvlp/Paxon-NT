@@ -95,10 +95,10 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     };
     let add = next(icon(id::ADD, "add", tr(t::ADD)), ROW.1);
     let remove = next(icon(id::REMOVE, "remove", tr(t::REMOVE)), ROW.1);
-    // As wide as the text; a button that changes its text (`DevicePage::update_buttons`: "Stop"
-    // while the device calibrates or sends a test signal, "Take back" while it is lent) as the
-    // longer one, so that nothing moves. What long texts leave is shared, twice the gap free
-    // before the arrows.
+    // As wide as the text. Two change theirs (`DevicePage::update_buttons`): "Stop" while the
+    // device calibrates or sends a test signal, there the longer one counts, so that nothing
+    // moves; "Take back" while it is lent, that button is the last and grows. What long texts
+    // leave is shared, twice the gap free before the arrows.
     let face = fonts.dialog(false);
     let text = |texts: &[i18n::Id]| {
         texts.iter().map(|t| caption_width(t.text_in(lang), &face)).max().unwrap_or(0)
@@ -111,11 +111,18 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     ];
     let left = ENDS.0 + 2 * (ROW.1 + GAP);
     let free = up_x - 2 * GAP - left - 3 * GAP - widths.iter().sum::<i32>();
-    let [properties, check, calibrate, lend] = widths.map(|w| w + (free / 4).min(ROOM));
+    let room = (free / 4).min(ROOM);
+    let [properties, check, calibrate, _] = widths.map(|w| w + room);
+    let lend_widths =
+        [t::LEND, t::TAKE_BACK].map(|t| (t.text_in(lang).to_string(), text(&[t]) + room));
     let properties = next(button(id::PROPERTIES, tr(t::PROPERTIES)), properties);
     let check = next(button(id::CHECK, tr(t::CHECK)), check);
     let calibrate = next(button(id::CALIBRATE, tr(t::CALIBRATE)), calibrate);
-    let lend = next(button(id::LEND, tr(t::LEND)), lend);
+    let lend = next(button(id::LEND, tr(t::LEND)), lend_widths[0].1).with(move |c| {
+        if let Kind::Button(b) = &mut c.kind {
+            b.widths = lend_widths.into();
+        }
+    });
     let up = at_end(icon(id::UP, "up", tr(t::UP)), up_x);
     let down = at_end(icon(id::DOWN, "down", tr(t::DOWN)), down_x);
     window(
@@ -201,8 +208,17 @@ mod tests {
     #[test]
     fn the_buttons_stand_side_by_side_in_every_language() {
         for fonts in [Fonts::new(None, &[]), Fonts::new(None, &[]).with_selawik()] {
-            for lang in Language::ALL {
-                let form = build(lang, &fonts);
+            for (lang, lend) in
+                Language::ALL.into_iter().flat_map(|l| [(l, t::LEND), (l, t::TAKE_BACK)])
+            {
+                let mut form = build(lang, &fonts);
+                form.find_mut(id::LEND).unwrap().set_caption(lend.text_in(lang));
+                // the same room beside both of its texts as beside those of the others
+                let room = |name| {
+                    let c = form.find(name).unwrap();
+                    c.rect.w - caption_width(c.caption(), &fonts.dialog(false))
+                };
+                assert_eq!(room(id::LEND), room(id::PROPERTIES), "{lang:?}");
                 let row = [
                     id::ADD,
                     id::REMOVE,
