@@ -1,6 +1,6 @@
 //! The settings dialog; its pages are separate forms.
 
-use super::dsl::{anchor, button, ctl, tab_page, window};
+use super::dsl::{anchor, button, ctl, tab_page, tabs, window};
 use i18n::Language;
 use i18n::form::settings as t;
 use widgets::form::Anchors;
@@ -59,57 +59,48 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         id::FORM,
         // Paxon 3: 465; wider for the tabs in one row (`settings_form::fit_tabs` widens more)
         497,
-        359,
+        362,
         Window {
             caption: tr(t::TITLE),
             buttons: CaptionButtons { minimize: false, maximize: false, ..Default::default() },
             placement: Placement::CenterOnOwner,
             // (with the frame: no smaller than it opens)
             min_width: 513,
-            min_height: 398,
+            min_height: 401,
             ..Default::default()
         },
     )
     .children([
-        ctl(
-            id::PAGES,
-            Kind::Tabs(Tabs {
-                active_page: id::GENERAL_PAGE.into(),
-                tab_height: 18,
-                ..Default::default()
-            }),
-        )
-        .at(6, 6, 485, 319)
-        .anchors(Anchors::ALL)
-        .tab(0)
-        .children([
-            tab_page(id::GENERAL_PAGE, tr(t::GENERAL_PAGE)),
-            tab_page(id::DEVICES_PAGE, tr(t::DEVICES_PAGE)).image(1),
-            tab_page(id::FILES_PAGE, tr(t::FILES_PAGE)).image(2),
-            tab_page(id::DISPLAY_PAGE, tr(t::DISPLAY_PAGE)).image(3),
-            tab_page(id::MONITOR_PAGE, tr(t::MONITOR_PAGE)).image(4),
-            tab_page(id::TEXTS_PAGE, tr(t::TEXTS_PAGE)).image(7),
-            tab_page(id::REMOTE_PAGE, tr(t::REMOTE_PAGE)).image(8),
-            tab_page(id::SOUNDS_PAGE, tr(t::SOUNDS_PAGE)).image(6),
-            tab_page(id::EXTENDED_PAGE, tr(t::EXTENDED_PAGE)).image(5),
-        ]),
+        tabs(id::PAGES, id::GENERAL_PAGE).at(6, 6, 485, 322).anchors(Anchors::ALL).tab(0).children(
+            [
+                tab_page(id::GENERAL_PAGE, tr(t::GENERAL_PAGE)),
+                tab_page(id::DEVICES_PAGE, tr(t::DEVICES_PAGE)).image(1),
+                tab_page(id::FILES_PAGE, tr(t::FILES_PAGE)).image(2),
+                tab_page(id::DISPLAY_PAGE, tr(t::DISPLAY_PAGE)).image(3),
+                tab_page(id::MONITOR_PAGE, tr(t::MONITOR_PAGE)).image(4),
+                tab_page(id::TEXTS_PAGE, tr(t::TEXTS_PAGE)).image(7),
+                tab_page(id::REMOTE_PAGE, tr(t::REMOTE_PAGE)).image(8),
+                tab_page(id::SOUNDS_PAGE, tr(t::SOUNDS_PAGE)).image(6),
+                tab_page(id::EXTENDED_PAGE, tr(t::EXTENDED_PAGE)).image(5),
+            ],
+        ),
         ctl(
             id::OK,
             Kind::Button(Button { caption: tr(t::OK), default: true, ..Default::default() }),
         )
-        .at(220, 330, 87, 23)
+        .at(220, 333, 87, 23)
         .anchors(anchor::RIGHT_BOTTOM)
         .tab(1),
         ctl(
             id::CANCEL,
             Kind::Button(Button { caption: tr(t::CANCEL), cancel: true, ..Default::default() }),
         )
-        .at(312, 330, 87, 23)
+        .at(312, 333, 87, 23)
         .anchors(anchor::RIGHT_BOTTOM)
         .tab(2)
         .no_tab_stop(),
         button(id::APPLY, tr(t::APPLY))
-            .at(404, 330, 87, 23)
+            .at(404, 333, 87, 23)
             .anchors(anchor::RIGHT_BOTTOM)
             .tab(3)
             .no_tab_stop(),
