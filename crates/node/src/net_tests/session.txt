@@ -1,0 +1,1176 @@
+
+## the prompt, a visitor
+DL2BBB-7 connects to DB0AAA
+| PaxNet 4.0.1 - DB0AAA
+|
+: =>
+DL2BBB-7>
+|
+: =>
+DL2BBB-7> h
+|
+| Commands, the capitals are enough:
+| C [port:]call [digipeaters]  connect
+| C -ssid                      connect to this callsign with another SSID
+| CONVers [channel]            talk to others, /quit ends it
+| Dest [pattern] [< call]      destinations of FlexNet
+| Dest call [*]                its costs and route; > call: route with costs
+| Nodes [*] [pattern]          nodes of NET/ROM
+| Nodes node                   the way to one and back
+| Links [*]                    links to other nodes; *: with the last RTTs
+| Find call [digipeaters]      look for a station
+| SETSearch                    where FIND looks
+| MHeard [port] [pattern]      stations heard
+| Users                        who is connected
+| Talk call text               a line for somebody at the prompt
+| Parms [*]                    ports; *: with repeated frames
+| Stat                         state of the node
+| Info                         about this node
+| Aktuell                      news
+| Beacons                      beacons of this node
+| Mycall                       calls of this node
+| Version                      version
+| WIDTH [n], CHARSET [name]    your screen, for the convers as well
+| SYsop                        the sysop logs in
+| Help command                 more about a command
+| Quit                         disconnect
+| MAil                         the mailbox: messages for others
+|
+: =>
+DL2BBB-7> help connect
+|
+| CONNECT, short C
+| C call                       the node chooses the way
+| C port:call [digipeaters]    on this port, PARMS has the numbers
+| C alias                      a node of NET/ROM by its alias
+| C -ssid                      the callsign of this node with this SSID
+|
+| Without a port the node looks among the destinations of FlexNet, the nodes of
+| NET/ROM and the stations heard, in this order. Any input during the setup ends
+| it. When the other station disconnects you are back at this prompt.
+|
+: =>
+DL2BBB-7> h xyz
+| *** unknown command XYZ, H for help
+|
+: =>
+DL2BBB-7> my
+| DB0AAA
+|
+: =>
+DL2BBB-7> v
+| PaxNet 4.0.1
+|
+: =>
+DL2BBB-7> i
+|
+| DB0AAA, JN48XX, 600 m
+| Sysop: Tom, DL1AAA
+|
+: =>
+DL2BBB-7> a
+| The link to DB0BBB works again.
+|
+: =>
+DL2BBB-7> b
+|
+| Port  Min To
+|    3   30 QST DB0AAA: PaxNet in Ulm
+|
+: =>
+DL2BBB-7> s
+|
+| PaxNet 4.0.1 - DB0AAA
+| Up 33m
+| 1 at the prompt, 0 passing through, 1 connects taken, 0 turned away
+| 3 stations heard, 2 destinations, 0 NET/ROM nodes
+|
+: =>
+DL2BBB-7> u
+|
+| Port Call       Since  To
+|    3 DL2BBB-7      3m  prompt
+|
+: =>
+DL2BBB-7> mh
+|
+| Port Call      Via       Last heard     Frames   Bytes
+|    3 DL5EEE    DB0ZZR    24.12.26 14:35      1      22
+|    3 DB0ZZR              24.12.26 14:35      1      22
+|    3 DL4DDD-15           24.12.26 14:35      1      15
+|
+: =>
+DL2BBB-7> mh 9
+| *** no such port
+|
+: =>
+DL2BBB-7> d
+| DB0BBB   0-0     4  DB0CCC   0-0     8
+|
+: =>
+DL2BBB-7> d db0ccc
+| *** DB0CCC (0-0) T=8
+|
+| =>
+|
+| *** route: DB0AAA DB0BBB DB0CCC
+|
+: =>
+DL2BBB-7> d dl9zzz
+| *** no such destination
+|
+: =>
+DL2BBB-7> d <
+| *** usage: DEST < call
+|
+: =>
+DL2BBB-7> n
+| *** no nodes
+|
+: =>
+DL2BBB-7> n *
+| *** no nodes
+|
+: =>
+DL2BBB-7> n xyz
+| *** no such node
+|
+: =>
+DL2BBB-7> l
+|
+| Port Link to    SSID   Net      Dest  Cost  RTT     State
+|    1 DB0BBB     0-0    FlexNet     1     4  4/4     up
+|
+: =>
+DL2BBB-7> l *
+|
+| Port Link to       Up   RTT in 1/10 s, the newest first
+|    1 DB0BBB       37m     4    4    4    4    4    4    4    4
+|                           4    4    4    4    4
+|
+: =>
+DL2BBB-7> p
+|
+| Port Name                 Type     Links  RX frames  kBytes  TX frames  kBytes
+|    1 port 1                            1          0       0          0       0
+|    2 port 2                            0          0       0          0       0
+|    3 port 3                            1          2       0          0       0
+|
+: =>
+DL2BBB-7> p *
+|
+| Port Name                 Type         TX I  Again   OK     RX I  Again  Lost
+|    1 port 1                               0      0    -        0      0     0
+|    2 port 2                               0      0    -        0      0     0
+|    3 port 3                               0      0    -        0      0     0
+|
+: =>
+DL2BBB-7> sets
+| *** ports with users: 1 2 3
+|
+: =>
+DL2BBB-7> xyz
+| *** unknown command XYZ, H for help
+|
+: =>
+DL2BBB-7> kill 1
+| *** sysop only
+|
+: =>
+DL2BBB-7> c
+| *** usage: CONNECT [port:]call [digipeaters]
+|
+: =>
+DL2BBB-7> c 9:dl9zzz
+| *** can't route
+|
+: =>
+DL2BBB-7> c x:dl9zzz
+| *** no such port
+|
+: =>
+DL2BBB-7> conv x
+| *** usage: CONVERS [channel]
+|
+: =>
+DL2BBB-7> f
+| *** usage: FIND call [digipeaters]
+|
+: =>
+DL2BBB-7> talk
+| *** usage: TALK call text
+|
+: =>
+DL2BBB-7> talk dl9zzz hello
+| *** DL9ZZZ is not here
+|
+: =>
+DL2BBB-7> ping dl1aaa
+| *** sysop only
+|
+: =>
+DL2BBB-7> f dl3ccc
+| searching on ports 1 2 3...
+|
+| =>
+|
+| *** DL3CCC not found
+|
+: =>
+DL2BBB-7> f dl9zzz
+| searching on ports 1 2 3...
+|
+| =>
+|
+| *** DL9ZZZ not found
+|
+: =>
+DL2BBB-7> c db0ccc
+| link setup...
+| *** connected to DB0CCC
+| PaxNet 4.0.1 - DB0CCC
+|
+: =>
+DL2BBB-7> u
+|
+| Port Call       Since  To
+|    2 DL2BBB-7      1m  prompt
+|
+: =>
+DL2BBB-7> q
+| 73 de DB0CCC
+|
+| *** reconnected to DB0AAA
+|
+: =>
+DL2BBB-7> /who
+|
+| Port Call       Since  To
+|    3 DL2BBB-7     17m  prompt
+|
+: =>
+DL2BBB-7> /help talk
+|
+| TALK or MSG, short T
+| Talk call text               a line for somebody at the prompt of this node or
+|                              in its convers, see USERS
+|
+| A call without SSID means every SSID. Who is connected onwards gets nothing.
+|
+: =>
+DL2BBB-7> msg dl9zzz hello
+| *** DL9ZZZ is not here
+|
+: =>
+DL2BBB-7> /xyz
+| *** unknown command /XYZ, H for help
+|
+: =>
+DL2BBB-7> e 3
+| *** unknown command E, H for help
+|
+: =>
+DL2BBB-7> set
+|
+| *** width: 80 columns
+| *** charset: iso (of iso, ibm, utf8, ascii)
+|
+: =>
+DL2BBB-7> width 40
+| *** width: 40 columns
+|
+: =>
+DL2BBB-7> h find
+|
+| FIND, short F
+| Find call [digipeaters]      without
+| SSID any SSID of the call
+|
+| The node looks among its connections,
+| in the convers, among the
+| destinations,
+| the nodes and its neighbours. Then it
+| calls the station for up to 35
+| seconds;
+| an empty line ends that. SETSEARCH
+| shows on which ports.
+| FIND call digipeaters calls it over
+| these only, routed as by CONNECT.
+|
+: =>
+DL2BBB-7> charset utf8
+| *** charset: utf8 (of iso, ibm, utf8,
+| ascii)
+|
+: =>
+DL2BBB-7> width 80
+| *** width: 80 columns
+|
+: =>
+DL2BBB-7> charset iso
+| *** charset: iso (of iso, ibm, utf8, ascii)
+|
+: =>
+DL2BBB-7> h width
+|
+| WIDTH
+| WIDTH [n]                    the columns of your screen, 0: no line is broken
+|
+| On a screen of less than 80 columns the answers are broken at blanks. It holds
+| for the convers (/width there) and the lists of the mailbox as well, and for
+| your next visits. SET shows both, the width and the character set.
+|
+: =>
+
+## the prompt, the sysop
+DL1AAA connects to DB0AAA
+| PaxNet 4.0.1 - DB0AAA
+|
+: =>
+DL1AAA> sysop
+| DB0AAA> 16 17 2 3 12
+|
+: =>
+DL1AAA> (the answer)
+| *** ok
+|
+: =>
+DL1AAA> h
+|
+| Commands, the capitals are enough:
+| C [port:]call [digipeaters]  connect
+| C -ssid                      connect to this callsign with another SSID
+| CONVers [channel]            talk to others, /quit ends it
+| Dest [pattern] [< call]      destinations of FlexNet
+| Dest call [*]                its costs and route; > call: route with costs
+| Nodes [*] [pattern]          nodes of NET/ROM
+| Nodes node                   the way to one and back
+| Links [*]                    links to other nodes; *: with the last RTTs
+| Find call [digipeaters]      look for a station
+| SETSearch                    where FIND looks
+| MHeard [port] [pattern]      stations heard
+| Users                        who is connected
+| Talk call text               a line for somebody at the prompt
+| Parms [*]                    ports; *: with repeated frames
+| Stat                         state of the node
+| Info                         about this node
+| Aktuell                      news
+| Beacons                      beacons of this node
+| Mycall                       calls of this node
+| Version                      version
+| WIDTH [n], CHARSET [name]    your screen, for the convers as well
+| SYsop                        the sysop logs in
+| Help command                 more about a command
+| Quit                         disconnect
+| MAil                         the mailbox: messages for others
+|
+| Sysop:
+| My call [low [high]]         calls of this node
+| L port call [digipeaters] [FLEXNET|NETROM|INP3|LOCAL] [number] [option]
+| L - [port] call              a neighbour less
+| MOde [port [letters]]        - off, + on, a find neighbours, m DAMA master,
+|                              n NODES, k nodes only, p PaxNet only
+| MONitor [ports] [pattern]    frames as they come, an empty line ends it
+| PIng [port:]call [digis]     TEST frames to a station and back
+| P I minutes                  idle visitors, 0 never
+| P N number port              another number for a port
+| P T|P|W value port           TX delay, persistence, slot time
+| SEt [name value]             ALIAS NODES HORIZON CONNECTS TIMEOUT
+| REAd letter, Write letter    a news, b beacons, c greeting, h help, i info,
+|                              m own commands (name [port:]call),
+|                              s ways of FIND, t transmitters,
+|                              v convers servers, x blocked
+| REAd r, Write r              boards of the mailbox (name [days] [S] text)
+| Ok                           keeps what is on trial
+| Kill number                  ends a connection, USERS has the numbers
+| Reset port [call]            starts a port anew, or the link to a neighbour
+| CAl port [minutes]           calibrates the modem, 0 ends it
+| Talk * text                  a line for everybody at the prompt
+| Stat R                       counters of STAT and PARMS begin anew
+|
+: =>
+DL1AAA> h ok
+|
+| OK, short O
+| Ok                           keeps what is on trial
+|
+| What could shut you out is on trial for 10 minutes if changed over the air.
+| To keep it, disconnect, connect anew, log in with SYSOP and enter OK. Else
+| the node goes back to what was before.
+|
+: =>
+DL1AAA> u
+|
+|     No Port Call       Since  To
+|      2    3 DL2BBB-7     22m  prompt
+|      4    3 DL1AAA        1m  prompt
+|
+: =>
+DL1AAA> talk dl2bbb are you there?
+| *** sent to 1 station
+|
+: =>
+DL2BBB-7: |
+DL2BBB-7: |
+DL2BBB-7: | *** talk from DL1AAA: are you there?
+DL2BBB-7: |
+DL2BBB-7: : =>
+DL1AAA> talk * the node goes down at eight
+| *** sent to 1 station
+|
+: =>
+DL2BBB-7: |
+DL2BBB-7: |
+DL2BBB-7: | *** talk from DL1AAA: the node goes down at eight
+DL2BBB-7: |
+DL2BBB-7: : =>
+DL1AAA> set
+| (the answer of the core)
+|
+: =>
+DL1AAA> set xyz
+| *** usage: SET ALIAS|NODES|HORIZON|CONNECTS|TIMEOUT value
+|
+: =>
+DL1AAA> read
+| *** usage: READ a|b|c|h|i|m|r|s|t|v|x
+|
+: =>
+DL1AAA> read i
+| (the answer of the core)
+|
+: =>
+DL1AAA> write
+| *** usage: WRITE a|b|c|h|i|m|r|s|t|v|x
+|
+: =>
+DL1AAA> mode
+| (the answer of the core)
+|
+: =>
+DL1AAA> cal
+| *** usage: CAL port [minutes]
+|
+: =>
+DL1AAA> reset
+| *** usage: RESET port [call]
+|
+: =>
+DL1AAA> kill
+| *** no such connection
+|
+: =>
+DL1AAA> kill 99
+| *** no such connection
+|
+: =>
+DL1AAA> l 9
+|
+| Port Link to    SSID   Net      Dest  Cost  RTT     State
+|    1 DB0BBB     0-0    FlexNet     1     4  4/4     up
+|
+: =>
+DL1AAA> l -
+| *** usage: L - [port] call
+|
+: =>
+DL1AAA> p x
+|
+| Port Name                 Type     Links  RX frames  kBytes  TX frames  kBytes
+|    1 port 1                            1          0       0          0       0
+|    2 port 2                            0          0       0          0       0
+|    3 port 3                            2          2       0          0       0
+|
+: =>
+DL1AAA> my x
+| *** usage: MY call [low [high]]
+|
+: =>
+DL1AAA> ok
+| (the answer of the core)
+|
+: =>
+DL1AAA> mon 9
+| *** no such port
+|
+: =>
+DL1AAA> ping
+| *** usage: PING [port:]call [digipeaters]
+|
+: =>
+DL1AAA> ping 9:dl9zzz
+| *** no such port
+|
+: =>
+DL1AAA> ping 3:dl2bbb-7
+| pinging DL2BBB-7 on port 3...
+| 1: no answer
+| 2: no answer
+| 3: no answer
+| 4: no answer
+| 5: no answer
+| *** 5 sent, none answered (not every station knows TEST)
+|
+: =>
+DL1AAA> mon
+| *** monitoring, an empty line ends it
+DL1AAA>
+|
+: =>
+
+## the convers
+DL2BBB-7> convers 5
+|
+| *** starting convers at db0aaa, pax-4.0
+| *** /help shows the commands, /quit leaves
+| *** you are on channel 5, alone
+| *** tell the others your name and town: /personal Tom, Ulm
+|
+DL2BBB-7> /help
+| Commands, the capitals are enough; anything else goes to your channel:
+| /Channel [n]                 join channel n or make it the current one
+| /LEave [n]                   leave a channel
+| /Msg user text               a private message; /msg #n text: to channel n
+| /QUEry [user]                everything goes to this user; without: no more
+| /ME text                     says what you do
+| /ALl text                    to all channels you are on
+| /Invite user [n]             invite somebody to a channel
+| /Who [*|n|a|@host|user]      who is there: channel, long, away, host
+| /LISt                        channels with topics and users
+| /Online                      all users in one line each
+| /WHOIs user                  about a user
+| /Topic [#n] [text]           show or set the topic; @ removes it
+| /MOde [n] +-flags            s secret, p private, t topic by operators only,
+|                              i invisible, m moderated, l local
+| /MOde [n] o user             makes somebody an operator
+| /Personal [text]             your name and town; @ removes it
+| /Away [text]                 you are away; without: back again
+| /Notify [+-user]             tells you when somebody signs on
+| /Filter [+-user]             hide what somebody writes
+| /HOsts [host]                servers; with a name the way to it
+| /Links [host]                links of this server or another
+| /Links + | - call            sysop: a link to another server, or no more
+| /SYsinfo [host]              about a server
+| /Verbose                     show who comes and goes, or not
+| /WIdth [n]                   columns of your screen, 0: no line breaks
+| /CHARset [name]              iso, ibm, utf8, ascii; both for the whole node
+| /Beep                        rings your bell
+| /TIme                        the time here
+| /UPtime                      how long this server runs
+| /VERSion                     its version
+| /Help [command]              this list, or the lines about a command
+| /Quit [text]                 leave the convers
+|
+DL2BBB-7> /who
+| Channel Modes  Topic / users
+|       5
+|         dl2bbb(@)
+|
+DL2BBB-7> /who *
+| User      Host       Channel   Time Personal
+| dl2bbb    db0aaa           5     1m
+|
+DL2BBB-7> /list
+| Channel Modes  Topic / users
+|       5
+|         dl2bbb(@)
+|
+DL2BBB-7> /online
+| User      Host       Channel   Time Personal
+| dl2bbb    db0aaa           5     1m
+|
+DL2BBB-7> /links
+| *** no links
+DL2BBB-7> /hosts
+|
+| Host        Time Users Software Over
+| db0aaa         -     1 pax-4.0
+|
+DL2BBB-7> /personal
+| *** no personal text, usage: /personal text
+DL2BBB-7> /personal Tom, Ulm
+| *** ok
+DL2BBB-7> /topic
+| *** channel 5 has no topic
+DL2BBB-7> /topic 73 & 55
+| *** (15:11) dl2bbb@db0aaa set the topic of channel 5:
+|     73 & 55
+DL2BBB-7> /mode
+| *** modes of channel 5: none
+DL2BBB-7> /mode +t
+| *** (15:11) dl2bbb set the modes of channel 5: +t
+DL2BBB-7> /mode x
+| *** usage: /mode [channel] +-flags (s p t i m l) | o user
+DL2BBB-7> /time
+| *** it is 15:12
+DL2BBB-7> /uptime
+| *** db0aaa is up 1h07m
+DL2BBB-7> /version
+| *** db0aaa: pax-4.0, a convers of its own
+DL2BBB-7> /sysinfo
+| *** db0aaa: pax-4.0, up 1h08m
+DL2BBB-7> /width
+| *** width: 80 columns
+DL2BBB-7> /width 60
+| *** width: 60 columns
+DL2BBB-7> /charset
+| *** charset: iso (of iso, ibm, utf8, ascii)
+DL2BBB-7> /width 80
+| *** width: 80 columns
+DL2BBB-7> /verbose
+| *** who comes and goes is not shown
+DL2BBB-7> /verbose
+| *** who comes and goes is shown
+DL2BBB-7> /beep
+| <07>*** beep
+DL2BBB-7> /away
+| *** you are not away, usage: /away text
+DL2BBB-7> /away essen
+| *** you are away
+DL2BBB-7> /away
+| *** you are back again
+DL2BBB-7> /notify dl1aaa
+| *** watched: dl1aaa
+DL2BBB-7> /filter
+| *** hidden: nobody
+DL2BBB-7> /whois
+| *** usage: /whois user
+DL2BBB-7> /whois dl9zzz
+| *** no such user dl9zzz
+DL2BBB-7> /msg
+| *** usage: /msg user text
+DL2BBB-7> /msg dl9zzz hello
+| *** no such user dl9zzz
+DL2BBB-7> /invite
+| *** usage: /invite user [channel]
+DL2BBB-7> /query
+| *** usage: /query user
+DL2BBB-7> /leave 9
+| *** you are not on channel 9
+DL2BBB-7> /leave
+| *** this is your only channel, /quit leaves
+DL2BBB-7> /channel 99999
+| *** channels are the numbers 0 to 32767
+DL2BBB-7> /xyz
+| *** unknown command /xyz, /help for help
+DL2BBB-7> is anybody here?
+DL1AAA> conv 5
+|
+| *** starting convers at db0aaa, pax-4.0
+| *** /help shows the commands, /quit leaves
+| *** 1 user on 1 channel
+| *** you are on channel 5 with 1 user
+| *** topic, set by dl2bbb:
+|     73 & 55
+| *** tell the others your name and town: /personal Tom, Ulm
+|
+DL2BBB-7: | *** (15:21) dl1aaa@db0aaa joined channel 5
+DL1AAA> hello Tom
+DL2BBB-7: | <dl1aaa>: hello Tom
+DL1AAA> /msg dl2bbb only for you
+DL2BBB-7: | <*dl1aaa*>: only for you
+DL1AAA> /me waves
+DL2BBB-7: | *** dl1aaa@db0aaa waves
+DL2BBB-7> /who
+|
+| Channel Modes  Topic / users
+|       5 t      73 & 55
+|         dl1aaa dl2bbb(@)
+|
+DL2BBB-7> /whois dl1aaa
+| *** dl1aaa@db0aaa, on channel 5, for 1m
+|     idle for 0m
+|
+DL2BBB-7> /channel 7
+| *** you are on channel 7, alone
+DL2BBB-7> /channel
+| *** you are on channel 7, alone
+| *** you are also on 5
+DL1AAA> /links
+| *** no links
+DL1AAA> /quit see you
+| *** 73 de db0aaa
+|
+: =>
+DL2BBB-7: | *** (15:24) dl1aaa@db0aaa left channel 5 ("see you")
+DL2BBB-7> help
+| *** /help shows the commands
+DL2BBB-7> quit
+| *** /quit leaves the convers
+DL2BBB-7> /help who
+| /Who [*|n|a|@host|user]      who is there: channel, long, away, host
+DL2BBB-7> /help xyz
+| *** unknown command /xyz, /help for help
+DL2BBB-7> /mail
+| *** 73 de db0aaa
+|
+| DB0AAA Mailbox  Logins: 1
+| Hello, you are new here: N sets your name, H is help.
+| Nothing new.
+|
+: () DL2BBB de DB0AAA>
+DL2BBB-7> convers 5
+| 73 de DB0AAA
+|
+| *** starting convers at db0aaa, pax-4.0
+| *** /help shows the commands, /quit leaves
+| *** you are on channel 5, alone
+|
+DL2BBB-7> /quit
+| *** 73 de db0aaa
+|
+: =>
+
+## the mailbox
+DL2BBB-7> mail
+|
+| DB0AAA Mailbox  Logins: 2
+| Hello, last login 24.12.26 15:26
+| Nothing new.
+|
+: () DL2BBB de DB0AAA>
+DL2BBB-7>
+| (H)elp (C)heck (L)ist (R)ead (S)end (E)rase (D)ir (N)ame (U)sers (Q)uit
+|
+: () DL2BBB de DB0AAA>
+DL2BBB-7> h
+|
+| The capitals of a command are enough, several stand in a line: R ALL 3;L
+| Check [range] [< text]       what is new
+| List [board] [range]         the messages of a board, also with < text
+| Read [board] [range]         read them
+| Send call|board [title]      write one
+| REPly [board number]         answer the one read last, or this one
+| Erase [board] [range]        erase what is from or to you
+| UNerase                      bring back what you have erased
+| Dir [INFO|ALL]               the boards
+| Name [name]                  your name
+| Transfer board number > board  move a message
+| Users [call|*]               who is here; *: at the whole node
+| Msg call text                a line to somebody who is here now
+| Info                         about this mailbox
+| VERSION                      the version of the node
+| WIDTH [n], CHARSET [name]    your screen, for the convers as well
+| CONVERS [channel]            leave for the convers of the node
+| Quit                         leave, all is seen
+| Bye                          leave, what is new stays new
+| Help command                 more about a command
+| SYsop                        for the sysop: KILL, SETLIFETIME
+| A range is 7, 3-9, 20- or -5. An empty line ends a long output.
+|
+: () DL2BBB de DB0AAA>
+DL2BBB-7> h read
+|
+| Read [board] [range]         R ALL 12, on the current board R 3-5
+| Read                         all messages to you, or of the current board
+| Read [board] number +        with all that is known of the message
+| Read [board] number &2000    from byte 2000 on
+|
+| A file (AutoBIN) follows once your program answers #OK#.
+| An empty line ends it.
+|
+: () DL2BBB de DB0AAA>
+DL2BBB-7> c
+| *** no messages
+|
+: () DL2BBB de DB0AAA>
+DL2BBB-7> l
+| *** no messages for DL2BBB
+|
+: (DL2BBB) DL2BBB de DB0AAA>
+DL2BBB-7> d
+|
+| Boards with the days a message lives there, 0: for ever
+| ALL        90  NEWS        0
+|
+: () DL2BBB de DB0AAA>
+DL2BBB-7> d info
+|
+| Board    Days  About
+| ALL        90  Everything for everybody
+| NEWS        0  From the sysop (written by the sysop)
+|
+: () DL2BBB de DB0AAA>
+DL2BBB-7> d all
+|
+| Board    Days  Messages
+| ALL        90         0
+| NEWS        0         0
+|
+: () DL2BBB de DB0AAA>
+DL2BBB-7> u
+|
+| Call   Last login      Logins  Name
+| DL2BBB 24.12.26 15:27       2 <20>
+|
+: () DL2BBB de DB0AAA>
+DL2BBB-7> i
+| The mailbox of DB0AAA, for the hams around Ulm.
+|
+: () DL2BBB de DB0AAA>
+DL2BBB-7> n
+| *** usage: NAME name
+|
+: () DL2BBB de DB0AAA>
+DL2BBB-7> n Tom
+| Hello Tom.
+|
+: () DL2BBB de DB0AAA>
+DL2BBB-7> s dl1aaa Treffen
+| Text, end it with Ctrl-Z or ***END:
+DL2BBB-7> Freitag um acht
+DL2BBB-7> ***end
+| Message stored: DL1AAA 1, 16 bytes.
+|
+: () DL2BBB de DB0AAA>
+DL1AAA: |
+DL1AAA: |
+DL1AAA: | *** 1 new message for you, MAIL shows it
+DL1AAA: |
+DL1AAA: : =>
+DL2BBB-7> s all
+| Title:
+DL2BBB-7> Neue Antenne
+| Text, end it with Ctrl-Z or ***END:
+DL2BBB-7> Sie steht.
+DL2BBB-7> ***end
+| Message stored: ALL 1, 11 bytes.
+|
+: () DL2BBB de DB0AAA>
+DL2BBB-7> s news Closed
+| *** only the sysop writes to NEWS
+|
+: () DL2BBB de DB0AAA>
+DL2BBB-7> s
+| *** usage: SEND call|board [#days] [title]
+|
+: () DL2BBB de DB0AAA>
+DL2BBB-7> c
+|
+|     #  Call   File    Nr. Date     @MBX   Bytes #LT Title
+|     1  DL2BBB > ALL.....1 24.12.26 DB0AAA    11 090 Neue Antenne
+|
+: () DL2BBB de DB0AAA>
+DL2BBB-7> c < Ant
+|
+|     #  Call   File    Nr. Date     @MBX   Bytes #LT Title
+|     1  DL2BBB > ALL.....1 24.12.26 DB0AAA    11 090 Neue Antenne
+|
+: () DL2BBB de DB0AAA>
+DL2BBB-7> l all
+|
+| Messages for ALL
+|  Nr Call   Date     Time   Bytes  Title
+|   1 DL2BBB 24.12.26 15:33     11  Neue Antenne
+|
+: (ALL) DL2BBB de DB0AAA>
+DL2BBB-7> r all 1
+|
+| DL2BBB > ALL 1   24.12.26 15:33   11 bytes
+| Title: Neue Antenne
+|
+| Sie steht.
+|
+: (ALL) DL2BBB de DB0AAA>
+DL2BBB-7> r all 1 +
+|
+| DL2BBB > ALL 1   24.12.26 15:33   11 bytes
+| Message 2, 24.12.26 14:33 UTC, lives 90 days
+| Title: Neue Antenne
+|
+| Sie steht.
+|
+: (ALL) DL2BBB de DB0AAA>
+DL2BBB-7> r all 9
+| *** no such message for ALL
+|
+: (ALL) DL2BBB de DB0AAA>
+DL2BBB-7> l xyz
+| *** no such board XYZ, D shows them
+|
+: (ALL) DL2BBB de DB0AAA>
+DL2BBB-7> e all 1
+| 1 message erased, UN brings it back.
+|
+: (ALL) DL2BBB de DB0AAA>
+DL2BBB-7> un
+| 1 message back again.
+|
+: (ALL) DL2BBB de DB0AAA>
+DL2BBB-7> rep
+|
+| To DL2BBB: RE: Neue Antenne
+| Text, end it with Ctrl-Z or ***END:
+DL2BBB-7> Sehr gut.
+DL2BBB-7> ***end
+| Message stored: DL2BBB 1, 10 bytes.
+|
+: (ALL) DL2BBB de DB0AAA>
+DL2BBB-7> t
+| *** usage: TRANSFER [board] number > board|call
+|
+: (ALL) DL2BBB de DB0AAA>
+DL2BBB-7> setl
+| *** sysop only
+|
+: (ALL) DL2BBB de DB0AAA>
+DL2BBB-7> kill
+| *** sysop only
+|
+: () DL2BBB de DB0AAA>
+DL2BBB-7> msg
+| *** usage: MSG call text
+|
+: () DL2BBB de DB0AAA>
+DL2BBB-7> msg dl1aaa mail for you
+| *** sent to 1 station
+|
+: () DL2BBB de DB0AAA>
+DL1AAA: |
+DL1AAA: |
+DL1AAA: | *** talk from DL2BBB-7: mail for you
+DL1AAA: |
+DL1AAA: : =>
+DL2BBB-7> xyz
+| *** unknown command XYZ, H for help
+|
+: () DL2BBB de DB0AAA>
+DL1AAA> mail
+|
+| DB0AAA Mailbox  Logins: 1
+| Hello, you are new here: N sets your name, H is help.
+| 1 new message for you, 2 on boards
+|
+: () DL1AAA de DB0AAA>
+DL1AAA> c
+|
+|     #  Call   File    Nr. Date     @MBX   Bytes #LT Title
+|     1  DL2BBB > DL2BBB..1 24.12.26 DB0AAA    10 180 RE: Neue Antenne
+|     2  DL2BBB > ALL.....1 24.12.26 DB0AAA    11 090 Neue Antenne
+|     3  DL2BBB > DL1AAA..1 24.12.26 DB0AAA    16 180 Treffen
+|
+: () DL1AAA de DB0AAA>
+DL1AAA> r 1
+|
+| DL2BBB > DL1AAA 1   24.12.26 15:32   16 bytes
+| Title: Treffen
+|
+| Freitag um acht
+|
+: (DL1AAA) DL1AAA de DB0AAA>
+DL1AAA> rep
+|
+| To DL2BBB: RE: Treffen
+| Text, end it with Ctrl-Z or ***END:
+DL1AAA> Ich komme.
+DL1AAA> ***end
+| Message stored: DL2BBB 2, 11 bytes.
+|
+: (DL1AAA) DL1AAA de DB0AAA>
+DL2BBB-7: |
+DL2BBB-7: |
+DL2BBB-7: | *** 1 new message for you, C shows it
+DL2BBB-7: |
+DL2BBB-7: : () DL2BBB de DB0AAA>
+DL1AAA> e
+| 1 message erased, UN brings it back.
+|
+: (DL1AAA) DL1AAA de DB0AAA>
+DL1AAA> u
+|
+| Call   Last login      Logins  Name
+| DL1AAA 24.12.26 15:40       1 <20>
+| DL2BBB 24.12.26 15:27       2  Tom
+|
+: () DL1AAA de DB0AAA>
+DL1AAA> q
+| 73 de DB0AAA
+|
+: =>
+DL2BBB-7> c
+|
+|     #  Call   File    Nr. Date     @MBX   Bytes #LT Title
+|     1  DL1AAA > DL2BBB..2 24.12.26 DB0AAA    11 180 RE: Treffen
+|
+: () DL2BBB de DB0AAA>
+DL2BBB-7> r1
+|
+| DL2BBB > DL2BBB 1   24.12.26 15:38   10 bytes
+| Title: RE: Neue Antenne
+|
+| Sehr gut.
+|
+: (DL2BBB) DL2BBB de DB0AAA>
+DL2BBB-7> l all 1-
+|
+| Messages for ALL
+|  Nr Call   Date     Time   Bytes  Title
+|   1 DL2BBB 24.12.26 15:33     11  Neue Antenne
+|
+: (ALL) DL2BBB de DB0AAA>
+DL2BBB-7> /who
+|
+| Call   Last login      Logins  Name
+| DL2BBB 24.12.26 15:27       2  Tom
+|
+: () DL2BBB de DB0AAA>
+DL2BBB-7> u *
+|
+| Port Call       Since  To
+|    3 DL2BBB-7   1h09m  mailbox
+|    3 DL1AAA       48m  prompt
+|
+: () DL2BBB de DB0AAA>
+DL2BBB-7> version
+| PaxNet 4.0.1
+|
+: () DL2BBB de DB0AAA>
+DL2BBB-7> talk dl9zzz hello
+| *** DL9ZZZ is not here
+|
+: () DL2BBB de DB0AAA>
+DL2BBB-7> width 50
+| *** width: 50 columns
+|
+: () DL2BBB de DB0AAA>
+DL2BBB-7> l all
+|
+| Messages for ALL
+|  Nr Call   Date     Time   Bytes  Title
+|   1 DL2BBB 24.12.26 15:33     11  Neue Antenne
+|
+: (ALL) DL2BBB de DB0AAA>
+DL2BBB-7> /width 80
+| *** width: 80 columns
+|
+: () DL2BBB de DB0AAA>
+DL2BBB-7> charset
+| *** charset: iso (of iso, ibm, utf8, ascii)
+|
+: () DL2BBB de DB0AAA>
+DL2BBB-7> h width
+|
+| WIDTH [n]                    the columns of your screen, 0: no line is cut
+|
+| The lists are cut to it. It holds for the prompt of the node and for its
+| convers as well (/width there), and for your next visits.
+|
+: () DL2BBB de DB0AAA>
+DL2BBB-7> h convers
+|
+| CONVERS [channel]            leaves the mailbox as QUIT does and enters the
+|                              convers of the node
+|
+: () DL2BBB de DB0AAA>
+DL2BBB-7> bye
+| 73 de DB0AAA, what is new stays new.
+|
+: =>
+DL2BBB-7> q
+| 73 de DB0AAA
+
+## a node where nothing is
+DL2BBB connects to DB0EEE
+| PaxNet 4.0.1 - DB0EEE
+|
+: =>
+DL2BBB> d
+| *** no destinations
+|
+: =>
+DL2BBB> n
+| *** no nodes
+|
+: =>
+DL2BBB> n *
+| *** no nodes
+|
+: =>
+DL2BBB> l
+| *** no links
+|
+: =>
+DL2BBB> mh 1
+| *** no stations heard
+|
+: =>
+DL2BBB> mh dl9*
+| *** no stations heard
+|
+: =>
+DL2BBB> b
+| *** no beacons
+|
+: =>
+DL2BBB> i
+| *** no text
+|
+: =>
+DL2BBB> a
+| *** no text
+|
+: =>
+DL2BBB> sets
+| *** ports with users: 1
+|
+: =>
+DL2BBB> conv
+|
+| *** starting convers at db0eee, pax-4.0
+| *** /help shows the commands, /quit leaves
+| *** you are on channel 0, alone
+| *** tell the others your name and town: /personal Tom, Ulm
+|
+DL2BBB> /who
+| Channel Modes  Topic / users
+|       0
+|         dl2bbb
+|
+DL2BBB> /who *
+| User      Host       Channel   Time Personal
+| dl2bbb    db0eee           0     0m
+|
+DL2BBB> /links
+| *** no links
+DL2BBB> /hosts
+|
+| Host        Time Users Software Over
+| db0eee         -     1 pax-4.0
+|
+DL2BBB> /quit
+| *** 73 de db0eee
+|
+: =>
+DL2BBB> mail
+|
+| DB0EEE Mailbox  Logins: 1
+| Hello, you are new here: N sets your name, H is help.
+| Nothing new.
+|
+: () DL2BBB de DB0EEE>
+DL2BBB> c
+| *** no messages
+|
+: () DL2BBB de DB0EEE>
+DL2BBB> l
+| *** no messages for DL2BBB
+|
+: (DL2BBB) DL2BBB de DB0EEE>
+DL2BBB> d
+| *** no boards, only messages to a callsign
+|
+: () DL2BBB de DB0EEE>
+DL2BBB> i
+| *** no information
+|
+: () DL2BBB de DB0EEE>
+DL2BBB> u
+|
+| Call   Last login      Logins  Name
+| DL2BBB 24.12.26 14:10       1 <20>
+|
+: () DL2BBB de DB0EEE>
+DL2BBB> q
+| 73 de DB0EEE
+|
+: =>

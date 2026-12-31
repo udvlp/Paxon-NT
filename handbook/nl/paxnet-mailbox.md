@@ -10,18 +10,22 @@ teksten zijn Engels. Een andere mailbox kun je eveneens [aansluiten](page:paxnet
 
 ```
 =>mail
+
 DB0XYZ Mailbox  Logins: 12
 Hello Tom, last login 28.12.26 19:40
-New: 1 message for you, 1 on boards
+1 new message for you, 1 on boards
+
 () DL1ABC de DB0XYZ>c
+
     #  Call   File    Nr. Date     @MBX   Bytes #LT Title
     1  DL2XYZ > ALL.....1 30.12.26 DB0XYZ  1204 090 Nieuwe antenne
     2  DL2XYZ > DL1ABC..4 30.12.26 DB0XYZ   412 180 Afspraak vrijdag
+
 () DL1ABC de DB0XYZ>r dl1abc 4
 ```
 
 Wacht er post, dan meldt de node dat bij de connect en, zolang je aan de prompt bent, bij elk nieuw bericht:
-`You have 1 new message, MAIL shows it.`
+`*** 1 new message for you, MAIL shows it`
 
 - De eerste letter van een commando volstaat, `;` scheidt meerdere commando’s in één regel.
 - Een lege regel breekt lange uitvoer af.
@@ -81,6 +85,23 @@ roepnamen: vertrouwelijke zaken horen er niet in.
 
 Na een connect naar de SSID van de mailbox verbreken `QUIT` en `BYE` de verbinding, anders leiden ze terug naar de prompt van de node.
 
+::: since 4.0.4070
+| Commando | Werking |
+|---|---|
+| `USERS *` | alle verbindingen van de node, zoals `USERS` aan zijn prompt |
+| `VERSION` | versie van de node |
+| `CONVERS 7` | verlaat de mailbox zoals `QUIT` en gaat naar de [convers](page:convers), hier op kanaal 7 |
+| `WIDTH 60` | kolommen van je scherm: de lijsten worden daarop ingekort |
+| `CHARSET utf8` | tekenset van je scherm, voor de regels van `MSG`; berichten blijven zoals ze geschreven zijn |
+
+Deze woorden gelden alleen voluit geschreven, net als `EXIT` als `QUIT`, `TALK` als `MSG` en `WHO` als `USERS`; een `/` ervoor stoort
+niet. `WIDTH` en `CHARSET` gelden voor de [hele node](page:paxnet-visitor#others). Het nummer mag direct achter de letter staan: `R12`,
+`L5-9`, `E3`.
+
+De mailbox antwoordt in de vorm van de [prompt](page:paxnet-visitor#prompt). `HELP` en het antwoord op een lege regel tonen welke letters
+van een commando volstaan.
+:::
+
 ## Instellen {#setup}
 
 1. Kies **Extra › PaxNet** en de pagina **Mailbox**.
@@ -125,7 +146,7 @@ De rubrieken wijzig je aan de prompt van de node met `READ R` en `WRITE R`.
 
 ## Problemen oplossen {#trouble}
 
-`*** no board`
+`*** no such board`
 :   Die rubriek bestaat niet. `DIR` toont welke er zijn.
 
 `*** a local mailbox: nothing goes on to`

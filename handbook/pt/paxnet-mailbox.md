@@ -9,18 +9,22 @@ Também é possível [integrar](page:paxnet-local) outra BBS, mesmo em simultân
 
 ```
 =>mail
+
 DB0XYZ Mailbox  Logins: 12
 Hello Tom, last login 28.12.26 19:40
-New: 1 message for you, 1 on boards
+1 new message for you, 1 on boards
+
 () DL1ABC de DB0XYZ>c
+
     #  Call   File    Nr. Date     @MBX   Bytes #LT Title
     1  DL2XYZ > ALL.....1 30.12.26 DB0XYZ  1204 090 Antena nova
     2  DL2XYZ > DL1ABC..4 30.12.26 DB0XYZ   412 180 Encontro na sexta
+
 () DL1ABC de DB0XYZ>r dl1abc 4
 ```
 
 Se houver correio à espera, o node avisa no connect e, enquanto estiver no prompt, a cada mensagem nova:
-`You have 1 new message, MAIL shows it.`
+`*** 1 new message for you, MAIL shows it`
 
 - Basta a primeira letra de um comando; `;` separa vários comandos numa linha.
 - Uma linha vazia interrompe uma saída longa.
@@ -80,6 +84,23 @@ de confidencial deve lá ficar.
 
 Depois de um connect para o SSID da BBS, `QUIT` e `BYE` desligam; caso contrário, levam de volta ao prompt do node.
 
+::: since 4.0.4070
+| Comando | Efeito |
+|---|---|
+| `USERS *` | todas as ligações do node, como `USERS` no seu prompt |
+| `VERSION` | versão do node |
+| `CONVERS 7` | sai da BBS como `QUIT` e passa para o [convers](page:convers), aqui no canal 7 |
+| `WIDTH 60` | colunas do seu ecrã: as listas são cortadas a essa largura |
+| `CHARSET utf8` | conjunto de caracteres do seu ecrã, para as linhas de `MSG`; as mensagens ficam como foram escritas |
+
+Estas palavras só valem escritas por extenso, tal como `EXIT` como `QUIT`, `TALK` como `MSG` e `WHO` como `USERS`; uma `/` antes delas não
+atrapalha. `WIDTH` e `CHARSET` valem para [todo o node](page:paxnet-visitor#others). O número pode seguir diretamente a letra: `R12`,
+`L5-9`, `E3`.
+
+A BBS responde na forma do [prompt](page:paxnet-visitor#prompt). `HELP` e a resposta a uma linha vazia mostram que letras de um comando
+bastam.
+:::
+
 ## Configurar {#setup}
 
 1. Escolha **Ferramentas › PaxNet** e a página **BBS**.
@@ -123,7 +144,7 @@ Os quadros alteram-se no prompt do node com `READ R` e `WRITE R`.
 
 ## Resolução de problemas {#trouble}
 
-`*** no board`
+`*** no such board`
 :   O quadro não existe. `DIR` mostra os que há.
 
 `*** a local mailbox: nothing goes on to`

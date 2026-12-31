@@ -42,6 +42,7 @@ mod remote;
 mod resume;
 pub mod room;
 mod route;
+mod screen;
 mod session;
 mod state;
 mod station;
@@ -253,6 +254,10 @@ struct Link {
     /// The end has been asked for.
     ended: bool,
     since: u64,
+    /// The ends of line at the end of what has been said to it, two at most: a prompt has one
+    /// empty line before it, never two.
+    #[serde(default)]
+    tail: u8,
 }
 
 impl Link {
@@ -301,6 +306,17 @@ pub struct Node {
     /// The visitors that wait for the answer to a question for a route, by its number.
     questions: BTreeMap<u32, LinkId>,
     question: u32,
+    /// The answer to the line of a visitor that is being carried out: it goes out as a whole, so
+    /// that one of several lines stands free.
+    #[serde(skip)]
+    answer: Option<(LinkId, Vec<u8>)>,
+    /// The visitor who got a text of the sysop that ends with empty lines: they are the text's,
+    /// and the one before the prompt follows them.
+    #[serde(skip)]
+    own_end: Option<LinkId>,
+    /// The visitor who leaves the convers for the mailbox.
+    #[serde(skip)]
+    to_mail: Option<LinkId>,
     finds: Vec<find::Find>,
     #[serde(default)]
     pings: Vec<ping::Ping>,
@@ -565,6 +581,7 @@ impl Node {
             ending: false,
             ended: false,
             since: now.ms,
+            tail: 0,
         }
     }
 
@@ -763,6 +780,8 @@ impl Node {
         if l.ended {
             return;
         }
+        self.give_answer(link);
+        let Some(l) = self.links.get_mut(&link) else { return };
         if after_data {
             l.ending = true;
             l.touched = true;
@@ -822,8 +841,26 @@ impl Node {
         self.send_text(link, text.as_bytes());
     }
 
+    /// The answer to the line being carried out is complete: an answer of several lines has an
+    /// empty line before it.
+    fn give_answer(&mut self, link: LinkId) {
+        let Some((_, text)) = self.answer.take_if(|(l, _)| *l == link) else { return };
+        let lines = text.split(|b| *b == b'\r').filter(|l| !l.is_empty()).count();
+        if lines > 1 && text.first() != Some(&b'\r') {
+            self.empty_line(link);
+        }
+        let text = self.fitted(link, text);
+        self.send_text(link, &text);
+    }
+
     fn send_text(&mut self, link: LinkId, text: &[u8]) {
         let Some(l) = self.links.get_mut(&link).filter(|l| !l.ending && !l.ended) else { return };
+        if let Some((_, answer)) = self.answer.as_mut().filter(|(a, _)| *a == link) {
+            return answer.extend_from_slice(text);
+        }
+        let ends = text.iter().rev().take_while(|b| **b == b'\r').count();
+        let before = if ends == text.len() { usize::from(l.tail) } else { 0 };
+        l.tail = (ends + before).min(2) as u8;
         let mut text = text;
         // the lines of an answer go out together
         if let Some((PID_TEXT, last)) = l.out.back_mut() {

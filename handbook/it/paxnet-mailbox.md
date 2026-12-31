@@ -9,18 +9,22 @@ Un’altra BBS si può comunque [collegare](page:paxnet-local), anche in aggiunt
 
 ```
 =>mail
+
 DB0XYZ Mailbox  Logins: 12
 Hello Tom, last login 28.12.26 19:40
-New: 1 message for you, 1 on boards
+1 new message for you, 1 on boards
+
 () DL1ABC de DB0XYZ>c
+
     #  Call   File    Nr. Date     @MBX   Bytes #LT Title
     1  DL2XYZ > ALL.....1 30.12.26 DB0XYZ  1204 090 Nuova antenna
     2  DL2XYZ > DL1ABC..4 30.12.26 DB0XYZ   412 180 Incontro venerdì
+
 () DL1ABC de DB0XYZ>r dl1abc 4
 ```
 
 Se c’è posta in attesa, il nodo lo segnala al connect e, finché sei al prompt, a ogni nuovo messaggio:
-`You have 1 new message, MAIL shows it.`
+`*** 1 new message for you, MAIL shows it`
 
 - Basta la prima lettera di un comando; `;` separa più comandi in una riga.
 - Una riga vuota interrompe un output lungo.
@@ -80,6 +84,23 @@ di riservato va messo lì.
 
 Dopo un connect all’SSID della BBS, `QUIT` e `BYE` disconnettono; altrimenti riportano al prompt del nodo.
 
+::: since 4.0.4070
+| Comando | Effetto |
+|---|---|
+| `USERS *` | tutte le connessioni del nodo, come `USERS` al suo prompt |
+| `VERSION` | versione del nodo |
+| `CONVERS 7` | esce dalla BBS come `QUIT` e passa al [convers](page:convers), qui sul canale 7 |
+| `WIDTH 60` | colonne del tuo schermo: le liste vengono accorciate a esse |
+| `CHARSET utf8` | set di caratteri del tuo schermo, per le righe di `MSG`; i messaggi restano come sono stati scritti |
+
+Queste parole valgono solo scritte per intero, così come `EXIT` come `QUIT`, `TALK` come `MSG` e `WHO` come `USERS`; una `/` davanti non
+disturba. `WIDTH` e `CHARSET` valgono per [tutto il nodo](page:paxnet-visitor#others). Il numero può seguire direttamente la lettera:
+`R12`, `L5-9`, `E3`.
+
+La BBS risponde nella forma del [prompt](page:paxnet-visitor#prompt). `HELP` e la risposta a una riga vuota mostrano quali lettere di un
+comando bastano.
+:::
+
 ## Configurare {#setup}
 
 1. Scegli **Strumenti › PaxNet** e la pagina **BBS**.
@@ -125,7 +146,7 @@ Le rubriche si modificano al prompt del nodo con `READ R` e `WRITE R`.
 
 ## Risoluzione dei problemi {#trouble}
 
-`*** no board`
+`*** no such board`
 :   La rubrica non esiste. `DIR` mostra quelle presenti.
 
 `*** a local mailbox: nothing goes on to`

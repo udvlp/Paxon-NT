@@ -9,6 +9,21 @@ Connect de node zoals elk station. Hij meldt zich met versie, begroeting en de p
 Commando’s kun je afkorten, hoofdletters en kleine letters maken niet uit. Bij meer mogelijkheden geldt: `C` = `CONNECT`, `D` =
 `DESTINATIONS`, `M` = `MYCALL`, `S` = `STAT`. Een lege regel brengt de prompt terug.
 
+::: since 4.0.4070
+De prompt, de [convers](page:convers) en de [mailbox](page:paxnet-mailbox) antwoorden in dezelfde vorm:
+
+- Meldingen beginnen met `*** `, in kleine letters en zonder punt. Een syntaxfout noemt de schrijfwijze,
+  `*** usage: CONVERS [channel]`, een onbekend woord verwijst naar de hulp: `*** unknown command XYZ, H for help`.
+- Voor elke prompt staat een lege regel, en antwoorden van meerdere regels staan tussen lege regels.
+- Wat ongevraagd komt (`TALK`, nieuwe post, een laat antwoord van `FIND`) staat apart tussen lege regels; daarna volgt de prompt opnieuw.
+- Tijdstippen luiden `24.12.26 14:05`, duren `5m`, `4h05m` of `3d04h`.
+- `HELP` schrijft van elk commando de letters die volstaan in hoofdletters: `MHeard`, `SETSearch`.
+- Een lege regel breekt een uitvoer af die nog loopt.
+
+De woorden van de andere delen gelden hier ook, voluit geschreven: `BYE` en `EXIT` als `QUIT`, `MSG` als `TALK`, `WHO` als `USERS`. Een
+`/` voor een commando stoort niet: `/quit`, `/help`, `/who`.
+:::
+
 ## Verder verbinden {#connect}
 
 | Invoer | Werking |
@@ -35,6 +50,7 @@ link setup...
 *** connected to DB0NET
 ...
 *** reconnected to DB0XYZ
+
 =>
 ```
 
@@ -144,4 +160,16 @@ verstoort.
 Is ze uitgeschakeld, dan antwoordt de node met `*** unknown command`.
 :::
 
-Zonder verkeer verbreekt de node na de ingestelde tijd, standaard nooit, met `*** Timeout`.
+::: since 4.0.4070
+| Commando | Werking |
+|---|---|
+| `WIDTH 40` | kolommen van je scherm; onder 80 breekt de node zijn antwoorden af bij spaties, met `0` nooit |
+| `CHARSET utf8` | tekenset van je scherm: `iso`, `ibm`, `utf8` of `ascii`; daarin komen de regels van `TALK` aan |
+
+Zonder waarde tonen beide wat geldt, `SET` toont ze allebei. Ze gelden ook in de [convers](page:convers#display) en voor de lijsten van de
+[mailbox](page:paxnet-mailbox#others); de node onthoudt ze per roepnaam.
+
+`TALK` komt aan als `*** talk from DL2ABC: Hallo`. De node neemt afscheid met `73 de DB0XYZ`.
+:::
+
+Zonder verkeer verbreekt de node na de ingestelde tijd, standaard nooit, met `*** timeout`.

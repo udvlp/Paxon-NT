@@ -13,6 +13,15 @@ Al prompt del nodo `CONVERS 7` passa al canale 7; senza numero al canale 0. Sono
 
 I comandi si possono abbreviare. Il timeout di inattività del nodo non vale nel convers.
 
+::: since 4.0.4070
+Le righe del server iniziano con `*** `, in minuscolo e senza punto, come al [prompt](page:paxnet-visitor#prompt). All’ingresso indica il
+numero dei partecipanti e il canale; all’uscita scrive `*** 73 de db0xyz`.
+
+- `/help who` mostra le righe dell’aiuto su un comando; l’aiuto scrive in maiuscolo le lettere che bastano.
+- `/mail` porta direttamente nella [BBS](page:paxnet-mailbox) del nodo, se ne ha una.
+- Una riga che contiene solo `quit`, `bye`, `exit` o `help` non va al canale: il server indica il comando con `/`.
+:::
+
 ::: since 4.0.4069
 Altri nodi e server disconnettono chi non invia nulla a lungo. Nel convers Paxon invia perciò una riga vuota 25 minuti dopo la tua ultima
 riga; non la vedono né gli altri né tu. Nella chat di BPQ non lo fa.
@@ -75,6 +84,10 @@ Chi apre un canale dall’1 in su ne è l’operatore. `/mode` mostra i modi, `/
 | `/width 0` | lascia l’a capo al terminale, altrimenti numero di colonne |
 | `/charset utf8` | set di caratteri: `iso`, `ibm`, `utf8` o `ascii`; per Paxon è adatto `iso` |
 | `/verbose` | mostra o no chi entra ed esce |
+
+::: since 4.0.4070
+`/width` e `/charset` valgono per tutto il nodo: al [prompt](page:paxnet-visitor#others) e nella BBS sono `WIDTH` e `CHARSET`.
+:::
 
 ::: since 4.0.4066
 Paxon mostra allo stesso modo il convers di ogni nodo: il testo di un messaggio inizia sempre dopo 10 caratteri, anche nelle righe

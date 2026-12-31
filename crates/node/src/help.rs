@@ -11,7 +11,7 @@ const WIDTH: usize = 78;
 
 /// The answer to HELP if the sysop has not written one.
 const LIST: &str = "\
-Commands (may be shortened):\r\
+Commands, the capitals are enough:\r\
 C [port:]call [digipeaters]  connect\r\
 C -ssid                      connect to this callsign with another SSID\r\
 CONVERS [channel]            talk to others, /quit ends it\r\
@@ -32,6 +32,8 @@ AKTUELL                      news\r\
 BEACONS                      beacons of this node\r\
 MYCALL                       calls of this node\r\
 VERSION                      version\r\
+WIDTH [n], CHARSET [name]    your screen, for the convers as well\r\
+SYSOP                        the sysop logs in\r\
 HELP command                 more about a command\r\
 QUIT                         disconnect\r";
 
@@ -180,6 +182,18 @@ HELP command                 more about one, which may be shortened\r"
             Command::Quit => {
                 "\
 QUIT                         ends your connection to this node\r"
+            }
+            Command::Width => {
+                "\
+WIDTH [n]                    the columns of your screen, 0: no line is broken\r\
+On a screen of less than 80 columns the answers are broken at blanks. It holds\r\
+for the convers (/width there) and the lists of the mailbox as well, and for\r\
+your next visits. SET shows both, the width and the character set.\r"
+            }
+            Command::Charset => {
+                "\
+CHARSET [name]               iso, ibm, utf8 or ascii: the characters you see\r\
+For the lines others send you with TALK, and for the convers (/charset there).\r"
             }
             Command::Sysop => {
                 "\
@@ -332,6 +346,15 @@ STAT R                       the counters of STAT and PARMS begin anew\r"
     }
 }
 
+/// The text with the letters that are enough for each command in capitals.
+fn capitals(help: &str) -> String {
+    airtext::capitals(help, |word| {
+        let written = word.bytes().all(|b| b.is_ascii_uppercase());
+        let command = Command::find(word).filter(|_| written)?;
+        (1..=word.len()).find(|n| Command::find(&word[..*n]) == Some(command))
+    })
+}
+
 impl Node {
     /// `HELP [command]`
     pub(crate) fn help(&mut self, link: LinkId, args: &[&str]) {
@@ -345,16 +368,17 @@ impl Node {
                 let own = self.config.commands.iter();
                 let own = own.map(|c| format!("{:<28} connect to {}\r", c.name, c.station));
                 let own: String = own.collect();
-                self.say(link, LIST);
+                self.say(link, &capitals(LIST));
                 if self.has_mailbox() {
-                    self.say(link, MAIL);
+                    self.say(link, &capitals(MAIL));
                 }
                 self.say(link, &own);
             }
             text => self.text(link, &text),
         }
         if self.is_sysop(link) {
-            self.say(link, remote::HELP);
+            self.say(link, "\r");
+            self.say(link, &capitals(remote::HELP));
         }
     }
 
@@ -365,15 +389,15 @@ impl Node {
             return format!("{:<28} connect to {}\r", own.name, own.station);
         }
         let Some(command) = command else {
-            return "*** unknown command, H for help\r".into();
+            return airtext::unknown(&word.to_ascii_uppercase(), "H");
         };
         if command.is_locked() && !sysop {
             return "*** sysop only\r".into();
         }
-        let mut s = self.names(command) + command.detail();
+        let mut s = self.names(command) + &airtext::page(&capitals(command.detail()));
         if let Some(more) = command.sysop_detail().filter(|_| sysop) {
-            s.push_str("Sysop:\r");
-            s.push_str(more);
+            s.push_str("\rSysop:\r");
+            s.push_str(&capitals(more));
         }
         if command.is_tried() && sysop {
             s.push_str(TRIAL);
@@ -383,7 +407,8 @@ impl Node {
 
     /// The words for a command and the shortest one: "MONITOR or TRACE, short MO".
     fn names(&self, command: Command) -> String {
-        let words = || WORDS.iter().filter(|(_, c)| *c == command).map(|(w, _)| *w);
+        let all = || WORDS.iter().chain(&crate::commands::WHOLE);
+        let words = || all().filter(|(_, c)| *c == command).map(|(w, _)| *w);
         let stands =
             |w: &&str| Command::find(w) == Some(command) && self.config.command(w, false).is_none();
         let short = words().flat_map(|w| (1..w.len()).map(move |n| &w[..n])).filter(stands);
@@ -409,6 +434,35 @@ mod tests {
                 assert!(!line.starts_with("***") && !line.ends_with("=>"), "{line}");
                 assert!(!line.contains("connected to "), "{line}");
             }
+        }
+    }
+
+    /// Every command stands in the list, that of the sysop included: a line begins with it, or
+    /// it follows a comma.
+    #[test]
+    fn the_list_has_every_command() {
+        let all = [LIST, MAIL, remote::HELP].concat();
+        let words = all.split('\r').flat_map(|line| {
+            let syntax = line.split("  ").next().unwrap_or_default();
+            let behind = syntax.split(", ").skip(1);
+            let first = syntax.split(' ').next().into_iter();
+            first.chain(behind.filter_map(|part| part.split(' ').next())).collect::<Vec<_>>()
+        });
+        let listed: Vec<Command> = words.filter_map(Command::find).collect();
+        for (word, command) in WORDS {
+            assert!(listed.contains(&command), "{word}");
+        }
+    }
+
+    /// The capitals of the list are what is enough: typed alone they mean the command.
+    #[test]
+    fn the_capitals_are_enough() {
+        let list = capitals(&[LIST, MAIL, remote::HELP].concat());
+        assert!(list.contains("\rMHeard [port] [pattern]  ") && list.contains("\rSETSearch  "));
+        for line in list.split('\r').filter(|l| l.contains("  ") && !l.starts_with(' ')) {
+            let word = line.split(' ').next().unwrap();
+            let short: String = word.chars().take_while(char::is_ascii_uppercase).collect();
+            assert_eq!(Command::find(&short), Command::find(word), "{line}");
         }
     }
 

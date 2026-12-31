@@ -9,6 +9,21 @@ Connect to the node as to any station. It answers with version, greeting and the
 Commands can be shortened, upper and lower case are the same. Where several match: `C` = `CONNECT`, `D` = `DESTINATIONS`, `M` = `MYCALL`,
 `S` = `STAT`. An empty line brings the prompt back.
 
+::: since 4.0.4070
+The prompt, the [convers](page:convers) and the [mailbox](page:paxnet-mailbox) answer in the same form:
+
+- Messages begin with `*** `, in lower case and without a full stop. A syntax error names the syntax,
+  `*** usage: CONVERS [channel]`, an unknown word the help: `*** unknown command XYZ, H for help`.
+- There is an empty line before every prompt, and answers of several lines stand between empty lines.
+- What comes unasked (`TALK`, new mail, a late answer of `FIND`) stands alone between empty lines; the prompt follows once more.
+- Points in time read `24.12.26 14:05`, durations `5m`, `4h05m` or `3d04h`.
+- `HELP` writes the letters of each command that are enough in capitals: `MHeard`, `SETSearch`.
+- An empty line ends an output that is still going out.
+
+The words of the other parts hold here as well, written in full: `BYE` and `EXIT` as `QUIT`, `MSG` as `TALK`, `WHO` as `USERS`. A `/`
+before a command does no harm: `/quit`, `/help`, `/who`.
+:::
+
 ## Connecting onwards {#connect}
 
 | Input | Effect |
@@ -35,6 +50,7 @@ link setup...
 *** connected to DB0NET
 ...
 *** reconnected to DB0XYZ
+
 =>
 ```
 
@@ -143,4 +159,16 @@ data.
 If it is switched off, the node answers `*** unknown command`.
 :::
 
-Without traffic the node disconnects after the time set, never by default, with `*** Timeout`.
+::: since 4.0.4070
+| Command | Effect |
+|---|---|
+| `WIDTH 40` | columns of your screen; below 80 the node breaks its answers at blanks, with `0` never |
+| `CHARSET utf8` | character set of your screen: `iso`, `ibm`, `utf8` or `ascii`; the lines of `TALK` arrive in it |
+
+Without a value both show what holds, `SET` shows both. They hold in the [convers](page:convers#display) and for the lists of the
+[mailbox](page:paxnet-mailbox#others) as well; the node remembers them for each callsign.
+
+`TALK` arrives as `*** talk from DL2ABC: Hello`. The node takes its leave with `73 de DB0XYZ`.
+:::
+
+Without traffic the node disconnects after the time set, never by default, with `*** timeout`.

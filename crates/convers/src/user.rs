@@ -59,6 +59,9 @@ pub(crate) struct Terminal {
     spoke: u64,
     /// The words for the others when leaving.
     farewell: String,
+    /// The ends of line at the end of what the user has got, two at most.
+    #[serde(default)]
+    tail: u8,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -143,35 +146,61 @@ const WORDS: [(&str, Command); 42] = [
 /// Another word for MSG, behind the others: "/w" is WHO.
 const WRITE: &str = "write";
 
+/// The answer to `/help`: no line longer than 78 characters, the explanations in column 30.
 const HELP: &str = "\
-Commands (may be shortened), anything else goes to your channel:\r\
-/channel [n]           join channel n or make it the current one\r\
-/leave [n]             leave a channel\r\
-/msg user text         private message; /msg #n text: to channel n\r\
-/query [user]          everything goes to this user; without: ends that\r\
-/me text               says what you do\r\
-/all text              to all channels you are on\r\
-/invite user [n]       invite somebody to a channel\r\
-/who [* | n | a | @host | user]  who is there: channel, long, away, host\r\
-/list                  channels with topics and users\r\
-/online                all users in one line each\r\
-/whois user            about a user\r\
-/topic [#n] [text]     show or set the topic; @ removes it\r\
-/mode [n] +-flags      s secret, p private, t topic by operators only,\r\
-                       i invisible, m moderated, l local; o user: operator\r\
-/personal [text]       your name and town; @ removes it\r\
-/away [text]           you are away; without: back again\r\
-/notify [+-user]       tells you when somebody signs on\r\
-/filter [+-user]       hide what somebody writes\r\
-/hosts [host]          servers; with a name the way to it\r\
-/links [host]          links of this server or another\r\
-/links + | - call      sysop: a link to another server, or no more\r\
-/sysinfo [host]        about a server\r\
-/verbose               show who comes and goes, or not\r\
-/width [n]             columns of your screen, 0: no line breaks\r\
-/charset [name]        iso, ibm, utf8, ascii\r\
-/beep /time /uptime /version\r\
-/quit [text]           leave the convers\r";
+Commands, the capitals are enough; anything else goes to your channel:\r\
+/channel [n]                 join channel n or make it the current one\r\
+/leave [n]                   leave a channel\r\
+/msg user text               a private message; /msg #n text: to channel n\r\
+/query [user]                everything goes to this user; without: no more\r\
+/me text                     says what you do\r\
+/all text                    to all channels you are on\r\
+/invite user [n]             invite somebody to a channel\r\
+/who [*|n|a|@host|user]      who is there: channel, long, away, host\r\
+/list                        channels with topics and users\r\
+/online                      all users in one line each\r\
+/whois user                  about a user\r\
+/topic [#n] [text]           show or set the topic; @ removes it\r\
+/mode [n] +-flags            s secret, p private, t topic by operators only,\r\
+\x20                            i invisible, m moderated, l local\r\
+/mode [n] o user             makes somebody an operator\r\
+/personal [text]             your name and town; @ removes it\r\
+/away [text]                 you are away; without: back again\r\
+/notify [+-user]             tells you when somebody signs on\r\
+/filter [+-user]             hide what somebody writes\r\
+/hosts [host]                servers; with a name the way to it\r\
+/links [host]                links of this server or another\r\
+/links + | - call            sysop: a link to another server, or no more\r\
+/sysinfo [host]              about a server\r\
+/verbose                     show who comes and goes, or not\r\
+/width [n]                   columns of your screen, 0: no line breaks\r\
+/charset [name]              iso, ibm, utf8, ascii; both for the whole node\r\
+/beep                        rings your bell\r\
+/time                        the time here\r\
+/uptime                      how long this server runs\r\
+/version                     its version\r\
+/help [command]              this list, or the lines about a command\r\
+/quit [text]                 leave the convers\r";
+
+/// The letters of `word` that are enough for its command.
+fn enough(word: &str) -> Option<usize> {
+    let command = Command::find(word)?;
+    (1..=word.len()).find(|n| Command::find(&word[..*n]) == Some(command))
+}
+
+/// The answer to `/help [command]`.
+fn help(word: &str) -> String {
+    let written = |w: &str| w.bytes().all(|b| b.is_ascii_lowercase());
+    let all = airtext::capitals(HELP, |w| enough(w).filter(|_| written(w)));
+    let word = word.trim_start_matches('/');
+    if word.is_empty() {
+        return all;
+    }
+    // (`/realnames` is `/online`)
+    let command = Command::find(word).map(|c| if c == Command::Real { Command::Online } else { c });
+    let lines = airtext::about(&all, |w| command.is_some() && Command::find(w) == command);
+    if lines.is_empty() { airtext::unknown(&format!("/{word}"), "/help") } else { lines }
+}
 
 impl Command {
     fn find(word: &str) -> Option<Command> {
@@ -242,12 +271,7 @@ fn clean(text: &str) -> String {
 
 /// The time since then: "3d04h", "4h05m", "5m".
 fn since(seconds: i64) -> String {
-    let m = seconds.max(0) / 60;
-    match (m / 1440, m / 60 % 24, m % 60) {
-        (0, 0, m) => format!("{m}m"),
-        (0, h, m) => format!("{h}h{m:02}m"),
-        (d, h, _) => format!("{d}d{h:02}h"),
-    }
+    airtext::span(u64::try_from(seconds).unwrap_or(0))
 }
 
 impl Convers {
@@ -262,8 +286,13 @@ impl Convers {
         let u =
             User { name, host: self.host.clone(), personal, since: now.unix, ..User::default() };
         self.users.insert(link, u);
+        // (the line that brought them here has ended)
+        if let Some(t) = self.terminal(link) {
+            t.tail = 1;
+        }
+        self.space(link);
         let text = format!(
-            "*** starting convers at {}, {}\r* Type /help for help, /quit to leave.\r",
+            "*** starting convers at {}, {}\r*** /help shows the commands, /quit leaves\r",
             self.host, self.software
         );
         self.notice(link, &text);
@@ -272,16 +301,17 @@ impl Convers {
         let count = self.users.len();
         let text = match channels.len() {
             0 => String::new(),
-            1 => format!("*** {} on 1 channel.\r", users(count - 1)),
-            n => format!("*** {} on {n} channels.\r", users(count - 1)),
+            1 => format!("*** {} on 1 channel\r", users(count - 1)),
+            n => format!("*** {} on {n} channels\r", users(count - 1)),
         };
         self.notice(link, &text);
         let private = |c: i32| self.channels.get(&c).is_some_and(|c| c.has('p'));
         let channel = if private(channel) { 0 } else { channel };
         self.join(now, link, channel);
         if self.users.get(&link).is_some_and(|u| u.personal.is_empty()) {
-            self.notice(link, "* Please tell the others your name and town: /personal Tom, Ulm\r");
+            self.notice(link, "*** tell the others your name and town: /personal Tom, Ulm\r");
         }
+        self.space(link);
     }
 
     pub(crate) fn user_gone(&mut self, now: Clock, link: LinkId, t: Terminal) {
@@ -314,8 +344,30 @@ impl Convers {
     pub(crate) fn notice(&mut self, link: LinkId, text: &str) {
         let Some(t) = self.terminal(link) else { return };
         if !text.is_empty() {
+            let ends = text.chars().rev().take_while(|c| *c == '\r').count();
+            let before = if ends == text.len() { usize::from(t.tail) } else { 0 };
+            t.tail = (ends + before).min(2) as u8;
             let data = t.set.charset.write(text);
             self.send(link, data);
+        }
+    }
+
+    /// An empty line, unless there is one.
+    fn space(&mut self, link: LinkId) {
+        let Some(t) = self.terminal(link) else { return };
+        let missing = 2usize.saturating_sub(usize::from(t.tail));
+        self.notice(link, &"\r".repeat(missing));
+    }
+
+    /// The answer to a command: one of several lines stands free.
+    fn answer(&mut self, link: LinkId, text: &str) {
+        let block = text.trim_end_matches('\r').contains('\r');
+        if block {
+            self.space(link);
+        }
+        self.notice(link, text);
+        if block {
+            self.space(link);
         }
     }
 
@@ -393,7 +445,7 @@ impl Convers {
     ) {
         let head = format!("*** ({}) {}@{} joined channel {channel}", now.show(time), who.0, who.1);
         let text = match personal {
-            "" => format!("{head}.\r"),
+            "" => format!("{head}\r"),
             p => format!("{head}:\r    {}\r", clean(p)),
         };
         let told = self.watchers(channel, source);
@@ -408,7 +460,7 @@ impl Convers {
         };
         let watched: Vec<LinkId> = self.links.iter().filter_map(watched).collect();
         for link in watched.into_iter().filter(|l| new && !told.contains(l)) {
-            let text = format!("*** ({}) {}@{} signed on.\r", now.show(time), who.0, who.1);
+            let text = format!("*** ({}) {}@{} signed on\r", now.show(time), who.0, who.1);
             self.notice(link, &text);
         }
     }
@@ -429,7 +481,7 @@ impl Convers {
             w => format!(" ({})", clean(w)),
         };
         let text =
-            format!("*** ({}) {}@{} left channel {channel}{why}.\r", now.show(time), who.0, who.1);
+            format!("*** ({}) {}@{} left channel {channel}{why}\r", now.show(time), who.0, who.1);
         for link in self.watchers(channel, source) {
             self.notice(link, &text);
         }
@@ -446,7 +498,7 @@ impl Convers {
     ) {
         let head = format!("*** ({}) {}@{}", now.now(), who.0, who.1);
         let text = match text {
-            "" => format!("{head} removed the personal text.\r"),
+            "" => format!("{head} removed the personal text\r"),
             t => format!("{head} set the personal text:\r    {}\r", clean(t)),
         };
         for link in self.watchers(channel, source) {
@@ -464,7 +516,7 @@ impl Convers {
     ) {
         let head = format!("*** ({}) {}@{}", now.show(time), who.0, who.1);
         let text = match text {
-            "" => format!("{head} is back again.\r"),
+            "" => format!("{head} is back again\r"),
             t => format!("{head} has gone away:\r    {}\r", clean(t)),
         };
         let mut told = Vec::new();
@@ -511,7 +563,7 @@ impl Convers {
             self.notice(link, &text);
         }
         if !own.is_empty() {
-            let text = format!("*** ({}) {to} has got your invitation.", now.now());
+            let text = format!("*** ({}) {to} has got your invitation", now.now());
             return self.say_user(now, None, SERVER, from, &text);
         }
         let of = |u: &&User| same(&u.name, to);
@@ -548,21 +600,20 @@ impl Convers {
             self.spread_away(now, link, (&name, &host), time, &text);
         }
         self.show_join(now, link, now.unix, (&name, &host), channel, &personal);
-        self.show_channel(now, link, channel);
+        self.show_channel(link, channel);
     }
 
     /// Where the user is now.
-    fn show_channel(&mut self, now: Clock, link: LinkId, channel: i32) {
+    fn show_channel(&mut self, link: LinkId, channel: i32) {
         let text = match self.channel_users(channel) {
-            1 => format!("*** ({}) You are on channel {channel}, alone.\r", now.now()),
-            n => {
-                format!("*** ({}) You are on channel {channel} with {}.\r", now.now(), users(n - 1))
-            }
+            1 => format!("*** you are on channel {channel}, alone\r"),
+            n => format!("*** you are on channel {channel} with {}\r", users(n - 1)),
         };
+
         self.notice(link, &text);
         let topic = self.channels.get(&channel).and_then(|c| c.topic.clone());
         if let Some((text, by, _)) = topic.filter(|t| !t.0.is_empty()) {
-            self.notice(link, &format!("*** Topic, set by {by}:\r    {}\r", clean(&text)));
+            self.notice(link, &format!("*** topic, set by {by}:\r    {}\r", clean(&text)));
         }
     }
 
@@ -579,12 +630,22 @@ impl Convers {
     pub(crate) fn user_line(&mut self, now: Clock, link: LinkId, line: &[u8]) {
         let Some(t) = self.terminal(link) else { return };
         t.spoke = now.ms;
+        t.tail = t.tail.max(1);
         let text = t.set.charset.read(line);
         let text = cut(text.trim_end(), MAX_MESSAGE);
         if text.trim().is_empty() {
             return;
         }
         let Some(command) = text.trim_start().strip_prefix('/') else {
+            // a word of the prompt or the mailbox alone is hardly meant for the others
+            let hint = match text.trim().to_ascii_lowercase().as_str() {
+                "quit" | "bye" | "exit" => Some("*** /quit leaves the convers\r"),
+                "help" | "?" => Some("*** /help shows the commands\r"),
+                _ => None,
+            };
+            if let Some(hint) = hint {
+                return self.notice(link, hint);
+            }
             return match t.query.clone() {
                 Some(to) => self.message(now, link, &to, text),
                 None => {
@@ -599,7 +660,7 @@ impl Convers {
         match Command::find(word) {
             Some(c) => self.run(now, link, c, rest),
             None => {
-                self.notice(link, &format!("*** Unknown command /{word}, /help shows them all.\r"));
+                self.notice(link, &airtext::unknown(&format!("/{word}"), "/help"));
             }
         }
     }
@@ -609,7 +670,7 @@ impl Convers {
         let Some(u) = self.users.get(&link) else { return };
         let (name, op) = (u.name.clone(), u.is_op(channel));
         if !op && self.channels.get(&channel).is_some_and(|c| c.has('m')) {
-            return self.notice(link, "*** Only operators may write on this channel.\r");
+            return self.notice(link, "*** only operators write on this channel\r");
         }
         self.say_channel(Some(link), &name, channel, text);
     }
@@ -620,7 +681,7 @@ impl Convers {
         let to = to.trim_start_matches('~');
         let of = |u: &&User| same(&u.name, to);
         let Some(there) = self.users.values().find(of) else {
-            return self.notice(link, &format!("*** ({}) No such user: {to}\r", now.now()));
+            return self.notice(link, &format!("*** no such user {}\r", cut(to, 20)));
         };
         let away = there.away.clone();
         self.say_user(now, None, &from, to, text);
@@ -635,12 +696,13 @@ impl Convers {
         let current = t.current;
         let (first, more) = split(rest);
         match command {
-            Command::Help => self.notice(link, HELP),
+            Command::Help => self.answer(link, &help(first)),
             Command::Quit => {
                 if !rest.is_empty() {
                     t.farewell = format!("\"{}\"", cut(rest, MAX_TEXT));
                 }
-                self.notice(link, "*** Good bye.\r");
+                let text = format!("*** 73 de {}\r", self.host);
+                self.notice(link, &text);
                 self.gone(now, link);
                 self.actions.push(Action::End { link, why: End::Quit });
             }
@@ -648,48 +710,48 @@ impl Convers {
                 let Some(u) = self.users.get_mut(&link) else { return };
                 let text = cut(rest, MAX_TEXT);
                 if text.is_empty() && u.away.is_none() {
-                    return self.notice(link, "*** You are not away. /away text\r");
+                    return self.notice(link, "*** you are not away, usage: /away text\r");
                 }
                 u.away = (!text.is_empty()).then(|| (text.to_string(), now.unix));
                 let (name, host) = (u.name.clone(), u.host.clone());
                 self.spread_away(now, link, (&name, &host), now.unix, text);
-                let done = if text.is_empty() { "You are back again" } else { "You are away" };
-                self.notice(link, &format!("*** ({}) {done}.\r", now.now()));
+                let done = if text.is_empty() { "you are back again" } else { "you are away" };
+                self.notice(link, &format!("*** {done}\r"));
             }
             Command::Me => {
                 if rest.is_empty() {
-                    return self.notice(link, "*** /me text\r");
+                    return self.notice(link, "*** usage: /me text\r");
                 }
                 let Some(u) = self.users.get(&link) else { return };
                 if !u.is_op(current) && self.channels.get(&current).is_some_and(|c| c.has('m')) {
-                    return self.notice(link, "*** Only operators may write on this channel.\r");
+                    return self.notice(link, "*** only operators write on this channel\r");
                 }
                 let text = format!("*** {}@{} {rest}", u.name, u.host);
                 self.say_channel(Some(link), SERVER, current, &text);
             }
             Command::All => {
                 if rest.is_empty() {
-                    return self.notice(link, "*** /all text\r");
+                    return self.notice(link, "*** usage: /all text\r");
                 }
                 let on = self.users.get(&link).map(|u| u.on.clone()).unwrap_or_default();
                 for m in on {
                     self.speak(link, m.channel, rest);
                 }
             }
-            Command::Beep => self.notice(link, "\x07*** Beep.\r"),
+            Command::Beep => self.notice(link, "\x07*** beep\r"),
             Command::Channel => self.channel_command(now, link, first),
             Command::Leave => {
                 let Some(channel) = (if first.is_empty() { Some(current) } else { number(first) })
                 else {
-                    return self.notice(link, "*** /leave [channel]\r");
+                    return self.notice(link, "*** usage: /leave [channel]\r");
                 };
                 let Some(u) = self.users.get(&link) else { return };
                 if !u.is_on(channel) {
-                    let text = format!("*** You are not on channel {channel}.\r");
+                    let text = format!("*** you are not on channel {channel}\r");
                     return self.notice(link, &text);
                 }
                 if u.on.len() == 1 {
-                    return self.notice(link, "*** This is your only channel; /quit to leave.\r");
+                    return self.notice(link, "*** this is your only channel, /quit leaves\r");
                 }
                 self.part(now, link, channel, "/leave");
                 let next = self.users.get(&link).and_then(|u| u.on.last()).map(|m| m.channel);
@@ -699,12 +761,12 @@ impl Convers {
                     t.current = next;
                 }
                 let current = self.channel_of(link).unwrap_or_default();
-                let text = format!("*** You have left channel {channel}, now on {current}.\r");
+                let text = format!("*** you have left channel {channel}, now on {current}\r");
                 self.notice(link, &text);
             }
             Command::Msg => {
                 if first.is_empty() || more.is_empty() {
-                    return self.notice(link, "*** /msg user text\r");
+                    return self.notice(link, "*** usage: /msg user text\r");
                 }
                 if !first.starts_with('#') {
                     return self.message(now, link, first, more);
@@ -713,42 +775,42 @@ impl Convers {
                     number(first).filter(|c| self.users.get(&link).is_some_and(|u| u.is_on(*c)));
                 match on {
                     Some(c) => self.speak(link, c, more),
-                    None => self.notice(link, "*** You are not on this channel.\r"),
+                    None => self.notice(link, "*** you are not on this channel\r"),
                 }
             }
             Command::Query => {
                 let text = if first.is_empty() {
                     let text = match t.query.take() {
-                        Some(_) => "What you write goes to the channel again",
-                        None => "/query user",
+                        Some(_) => "what you write goes to the channel again",
+                        None => "usage: /query user",
                     };
-                    format!("*** {text}.\r")
+                    format!("*** {text}\r")
                 } else if self.users.values().any(|u| same(&u.name, first)) {
                     if let Some(t) = self.terminal(link) {
                         t.query = Some(first.to_string());
                     }
-                    format!("*** What you write goes to {first} only, until /query.\r")
+                    format!("*** what you write goes to {first} only, until /query\r")
                 } else {
-                    format!("*** ({}) No such user: {first}\r", now.now())
+                    format!("*** no such user {}\r", cut(first, 20))
                 };
                 self.notice(link, &text);
             }
             Command::Invite => {
                 let channel = if more.is_empty() { Some(current) } else { number(more) };
                 let Some(channel) = channel.filter(|_| !first.is_empty()) else {
-                    return self.notice(link, "*** /invite user [channel]\r");
+                    return self.notice(link, "*** usage: /invite user [channel]\r");
                 };
                 if !self.users.values().any(|u| same(&u.name, first)) {
-                    let text = format!("*** ({}) No such user: {first}\r", now.now());
+                    let text = format!("*** no such user {}\r", cut(first, 20));
                     return self.notice(link, &text);
                 }
                 let Some(u) = self.users.get(&link) else { return };
                 if !u.is_on(channel) {
-                    return self.notice(link, "*** You are not on this channel.\r");
+                    return self.notice(link, "*** you are not on this channel\r");
                 }
                 let private = self.channels.get(&channel).is_some_and(|c| c.has('p'));
                 if private && !u.is_op(channel) {
-                    return self.notice(link, "*** Only operators invite to a private channel.\r");
+                    return self.notice(link, "*** only operators invite to a private channel\r");
                 }
                 let name = u.name.clone();
                 self.invite(now, None, &name, first, channel);
@@ -757,8 +819,8 @@ impl Convers {
                 let Some(u) = self.users.get_mut(&link) else { return };
                 if rest.is_empty() {
                     let text = match u.personal.as_str() {
-                        "" => "*** You have no personal text. /personal text\r".into(),
-                        p => format!("*** Your personal text: {p}\r"),
+                        "" => "*** no personal text, usage: /personal text\r".into(),
+                        p => format!("*** your personal text: {p}\r"),
                     };
                     return self.notice(link, &text);
                 }
@@ -775,7 +837,7 @@ impl Convers {
                     t.set.personal = text;
                 }
                 self.keep_of(now, link);
-                self.notice(link, "*** Personal text set.\r");
+                self.notice(link, "*** ok\r");
             }
             Command::Topic => self.topic_command(now, link, current, rest),
             Command::Mode => self.mode_command(now, link, current, rest),
@@ -788,14 +850,14 @@ impl Convers {
                         list.push(name);
                     }
                 }
-                let what = if command == Command::Notify { "Watched" } else { "Hidden" };
+                let what = if command == Command::Notify { "watched" } else { "hidden" };
                 let list = if list.is_empty() { "nobody".into() } else { list.join(" ") };
                 self.wrapped_notice(link, &format!("*** {what}:"), &list);
             }
             Command::Verbose => {
                 t.set.verbose = !t.set.verbose;
                 let on = if t.set.verbose { "" } else { "not " };
-                let text = format!("*** Who comes and goes is {on}shown.\r");
+                let text = format!("*** who comes and goes is {on}shown\r");
                 self.keep_of(now, link);
                 self.notice(link, &text);
             }
@@ -803,7 +865,7 @@ impl Convers {
                 if let Some(n) = first.parse::<usize>().ok().filter(|n| *n <= MAX_WIDTH) {
                     t.set.width = n;
                 }
-                let text = format!("*** Width: {} columns.\r", t.set.width);
+                let text = crate::profile::width_text(t.set.width);
                 self.keep_of(now, link);
                 self.notice(link, &text);
             }
@@ -811,9 +873,7 @@ impl Convers {
                 if let Some(c) = Charset::find(first) {
                     t.set.charset = c;
                 }
-                let names: Vec<&str> = Charset::ALL.iter().map(|(n, _)| *n).collect();
-                let text =
-                    format!("*** Charset: {} (of {}).\r", t.set.charset.name(), names.join(", "));
+                let text = crate::profile::charset_text(t.set.charset);
                 self.keep_of(now, link);
                 self.notice(link, &text);
             }
@@ -822,26 +882,26 @@ impl Convers {
             }
             Command::Links => {
                 let text = self.links_text(now);
-                self.notice(link, &text);
+                self.answer(link, &text);
             }
             Command::Hosts if !first.is_empty() => {
                 self.ask(link, first, |c, user| c.route(now, first, user, 99));
             }
             Command::Hosts => {
                 let text = self.hosts_text();
-                self.notice(link, &text);
+                self.answer(link, &text);
             }
             Command::SysInfo => {
                 let host = if first.is_empty() { self.host.clone() } else { first.to_string() };
                 self.ask(link, &host, |c, user| c.system_info(now, None, user, &host));
             }
             Command::Time => {
-                let text = format!("*** It is {}.\r", now.now());
+                let text = format!("*** it is {}\r", now.now());
                 self.notice(link, &text);
             }
             Command::Uptime => {
                 let up = since(i64::try_from(self.uptime(now)).unwrap_or(0));
-                self.notice(link, &format!("*** {} is up {up}.\r", self.host));
+                self.notice(link, &format!("*** {} is up {up}\r", self.host));
             }
             Command::Version => {
                 let text = format!("*** {}: {}, a convers of its own\r", self.host, self.software);
@@ -849,16 +909,16 @@ impl Convers {
             }
             Command::List => {
                 let text = self.list_text(link, None);
-                self.notice(link, &text);
+                self.answer(link, &text);
             }
             Command::Online | Command::Real => {
                 let text = self.users_text(now, link, |_| true);
-                self.notice(link, &text);
+                self.answer(link, &text);
             }
-            Command::Whois if first.is_empty() => self.notice(link, "*** /whois user\r"),
+            Command::Whois if first.is_empty() => self.notice(link, "*** usage: /whois user\r"),
             Command::Whois => {
                 let text = self.whois_text(now, link, first);
-                self.notice(link, &text);
+                self.answer(link, &text);
             }
             Command::Who => self.who_command(now, link, current, first, more),
         }
@@ -868,15 +928,15 @@ impl Convers {
         let Some(u) = self.users.get(&link) else { return };
         let Some(channel) = number(word) else {
             if !word.is_empty() {
-                let text = format!("*** Channels are the numbers 0 to {MAX_CHANNEL}.\r");
+                let text = format!("*** channels are the numbers 0 to {MAX_CHANNEL}\r");
                 return self.notice(link, &text);
             }
             let current = self.channel_of(link).unwrap_or_default();
             let others = u.on.iter().map(|m| m.channel).filter(|c| *c != current);
             let others: Vec<String> = others.map(|c| c.to_string()).collect();
-            self.show_channel(now, link, current);
+            self.show_channel(link, current);
             if !others.is_empty() {
-                self.notice(link, &format!("*** You are also on {}.\r", others.join(", ")));
+                self.notice(link, &format!("*** you are also on {}\r", others.join(", ")));
             }
             return;
         };
@@ -885,17 +945,17 @@ impl Convers {
                 t.current = channel;
                 t.query = None;
             }
-            return self.show_channel(now, link, channel);
+            return self.show_channel(link, channel);
         }
         if u.on.len() >= MAX_JOINED {
-            return self.notice(link, "*** You are on too many channels.\r");
+            return self.notice(link, "*** you are on too many channels\r");
         }
         let (name, host, operator) = (u.name.clone(), u.host.clone(), u.operator);
         let private = self.channels.get(&channel).is_some_and(|c| c.has('p'));
         let Some(t) = self.terminal(link) else { return };
         if private && !operator && t.invited != Some(channel) {
-            self.notice(link, &format!("*** Channel {channel} is private: only by invitation.\r"));
-            let text = format!("*** ({}) {name}@{host} wants to join this channel.", now.now());
+            self.notice(link, &format!("*** channel {channel} is private: only by invitation\r"));
+            let text = format!("*** ({}) {name}@{host} wants to join this channel", now.now());
             return self.say_channel(None, SERVER, channel, &text);
         }
         t.invited = t.invited.filter(|c| *c != channel);
@@ -911,20 +971,20 @@ impl Convers {
         };
         let Some(u) = self.users.get(&link) else { return };
         if !u.is_on(channel) {
-            return self.notice(link, "*** You are not on this channel.\r");
+            return self.notice(link, "*** you are not on this channel\r");
         }
         if text.is_empty() {
             let topic = self.channels.get(&channel).and_then(|c| c.topic.clone());
             let text = match topic.filter(|t| !t.0.is_empty()) {
                 Some((text, by, since)) => {
-                    format!("*** Topic, set by {by} ({}):\r    {}\r", now.show(since), clean(&text))
+                    format!("*** topic, set by {by} ({}):\r    {}\r", now.show(since), clean(&text))
                 }
-                None => format!("*** Channel {channel} has no topic.\r"),
+                None => format!("*** channel {channel} has no topic\r"),
             };
             return self.notice(link, &text);
         }
         if !u.is_op(channel) && self.channels.get(&channel).is_some_and(|c| c.has('t')) {
-            return self.notice(link, "*** Only operators set the topic of this channel.\r");
+            return self.notice(link, "*** only operators set the topic of this channel\r");
         }
         let (name, host) = (u.name.clone(), u.host.clone());
         // (after the one before, also if that server's clock is fast)
@@ -947,25 +1007,26 @@ impl Convers {
             let hidden = !u.is_on(channel) && !u.operator && flags.contains(['s', 'i']);
             let shown =
                 if flags.is_empty() || hidden { "none".into() } else { format!("+{flags}") };
-            return self.notice(link, &format!("*** Modes of channel {channel}: {shown}\r"));
+            return self.notice(link, &format!("*** modes of channel {channel}: {shown}\r"));
         }
         if channel == 0 {
-            return self.notice(link, "*** Channel 0 has no modes.\r");
+            return self.notice(link, "*** channel 0 has no modes\r");
         }
         if !u.is_op(channel) {
-            return self.notice(link, "*** You are no operator of this channel.\r");
+            return self.notice(link, "*** you are no operator of this channel\r");
         }
         let name = u.name.clone();
         let (word, user) = split(mode);
         if word.trim_start_matches('+').eq_ignore_ascii_case("o") {
             if !self.users.values().any(|u| same(&u.name, user) && u.is_on(channel)) {
-                return self.notice(link, "*** No such user on this channel.\r");
+                return self.notice(link, "*** no such user on this channel\r");
             }
             return self.set_op(now, None, &name, channel, user);
         }
         let known = |c: char| "+-".contains(c) || FLAGS.contains(c.to_ascii_lowercase());
         if !mode.chars().all(known) {
-            return self.notice(link, "*** Modes: s p t i m l, with + or -; o user\r");
+            return self
+                .notice(link, "*** usage: /mode [channel] +-flags (s p t i m l) | o user\r");
         }
         self.set_mode(now, None, &name, channel, mode);
     }
@@ -974,7 +1035,7 @@ impl Convers {
     fn ask(&mut self, link: LinkId, host: &str, ask: impl FnOnce(&mut Convers, &str)) {
         let known = self.hosts.contains_key(&host.to_ascii_lowercase());
         if !known && !same(host, &self.host) && !same(host, "all") {
-            return self.notice(link, &format!("*** No such server: {host}\r"));
+            return self.notice(link, &format!("*** no such server {}\r", cut(host, 20)));
         }
         if let Some(name) = self.users.get(&link).map(|u| u.name.clone()) {
             ask(self, &name);
@@ -1003,7 +1064,7 @@ impl Convers {
             let name = if is(&["u"]) { more } else { first };
             self.whois_text(now, link, name)
         };
-        self.notice(link, &text);
+        self.answer(link, &text);
     }
 
     // -----------------------------------------------------------------------------------------
@@ -1096,7 +1157,7 @@ impl Convers {
         }
         lines.sort();
         if lines.is_empty() {
-            return "*** nobody\r".into();
+            return "*** no users\r".into();
         }
         format!("User      Host       Channel   Time Personal\r{}\r", lines.join("\r"))
     }
@@ -1119,7 +1180,7 @@ impl Convers {
                 let _ = write!(s, "    idle for {}\r", since_idle(idle));
             }
         }
-        if s.is_empty() { format!("*** ({}) No such user: {name}\r", now.now()) } else { s }
+        if s.is_empty() { format!("*** no such user {}\r", cut(name, 20)) } else { s }
     }
 
     fn hosts_text(&self) -> String {
@@ -1186,6 +1247,25 @@ mod tests {
             before = line;
         }
         words
+    }
+
+    /// `/help` has every command, each line fits, and the capitals are what is enough.
+    #[test]
+    fn the_help_has_every_command() {
+        let all = help("");
+        for line in all.split_terminator('\r') {
+            assert!(line.len() <= 78 && line.is_ascii(), "{line}");
+        }
+        for (word, command) in WORDS.iter().filter(|(w, _)| *w != "?") {
+            let lines = help(word);
+            assert!(!lines.starts_with("***"), "{word}");
+            let first = lines.split(' ').next().unwrap().trim_start_matches('/');
+            let short: String = first.chars().take_while(char::is_ascii_uppercase).collect();
+            let same = *command == Command::Real || Command::find(&short) == Some(*command);
+            assert!(same, "{word}: {lines}");
+        }
+        assert!(help("xyz").starts_with("*** unknown command /xyz, /help for help"));
+        assert!(all.contains(&format!("\r{}i invisible", " ".repeat(29))));
     }
 
     /// The handbook has every command there is, and no other.

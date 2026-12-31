@@ -672,8 +672,8 @@ impl Convers {
     ) {
         let all = same(host, "all");
         if all || same(host, &self.host) {
-            let up = self.uptime(now) / 3600;
-            let text = format!("*** {}: {}, up {up} h", self.host, self.software);
+            let up = airtext::span(self.uptime(now));
+            let text = format!("*** {}: {}, up {up}", self.host, self.software);
             self.say_user(now, None, SERVER, user, &text);
         }
         let command = format!("SYSI {user} {host}");

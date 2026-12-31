@@ -9,6 +9,21 @@ Connecte den Knoten wie jede Station. Er meldet sich mit Version, Begrüßung un
 Befehle lassen sich abkürzen, Groß- und Kleinschreibung ist gleichgültig. Bei Mehrdeutigkeit gilt: `C` = `CONNECT`, `D` =
 `DESTINATIONS`, `M` = `MYCALL`, `S` = `STAT`. Eine Leerzeile bringt den Prompt zurück.
 
+::: since 4.0.4070
+Prompt, [Convers](page:convers) und [Mailbox](page:paxnet-mailbox) antworten in derselben Form:
+
+- Meldungen beginnen mit `*** `, klein geschrieben und ohne Punkt. Ein Syntaxfehler nennt die Schreibweise,
+  `*** usage: CONVERS [channel]`, ein unbekanntes Wort die Hilfe: `*** unknown command XYZ, H for help`.
+- Vor jedem Prompt steht eine Leerzeile, mehrzeilige Antworten stehen zwischen Leerzeilen.
+- Was ungefragt kommt (`TALK`, neue Post, eine späte Antwort von `FIND`), steht für sich zwischen Leerzeilen; danach folgt der Prompt erneut.
+- Zeitpunkte lauten `24.12.26 14:05`, Dauern `5m`, `4h05m` oder `3d04h`.
+- `HELP` schreibt von jedem Befehl die Buchstaben groß, die genügen: `MHeard`, `SETSearch`.
+- Eine leere Zeile bricht eine Ausgabe ab, die noch läuft.
+
+Die Wörter der anderen Teile gelten ausgeschrieben auch hier: `BYE` und `EXIT` wie `QUIT`, `MSG` wie `TALK`, `WHO` wie `USERS`. Ein `/` vor
+einem Befehl stört nicht: `/quit`, `/help`, `/who`.
+:::
+
 ## Weiterverbinden {#connect}
 
 | Eingabe | Wirkung |
@@ -35,6 +50,7 @@ link setup...
 *** connected to DB0NET
 ...
 *** reconnected to DB0XYZ
+
 =>
 ```
 
@@ -143,4 +159,16 @@ Befehle des Sysops erklärt der Knoten nur nach der Anmeldung.
 Ist sie ausgeschaltet, antwortet der Knoten mit `*** unknown command`.
 :::
 
-Ohne Verkehr trennt der Knoten nach der eingestellten Zeit, in der Vorgabe nie, mit `*** Timeout`.
+::: since 4.0.4070
+| Befehl | Wirkung |
+|---|---|
+| `WIDTH 40` | Spalten deines Bildschirms; unter 80 bricht der Knoten seine Antworten an Leerzeichen um, mit `0` nie |
+| `CHARSET utf8` | Zeichensatz deines Bildschirms: `iso`, `ibm`, `utf8` oder `ascii`; in ihm kommen die Zeilen von `TALK` an |
+
+Ohne Wert zeigen beide, was gilt, `SET` zeigt beides. Die Angaben gelten ebenso im [Convers](page:convers#display) und für die Listen der
+[Mailbox](page:paxnet-mailbox#others); der Knoten merkt sie sich je Rufzeichen.
+
+`TALK` kommt als `*** talk from DL2ABC: Hallo` an. Der Knoten verabschiedet sich mit `73 de DB0XYZ`.
+:::
+
+Ohne Verkehr trennt der Knoten nach der eingestellten Zeit, in der Vorgabe nie, mit `*** timeout`.

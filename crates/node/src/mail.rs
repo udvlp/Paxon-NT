@@ -3,11 +3,19 @@
 
 use ::mailbox::{Clock as Time, Config, Done, Numbers, Want};
 
+use crate::commands::Command;
 use crate::convers::offset;
 use crate::{Action, Clock, Link, LinkId, Node, QUEUE};
 
 /// Frames put into the queue of a link ahead of what it takes: the rest can still be given up.
 const AHEAD: usize = 2;
+
+/// The channel of "CONVERS [channel]", 0 without one or with one there is not.
+fn convers_channel(line: &[u8]) -> Option<i32> {
+    let line = String::from_utf8_lossy(line);
+    let channel = line.strip_prefix("CONVERS")?.trim().parse::<u16>().unwrap_or(0);
+    Some(i32::from(channel).min(32_767))
+}
 
 fn clock(now: Clock) -> Time {
     Time { unix: now.unix, offset: offset(now) }
@@ -34,7 +42,8 @@ impl Node {
                 s.mail = false;
                 let straight = s.straight;
                 self.mailbox.leave(who);
-                self.say(link, "\r*** the mailbox has been closed\r");
+                self.empty_line(link);
+                self.say(link, "*** the mailbox has been closed\r");
                 if straight {
                     self.end(link, true);
                 } else {
@@ -74,11 +83,15 @@ impl Node {
         waiting.into_iter().map(String::from).collect()
     }
 
-    /// Tells a visitor at the prompt that messages wait for the station `call`, if there are any.
-    pub(crate) fn tell_of_mail(&mut self, link: LinkId, call: &str) {
+    /// Tells a visitor at the prompt that messages wait for the station `call`, if there are any;
+    /// `apart`: with an empty line before it.
+    pub(crate) fn tell_of_mail(&mut self, link: LinkId, call: &str, apart: bool) {
         let n = if self.has_mailbox() { self.mailbox.unread(call) } else { 0 };
         if n == 0 {
             return;
+        }
+        if apart {
+            self.empty_line(link);
         }
         // (a command of the sysop's own may have the name)
         let free = |w: &&&str| self.config.command(w, false).is_none();
@@ -87,7 +100,7 @@ impl Node {
             None => String::new(),
         };
         let s = if n == 1 { "" } else { "s" };
-        self.say(link, &format!("You have {n} new message{s}{how}.\r"));
+        self.say(link, &format!("*** {n} new message{s} for you{how}\r"));
     }
 
     /// Messages have come: who is at the prompt, or idle in the mailbox, hears of it at once.
@@ -103,12 +116,13 @@ impl Node {
                 if self.links.get(&id).is_some_and(|l| self.is_in_mailbox(l)) {
                     // (in the middle of something it is shown at the next login or CHECK)
                     if self.mailbox.takes(id.0) && !self.mailbox.is_writing(id.0) {
-                        self.say(id, "\r*** a new message for you, C shows it\r");
-                        self.mailbox.again(id.0);
+                        let n = self.mailbox.unread(&call);
+                        let (s, it) = if n == 1 { ("", "it") } else { ("s", "them") };
+                        let text = format!("*** {n} new message{s} for you, C shows {it}");
+                        self.unasked(id, text.as_bytes());
                     }
                 } else {
-                    self.say(id, "\r");
-                    self.tell_of_mail(id, &call);
+                    self.tell_of_mail(id, &call, true);
                     self.prompt(id);
                 }
             }
@@ -124,7 +138,13 @@ impl Node {
         s.mail = true;
         s.straight = straight;
         l.touched = true;
+        // its greeting stands free behind the prompt of the node
+        if !straight {
+            self.give_answer(link);
+            self.empty_line(link);
+        }
         self.mailbox.enter(link.0, peer.call(), sysop);
+        self.mailbox.set_width(link.0, self.line_width(link));
         self.run_mail();
     }
 
@@ -164,7 +184,24 @@ impl Node {
                 }
             }
             Some(Want::Talk(line)) => {
-                self.talk(link, &line);
+                // what the node does for a visitor of the mailbox, as at its prompt
+                // (the line typed has ended the prompt of the mailbox)
+                if let Some(l) = self.links.get_mut(&link) {
+                    l.tail = l.tail.max(1);
+                }
+                self.answer = Some((link, Vec::new()));
+                match line.split(|b| *b == b' ').next() {
+                    Some(b"USERS") => self.answer(now, link, Command::Users, &[]),
+                    Some(b"VERSION") => self.answer(now, link, Command::Version, &[]),
+                    Some(word @ (b"WIDTH" | b"CHARSET")) => {
+                        let command =
+                            if word == b"WIDTH" { Command::Width } else { Command::Charset };
+                        let value = String::from_utf8_lossy(&line[word.len()..]).trim().to_string();
+                        self.screen(now, link, command, &[&value]);
+                    }
+                    _ => self.talk(link, &line),
+                }
+                self.give_answer(link);
                 self.mailbox.answered(link.0);
             }
             None => return false,
@@ -198,8 +235,14 @@ impl Node {
                 if self.mailbox.has_left(link.0) {
                     let straight = s.straight;
                     s.mail = false;
+                    let next = self.mailbox.leaves_for(link.0);
                     self.mailbox.leave(link.0);
-                    if straight {
+                    if let Some(channel) = next.as_deref().and_then(convers_channel) {
+                        if let Some(s) = self.links.get_mut(&link).and_then(Link::session) {
+                            s.straight = false;
+                        }
+                        self.enter_convers(now, link, channel);
+                    } else if straight {
                         self.end(link, true);
                     } else {
                         self.prompt(link);

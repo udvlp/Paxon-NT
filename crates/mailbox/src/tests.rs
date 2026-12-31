@@ -107,55 +107,55 @@ fn two_stations_write_to_each_other() {
     let hello = b.enter(1, "DL2XYZ");
     let expected = "DB0XYZ Mailbox  Logins: 1\n\
                     Hello, you are new here: N sets your name, H is help.\n\
-                    Nothing new.\n\
+                    Nothing new.\n\n\
                     () DL2XYZ de DB0XYZ>";
     assert_eq!(hello, expected);
     assert_eq!(b.say(1, "s dl1abc-3"), "Title:\n");
     assert_eq!(b.say(1, "Treffen am Freitag"), "Text, end it with Ctrl-Z or ***END:\n");
     assert_eq!(b.say(1, "Hallo Tom,\r\rum acht."), "");
     let stored = b.say(1, "***END");
-    assert_eq!(stored, "Message stored: DL1ABC 1, 21 bytes.\n() DL2XYZ de DB0XYZ>");
+    assert_eq!(stored, "Message stored: DL1ABC 1, 21 bytes.\n\n() DL2XYZ de DB0XYZ>");
     b.send(1, "all Neue Antenne", "steht");
 
     b.now.unix += DAY;
     b.enter(2, "DL1ABC");
-    assert_eq!(b.say(2, "n Tom"), "Hello Tom.\n() DL1ABC de DB0XYZ>");
+    assert_eq!(b.say(2, "n Tom"), "Hello Tom.\n\n() DL1ABC de DB0XYZ>");
     assert_eq!(b.say(2, "b"), "73 de DB0XYZ, what is new stays new.\n");
     assert!(b.mailbox.has_left(2));
     let hello = b.enter(2, "DL1ABC");
     let expected = "DB0XYZ Mailbox  Logins: 2\n\
                     Hello Tom, last login 31.12.26 08:03\n\
-                    New: 1 message for you, 1 on boards\n\
+                    1 new message for you, 1 on boards\n\n\
                     () DL1ABC de DB0XYZ>";
     assert_eq!(hello, expected);
-    let new = "    #  Call   File    Nr. Date     @MBX   Bytes #LT Title\n    \
+    let new = "\n    #  Call   File    Nr. Date     @MBX   Bytes #LT Title\n    \
                1  DL2XYZ > ALL.....1 30.12.26 DB0XYZ     6 090 Neue Antenne\n    \
-               2  DL2XYZ > DL1ABC..1 30.12.26 DB0XYZ    21 180 Treffen am Freitag\n\
+               2  DL2XYZ > DL1ABC..1 30.12.26 DB0XYZ    21 180 Treffen am Freitag\n\n\
                () DL1ABC de DB0XYZ>";
     assert_eq!(b.say(2, "c"), new);
     let list = "\nMessages for DL1ABC\n Nr Call   Date     Time   Bytes  Title\n  \
-                1 DL2XYZ 30.12.26 08:02     21  Treffen am Freitag\n(DL1ABC) DL1ABC de DB0XYZ>";
+                1 DL2XYZ 30.12.26 08:02     21  Treffen am Freitag\n\n(DL1ABC) DL1ABC de DB0XYZ>";
     assert_eq!(b.say(2, "l"), list);
     let mail = "\nDL2XYZ > DL1ABC 1   30.12.26 08:02   21 bytes\nTitle: Treffen am Freitag\n\n\
-                Hallo Tom,\n\num acht.\n(DL1ABC) DL1ABC de DB0XYZ>";
+                Hallo Tom,\n\num acht.\n\n(DL1ABC) DL1ABC de DB0XYZ>";
     assert_eq!(b.say(2, "r 1"), mail);
     // the receiver has read it: it lives shorter now
     assert!(b.say(2, "c 2 < treffen").contains(" 030 Treffen"));
     let reply = b.say(2, "rep\rGern.\r***end\rq");
-    assert!(reply.starts_with("To DL2XYZ: RE: Treffen am Freitag\nText, "), "{reply}");
+    assert!(reply.starts_with("\nTo DL2XYZ: RE: Treffen am Freitag\nText, "), "{reply}");
     assert!(
-        reply.ends_with("Message stored: DL2XYZ 1, 6 bytes.\n() DL1ABC de DB0XYZ>73 de DB0XYZ\n")
+        reply.ends_with("Message stored: DL2XYZ 1, 6 bytes.\n\n() DL1ABC de DB0XYZ>73 de DB0XYZ\n")
     );
     b.enter(2, "DL1ABC");
     // what stands behind it in the line follows once the message is written
     assert!(b.say(2, "rep dl1abc 1;d").ends_with("***END:\n"));
     let both = b.say(2, "Danke.\r***end\rq");
-    assert!(both.contains("DL2XYZ 2, 7 bytes.\nBoards with "), "{both}");
+    assert!(both.contains("DL2XYZ 2, 7 bytes.\n\nBoards with "), "{both}");
     assert!(b.say(1, "e dl2xyz 2").contains("1 message erased"));
     // seen is seen; the last one is shown all the same
     assert!(b.enter(2, "DL1ABC").contains("\nNothing new.\n"));
     let last = b.say(2, "c");
-    assert!(last.contains("    1  DL1ABC > DL2XYZ..1 ") && last.lines().count() == 3, "{last}");
+    assert!(last.contains("    1  DL1ABC > DL2XYZ..1 ") && last.lines().count() == 5, "{last}");
     assert!(b.say(1, "r").contains("Gern."));
 }
 
@@ -198,7 +198,7 @@ fn personal_messages_are_for_those_two() {
     // the sender and the sysop may
     assert!(b.say(1, "r dl1abc 1").contains("nur an dich"));
     b.mailbox.enter(3, "DB0XYZ", true);
-    assert!(b.text(3).contains("New: 1 message\n"));
+    assert!(b.text(3).contains("\n1 new message\n"));
     assert!(b.say(3, "r dl1abc 1").contains("nur an dich"));
     // (whom it is not for has not read it)
     assert_eq!(b.store.mails[&1].0.read, None);
@@ -212,9 +212,9 @@ fn numbers_stay() {
     b.send(1, "ALL one", "1");
     b.send(2, "ALL two", "2");
     b.send(1, "ALL three", "3");
-    assert!(b.say(1, "e all").starts_with("2 messages erased, UN brings them back.\n(ALL) "));
+    assert!(b.say(1, "e all").starts_with("2 messages erased, UN brings them back.\n\n(ALL) "));
     let list = b.say(1, "l");
-    assert!(list.contains("\n  2 DK9ZZZ ") && list.lines().count() == 5, "{list}");
+    assert!(list.contains("\n  2 DK9ZZZ ") && list.lines().count() == 6, "{list}");
     assert!(b.say(1, "e 2").starts_with("*** nothing there that is from or to you\n"));
     assert!(b.say(2, "un").starts_with("*** you have erased nothing"));
     b.send(2, "ALL four", "4");
@@ -231,10 +231,10 @@ fn what_cannot_be_sent() {
     let mut b = Bed::new();
     b.enter(1, "DL2XYZ");
     for (line, answer) in [
-        ("s", "*** S call|board"),
-        ("s nowhere hello", "*** no board NOWHERE, D shows them"),
-        ("s ../x hello", "*** no board ../X, D"),
-        ("s con hello", "*** no board CON"),
+        ("s", "*** usage: SEND call|board"),
+        ("s nowhere hello", "*** no such board NOWHERE, D shows them"),
+        ("s ../x hello", "*** no such board ../X, D"),
+        ("s con hello", "*** no such board CON"),
         ("s dl1abc@db0zzz hello", "*** a local mailbox: nothing goes on to db0zzz"),
         ("s dl1abc @ db0zzz.#bay.deu.eu hello", "*** a local mailbox"),
         ("s news hello", "*** only the sysop writes to NEWS"),
@@ -290,11 +290,22 @@ fn every_byte_of_a_text() {
     assert!(!text.contains("(H)elp") && text.contains("    1  DL2XYZ > ALL.....1 "), "{text}");
     let read = b.say(1, "r all 1 &2990");
     let end = text::from_bytes(&data[2990..]).replace('\r', "\n");
-    assert!(read.contains(&format!("\n\n{end}\n(ALL)")), "{read}");
+    assert!(read.contains(&format!("\n\n{end}\n\n(ALL)")), "{read}");
     let file = head.file(kept);
     let (again, at) = Head::read_file(1, &file).unwrap();
     assert!(again == *head && file[at..] == data[..]);
     assert!(Head::read_file(1, &file[..file.len() - 1]).is_none());
+}
+
+/// Every command stands in the list of HELP, or on the page of SYSOP.
+#[test]
+fn the_help_has_every_command() {
+    let all = format!("{LIST}{}", Command::Sysop.detail());
+    for (word, command) in WORDS {
+        let named =
+            all.split(['\r', ' ', ',']).any(|w| Command::find(w) == Some(command) && w.len() > 2);
+        assert!(named || command == Command::Elsewhere, "{word}");
+    }
 }
 
 #[test]
@@ -305,12 +316,13 @@ fn an_empty_line_ends_the_output() {
     b.send(1, "ALL long", &"0123456789\r".repeat(300));
     b.mailbox.input(b.now, 1, b"r all 1;c\r");
     assert!(b.mailbox.next(b.now, 1).is_none() && !b.mailbox.takes(1));
+    // (the empty line before the message is its own)
     for t in b.mailbox.take_tasks() {
         b.store.perform(t).into_iter().for_each(|d| drop(b.mailbox.done(d)));
     }
     assert!(b.mailbox.next(b.now, 1).is_some() && b.mailbox.next(b.now, 1).is_some());
     assert!(b.mailbox.abort(1));
-    assert_eq!(b.text(1), "\n(ALL) DL2XYZ de DB0XYZ>");
+    assert_eq!(b.text(1), "\n\n(ALL) DL2XYZ de DB0XYZ>");
     // while a message is written it belongs to that
     b.say(1, "s all x");
     assert!(!b.mailbox.abort(1) && b.mailbox.is_writing(1));
@@ -334,7 +346,7 @@ fn check_counts_from_the_newest() {
     assert_eq!(rows(&b.say(2, "c 1-20 < NUMBER 5")), 10);
     // (two letters: of the sender)
     assert!(rows(&b.say(2, "c < 60")) == 0 && rows(&b.say(2, "c 9 < l2")) == 9);
-    assert!(b.say(2, "c x").starts_with("*** C ["));
+    assert!(b.say(2, "c x").starts_with("*** usage: CHECK ["));
 }
 
 /// A restart keeps the visitors, also in the middle of a message; one that was being written is
@@ -360,11 +372,11 @@ fn across_a_restart() {
     for t in b.mailbox.take_tasks() {
         b.store.perform(t);
     }
-    assert_eq!(again(&mut b), "Message stored: DL1ABC 1, 17 bytes.\n() DL2XYZ de DB0XYZ>");
+    assert_eq!(again(&mut b), "Message stored: DL1ABC 1, 17 bytes.\n\n() DL2XYZ de DB0XYZ>");
     b.say(1, "s dl1abc hello");
     b.mailbox.input(b.now, 1, b"again\x1A");
     b.mailbox.take_tasks();
-    assert_eq!(again(&mut b), "Message stored: DL1ABC 2, 5 bytes.\n() DL2XYZ de DB0XYZ>");
+    assert_eq!(again(&mut b), "Message stored: DL1ABC 2, 5 bytes.\n\n() DL2XYZ de DB0XYZ>");
     assert_eq!(b.store.mails.len(), 2);
 }
 
@@ -459,7 +471,7 @@ fn the_help() {
     }
     let mut b = Bed::new();
     b.enter(1, "DL2XYZ");
-    assert!(b.say(1, "h un").starts_with("UNERASE "));
+    assert!(b.say(1, "h un").starts_with("UNerase "));
     assert!(b.say(1, "d").contains("ALL        90  NEWS        0  7PLUS      14\n"));
     assert!(b.say(1, "d info").contains("NEWS        0  From the sysop (written by the sysop)\n"));
     assert!(b.say(1, "d all").contains("ALL        90         0\n"));
@@ -483,13 +495,13 @@ fn the_sysop() {
     let text = b.text(2);
     assert!(b.mailbox.wants(2).is_none() && text.contains("\nDK9ZZZ 30.12.26 "), "{text}");
     for (line, answer) in [
-        ("setl all 1", "*** SETL [board] range #days"),
-        ("setl all #3", "*** SETL [board] range #days"),
-        ("setl all 1 #x", "*** SETL [board] range #days"),
+        ("setl all 1", "*** usage: SETLIFETIME [board] range #days"),
+        ("setl all #3", "*** usage: SETLIFETIME [board] range #days"),
+        ("setl all 1 #x", "*** usage: SETLIFETIME [board] range #days"),
         ("setl all 5 #3", "*** no such message for ALL"),
         ("setl all 1 #300", "1 message lives 300 days."),
         ("s news hello\rtext\r***end", "Text, end"),
-        ("kill", "*** KILL call"),
+        ("kill", "*** usage: KILL call"),
         ("kill dl9xxx", "*** DL9XXX has not been here"),
     ] {
         let t = b.say(2, line);
@@ -517,10 +529,10 @@ fn a_message_goes_to_another_board() {
     b.send(1, "DK9ZZZ two", "second");
     b.send(3, "7PLUS there", "x");
     for (who, line, answer) in [
-        (1, "t all 1", "*** T [board] number > board|call"),
-        (1, "t all > 7plus", "*** T [board] number"),
-        (1, "t all 1-2 > 7plus", "*** T [board] number"),
-        (1, "t all 1 > nowhere", "*** no board NOWHERE"),
+        (1, "t all 1", "*** usage: TRANSFER [board] number > board|call"),
+        (1, "t all > 7plus", "*** usage: TRANSFER [board] number"),
+        (1, "t all 1-2 > 7plus", "*** usage: TRANSFER [board] number"),
+        (1, "t all 1 > nowhere", "*** no such board NOWHERE"),
         (1, "t all 2 > 7plus", "*** no such message for ALL"),
         (1, "t all 1 > all", "*** it is there already: ALL"),
         (1, "t all 1 > news", "*** only the sysop writes to NEWS"),
@@ -531,7 +543,7 @@ fn a_message_goes_to_another_board() {
         let t = b.say(who, line);
         assert!(t.starts_with(answer), "{line}: {t}");
     }
-    assert!(b.say(1, "t all 1 > 7plus").starts_with("Message is 7PLUS 2 now.\n(ALL) "));
+    assert!(b.say(1, "t all 1 > 7plus").starts_with("Message is 7PLUS 2 now.\n\n(ALL) "));
     assert!(b.say(1, "l all").starts_with("*** no messages for ALL"));
     assert!(b.say(1, "un").starts_with("*** you have erased nothing"));
     assert!(b.say(2, "r 7plus 2").contains("DL2XYZ > 7PLUS 2   30.12.26 08:02   6 bytes\n"));
@@ -563,14 +575,14 @@ fn a_message_goes_to_another_board() {
 fn a_line_to_somebody() {
     let mut b = Bed::new();
     b.enter(1, "DL2XYZ");
-    assert!(b.say(1, "msg dl1abc").starts_with("*** MSG call text\n"));
+    assert!(b.say(1, "msg dl1abc").starts_with("*** usage: MSG call text\n"));
     assert_eq!(b.say(1, "m dl1abc hello; you"), "");
     assert_eq!(b.mailbox.wants(1), Some(Want::Talk(b"MSG dl1abc hello; you".to_vec())));
     b.mailbox.answered(1);
-    assert_eq!(b.text(1), "() DL2XYZ de DB0XYZ>");
+    assert_eq!(b.text(1), "\n() DL2XYZ de DB0XYZ>");
     // one who reads the prompt gets it again behind what the node says, others do not
     b.mailbox.again(1);
-    assert_eq!(b.text(1), "() DL2XYZ de DB0XYZ>");
+    assert_eq!(b.text(1), "\n() DL2XYZ de DB0XYZ>");
     b.say(1, "s all x");
     b.mailbox.again(1);
     assert_eq!(b.text(1), "");
@@ -778,7 +790,7 @@ fn a_file_with_autobin() {
     b.mailbox.input(b.now, 2, b"#OK#\r");
     let out = b.raw(2);
     assert!(out.starts_with(&data));
-    assert_eq!(&out[data.len()..], b"(DL1ABC) DL1ABC de DB0XYZ>");
+    assert_eq!(&out[data.len()..], b"\r(DL1ABC) DL1ABC de DB0XYZ>");
     assert!(b.store.mails[&1].0.read.is_some());
 
     // one who does not take it goes on with the next, any other line ends it all
@@ -786,7 +798,7 @@ fn a_file_with_autobin() {
     b.say(2, "r 1-2");
     assert!(b.say(2, "#NO#").contains("only a text"));
     b.say(2, "r 1-2");
-    assert_eq!(b.say(2, ""), "(DL1ABC) DL1ABC de DB0XYZ>");
+    assert_eq!(b.say(2, ""), "\n(DL1ABC) DL1ABC de DB0XYZ>");
 }
 
 #[test]
@@ -830,7 +842,7 @@ fn texts_are_looked_through() {
     );
     assert!(b.say(2, "l all + < nowhere").starts_with("*** no such message for ALL\n"));
     assert!(b.say(2, "l dl1abc + < antenna").starts_with("*** no messages for DL1ABC\n"));
-    assert!(b.say(2, "l all <").starts_with("*** L [board] [range] [+] < text\n"));
+    assert!(b.say(2, "l all <").starts_with("*** usage: LIST [board] [range] [+] < text\n"));
     // a restart forgets the question, not the visitor
     b.mailbox.input(b.now, 2, b"l all + < antenna\r");
     b.mailbox.next(b.now, 2);

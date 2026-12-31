@@ -44,6 +44,10 @@ pub(crate) enum Command {
     Keep,
     /// Into the mailbox, if the settings have one.
     Mail,
+    /// The columns of the visitor's screen.
+    Width,
+    /// Their character set.
+    Charset,
 }
 
 impl Command {
@@ -107,6 +111,17 @@ pub(crate) const WORDS: [(&str, Command); 35] = [
     ("BBS", Command::Mail),
 ];
 
+/// Words that count only whole: those of the mailbox and of the convers, for whoever has them
+/// in mind. No shortened one means anything else than before.
+pub(crate) const WHOLE: [(&str, Command); 6] = [
+    ("WIDTH", Command::Width),
+    ("CHARSET", Command::Charset),
+    ("BYE", Command::Quit),
+    ("EXIT", Command::Quit),
+    ("MSG", Command::Talk),
+    ("WHO", Command::Users),
+];
+
 /// The stations MHEARD shows at most.
 const HEARD_LINES: usize = 25;
 /// The destinations and nodes shown at most, to a visitor.
@@ -117,14 +132,16 @@ const TIMES: usize = 8;
 const MAX_QUESTIONS: usize = 100;
 
 impl Command {
-    /// The command `word` stands for, shortened or not. "?" is HELP.
+    /// The command `word` stands for, shortened or not. "?" is HELP; a slash before it, as in
+    /// the convers, means nothing.
     pub fn find(word: &str) -> Option<Command> {
-        let word = word.to_ascii_uppercase();
+        let word = word.strip_prefix('/').unwrap_or(word).to_ascii_uppercase();
         if word == "?" {
             return Some(Command::Help);
         }
         let found = WORDS.iter().find(|(w, _)| !word.is_empty() && w.starts_with(&word));
-        found.map(|&(_, c)| c)
+        let whole = || WHOLE.iter().find(|(w, _)| *w == word);
+        found.or_else(whole).map(|&(_, c)| c)
     }
 
     /// Whether no command of the sysop's own may have the name `word` (in capitals): the whole
@@ -136,7 +153,12 @@ impl Command {
     }
 }
 
-/// "3d 04:05:06", the days only if there are any.
+/// How long something has lasted, as the tables show it: "5m", "4h05m", "3d04h".
+fn span(ms: u64) -> String {
+    airtext::span(ms / 1000)
+}
+
+/// "3d 04:05:06", the days only if there are any: the uptime in a beacon.
 pub fn duration(ms: u64) -> String {
     let s = ms / 1000;
     let clock = format!("{:02}:{:02}:{:02}", s / 3600 % 24, s / 60 % 60, s % 60);
@@ -155,7 +177,7 @@ pub(crate) fn node_name(n: &crate::netrom::NodeInfo) -> String {
 }
 
 /// Cells of one width beside each other.
-fn columns(cells: impl Iterator<Item = String>, count: usize) -> String {
+fn columns(cells: impl Iterator<Item = String>, count: usize, things: &str) -> String {
     let mut s = String::new();
     for (i, c) in cells.enumerate() {
         s.push_str(match i {
@@ -166,7 +188,7 @@ fn columns(cells: impl Iterator<Item = String>, count: usize) -> String {
         s.push_str(&c);
     }
     match s.is_empty() {
-        true => "*** none\r".into(),
+        true => format!("*** no {things}\r"),
         false => s + "\r",
     }
 }
@@ -185,7 +207,7 @@ impl Node {
                 true
             }
             Some(Err(usage)) => {
-                self.say(link, &format!("*** {usage}\r"));
+                self.say(link, &airtext::usage(usage));
                 false
             }
             None => self.begin_text(link, args),
@@ -203,6 +225,7 @@ impl Node {
             return self.say(link, "*** sysop only\r");
         }
         match command {
+            Command::Width | Command::Charset => return self.screen(now, link, command, args),
             Command::Help => return self.help(link, args),
             Command::Destinations => return self.dest(now, link, args),
             Command::Find => return self.find(now, link, args),
@@ -252,7 +275,8 @@ impl Node {
             Command::Links => {
                 let sysop = self.is_sysop(link);
                 let convers = sysop && !self.config.convers.is_empty();
-                let more = if convers { self.convers_text() } else { String::new() };
+                let more =
+                    if convers { format!("\r{}", self.convers_text()) } else { String::new() };
                 self.links_text(sysop) + &more
             }
             Command::Nodes => self.nodes_text(args),
@@ -274,7 +298,7 @@ impl Node {
         let via = over.and_then(|i| words.get(i + 1)).and_then(|c| Callsign::parse(c));
         if let Some(i) = over {
             if via.is_none() {
-                return self.say(link, "*** DEST < call\r");
+                return self.say(link, &airtext::usage("DEST < call"));
             }
             words.truncate(i);
         }
@@ -356,7 +380,7 @@ impl Node {
             let range = format!("{}-{}", d.call.ssid(), d.high);
             format!("{:<6} {range:>5} {:>5}", d.call.call(), d.cost)
         };
-        columns(shown.map(cell), 4)
+        columns(shown.map(cell), 4, "destinations")
     }
 
     /// `NODES [*] [pattern]`; `*`: with the way and its quality or time
@@ -370,19 +394,24 @@ impl Node {
         let shown = self.netrom.nodes().filter(|n| fits(n) && (long || !n.alias.starts_with('#')));
         match long {
             true => self.node_lines(fits),
-            false => columns(shown.take(MOST_SHOWN).map(|n| format!("{:<17}", node_name(&n))), 4),
+            false => columns(
+                shown.take(MOST_SHOWN).map(|n| format!("{:<17}", node_name(&n))),
+                4,
+                "nodes",
+            ),
         }
     }
 
     fn node_lines(&self, fits: impl Fn(&crate::netrom::NodeInfo) -> bool) -> String {
-        let mut s = String::from("Node              Via         Quality  Hops  Time\r");
+        const HEAD: &str = "Node              Via         Quality  Hops  Time\r";
+        let mut s = String::from(HEAD);
         for n in self.netrom.nodes().filter(fits).take(MOST_SHOWN) {
             let via = format!("{}:{}", self.port_label(n.via.port), n.via.call);
             let time = n.time.map_or("-".into(), |t| format!("{}.{}", t / 10, t % 10));
             let (name, quality, hops) = (node_name(&n), n.quality, n.hops);
             let _ = write!(s, "{name:<17} {via:<11} {quality:>7} {hops:>5} {time:>5}\r");
         }
-        s
+        if s == HEAD { "*** no nodes\r".into() } else { s }
     }
 
     /// The links by port number, however they stand in the settings.
@@ -428,6 +457,9 @@ impl Node {
             lines.push((self.config.place(n), line));
         }
         lines.sort_by_key(|(place, _)| *place);
+        if lines.is_empty() {
+            return "*** no links\r".into();
+        }
         let head = "Port Link to    SSID   Net      Dest  Cost  RTT     State\r".to_string();
         lines.into_iter().fold(head, |s, (_, line)| s + &line)
     }
@@ -444,15 +476,18 @@ impl Node {
         let netrom = netrom.map(|p| (p.neighbour, self.netrom.times(p.neighbour)));
         let mut lines: Vec<_> = flexnet.chain(netrom).collect();
         lines.sort_by_key(|(n, _)| self.config.place(*n));
-        let mut s = String::from("Port Link to   Up             RTT in 1/10 s, the newest first\r");
+        if lines.is_empty() {
+            return "*** no links\r".into();
+        }
+        let mut s = String::from("Port Link to       Up   RTT in 1/10 s, the newest first\r");
         for (n, times) in lines {
             let link = self.trunks.get(&n).and_then(|t| self.links.get(&t.link));
-            let up = link.filter(|l| l.up).map(|l| duration(now.ms.saturating_sub(l.since)));
+            let up = link.filter(|l| l.up).map(|l| span(now.ms.saturating_sub(l.since)));
             let up = up.unwrap_or_else(|| "-".into());
-            let _ = write!(s, "{:>4} {:<9} {up:<13}", self.port_label(n.port), n.call.to_string());
+            let _ = write!(s, "{:>4} {:<9} {up:>6} ", self.port_label(n.port), n.call.to_string());
             for (i, ms) in times.iter().rev().enumerate() {
                 if i > 0 && i % TIMES == 0 {
-                    let _ = write!(s, "\r{:28}", "");
+                    let _ = write!(s, "\r{:22}", "");
                 }
                 let _ = write!(s, " {:>4}", ((ms + 50) / 100).max(1));
             }
@@ -484,7 +519,8 @@ impl Node {
             }
         }
         let fits = |c: &ax25::Callsign| config::call_matches(&pattern, c);
-        let mut s = String::from("Port Call      Via       Last heard     Frames   Bytes\r");
+        const HEAD: &str = "Port Call      Via       Last heard     Frames   Bytes\r";
+        let mut s = String::from(HEAD);
         let all = self.heard.iter().filter(|h| port.is_none_or(|p| h.port == p) && fits(&h.call));
         for h in all.take(HEARD_LINES) {
             let _ = write!(
@@ -493,12 +529,12 @@ impl Node {
                 self.port_label(h.port),
                 h.call.to_string(),
                 h.via.map(|c| c.to_string()).unwrap_or_default(),
-                h.last.wall.strftime("%d.%m. %H:%M:%S"),
+                h.last.wall.strftime("%d.%m.%y %H:%M"),
                 h.frames,
                 h.bytes,
             );
         }
-        s
+        if s == HEAD { "*** no stations heard\r".into() } else { s }
     }
 
     fn beacons_text(&self) -> String {
@@ -519,12 +555,13 @@ impl Node {
     fn stat_text(&self, now: Clock) -> String {
         let up = now.ms.saturating_sub(self.start.unwrap_or(now.ms));
         let count = |f: fn(&Role) -> bool| self.links.values().filter(|l| f(&l.role)).count();
-        let since = self.counted.map(|t| format!("Counted since {}\r", t.strftime("%d.%m. %H:%M")));
+        let since =
+            self.counted.map(|t| format!("Counted since {}\r", t.strftime("%d.%m.%y %H:%M")));
         format!(
-            "{}\rUptime {}\r{} at the prompt, {} passing through, {} connects taken, \
+            "{}\rUp {}\r{} at the prompt, {} passing through, {} connects taken, \
              {} turned away\r{} stations heard, {} destinations, {} NET/ROM nodes\r{}",
             self.name_line(),
-            duration(up),
+            span(up),
             count(|r| matches!(r, Role::Session(_))),
             count(|r| matches!(r, Role::Near)),
             self.taken,
@@ -605,12 +642,12 @@ impl Node {
     /// With `numbers` for KILL.
     fn users_text(&self, now: Clock, numbers: bool) -> String {
         let mut s = String::from(if numbers { "    No " } else { "" });
-        s.push_str("Port Call      Since      To\r");
+        s.push_str("Port Call       Since  To\r");
         for (&id, l) in self.links.iter().filter(|(_, l)| l.role.is_incoming()) {
             if numbers {
                 let _ = write!(s, "{:>6} ", Node::label(id));
             }
-            let since = duration(now.ms.saturating_sub(l.since));
+            let since = span(now.ms.saturating_sub(l.since));
             let to = match l.partner.and_then(|p| self.links.get(&p)) {
                 Some(p) => {
                     let mark = if p.up { "" } else { " (setup)" };
@@ -623,7 +660,7 @@ impl Node {
                 },
             };
             let port = self.port_label(l.port);
-            let _ = write!(s, "{port:>4} {:<9} {since:<10} {to}\r", l.peer.to_string());
+            let _ = write!(s, "{port:>4} {:<9} {since:>6}  {to}\r", l.peer.to_string());
         }
         s
     }

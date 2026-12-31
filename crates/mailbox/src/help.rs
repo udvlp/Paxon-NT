@@ -7,7 +7,7 @@ use crate::commands::Command;
 pub(crate) const WIDTH: usize = 78;
 
 pub(crate) const LIST: &str = "\
-The first letter of a command is enough, several stand in a line: R ALL 3;L\r\
+The capitals of a command are enough, several stand in a line: R ALL 3;L\r\
 CHECK [range] [< text]       what is new\r\
 LIST [board] [range]         the messages of a board, also with < text\r\
 READ [board] [range]         read them\r\
@@ -18,9 +18,12 @@ UNERASE                      bring back what you have erased\r\
 DIR [INFO|ALL]               the boards\r\
 NAME [name]                  your name\r\
 TRANSFER board number > board  move a message\r\
-USERS [call]                 who is here\r\
+USERS [call|*]               who is here; *: at the whole node\r\
 MSG call text                a line to somebody who is here now\r\
 INFO                         about this mailbox\r\
+VERSION                      the version of the node\r\
+WIDTH [n], CHARSET [name]    your screen, for the convers as well\r\
+CONVERS [channel]            leave for the convers of the node\r\
 QUIT                         leave, all is seen\r\
 BYE                          leave, what is new stays new\r\
 HELP command                 more about a command\r\
@@ -31,12 +34,24 @@ A range is 7, 3-9, 20- or -5. An empty line ends a long output.\r";
 pub(crate) fn text(args: &str) -> String {
     let word = args.split_whitespace().next().unwrap_or_default();
     if word.is_empty() {
-        return LIST.into();
+        return capitals(LIST);
     }
     match Command::find(word) {
-        Some(c) => c.detail().into(),
-        None => "*** unknown command, H for help\r".into(),
+        Some(c) => airtext::page(&capitals(c.detail())),
+        None => airtext::unknown(&word.to_ascii_uppercase(), "H"),
     }
+}
+
+/// The letters of `word` that are enough for its command.
+pub(crate) fn enough(word: &str) -> Option<usize> {
+    let command = Command::find(word)?;
+    (1..=word.len()).find(|n| Command::find(&word[..*n]) == Some(command))
+}
+
+/// The text with the letters that are enough for each command in capitals.
+fn capitals(help: &str) -> String {
+    let written = |word: &str| word.bytes().all(|b| b.is_ascii_uppercase());
+    airtext::capitals(help, |word| enough(word).filter(|_| written(word)))
 }
 
 impl Command {
@@ -108,7 +123,8 @@ NAME name                    sets it\r"
             Command::Users => {
                 "\
 USERS                        who is in the mailbox\r\
-USERS call                   when a station was here last\r"
+USERS call                   when a station was here last\r\
+USERS *                      who is connected to the node, as at its prompt\r"
             }
             Command::Info => {
                 "\
@@ -151,6 +167,27 @@ BYE                          leaves the mailbox; what is new stays new\r"
                 "\
 HELP                         the commands\r\
 HELP command                 more about one\r"
+            }
+            Command::Width => {
+                "\
+WIDTH [n]                    the columns of your screen, 0: no line is cut\r\
+The lists are cut to it. It holds for the prompt of the node and for its\r\
+convers as well (/width there), and for your next visits.\r"
+            }
+            Command::Charset => {
+                "\
+CHARSET [name]               iso, ibm, utf8 or ascii: the characters you see\r\
+For the lines others send you with MSG or TALK, and for the convers. Messages\r\
+are kept and shown as they were written.\r"
+            }
+            Command::Version => {
+                "\
+VERSION                      what the node says of itself\r"
+            }
+            Command::Convers => {
+                "\
+CONVERS [channel]            leaves the mailbox as QUIT does and enters the\r\
+\x20                            convers of the node\r"
             }
             Command::Elsewhere => {
                 "\

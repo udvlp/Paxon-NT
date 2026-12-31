@@ -29,6 +29,14 @@ pub(crate) enum Command {
     Transfer,
     Users,
     Unerase,
+    /// What the node says of itself.
+    Version,
+    /// Straight on into the convers of the node.
+    Convers,
+    /// The columns of the visitor's screen, kept by the node.
+    Width,
+    /// Their character set.
+    Charset,
     /// Of mailboxes that forward messages.
     Elsewhere,
 }
@@ -61,8 +69,30 @@ pub(crate) const WORDS: [(&str, Command); 24] = [
     ("TELL", Command::Elsewhere),
 ];
 
-/// The answer to an empty line.
-const LINE: &str = "(H)elp (C)heck (L)ist (R)ead (S)end (E)rase (D)ir (N)ame (U)sers (Q)uit\r";
+/// Words that count only whole: those of the prompt of the node and of its convers, for whoever
+/// has them in mind. No shortened one means anything else than before.
+pub(crate) const WHOLE: [(&str, Command); 7] = [
+    ("WIDTH", Command::Width),
+    ("CHARSET", Command::Charset),
+    ("EXIT", Command::Quit),
+    ("TALK", Command::Msg),
+    ("WHO", Command::Users),
+    ("VERSION", Command::Version),
+    ("CONVERS", Command::Convers),
+];
+
+/// The commands the answer to an empty line names.
+const MAIN: [&str; 10] =
+    ["HELP", "CHECK", "LIST", "READ", "SEND", "ERASE", "DIR", "NAME", "USERS", "QUIT"];
+
+/// The answer to an empty line: "(H)elp (C)heck ...", in brackets the letters that are enough.
+fn main_commands() -> String {
+    let shown = MAIN.map(|word| {
+        let n = crate::help::enough(word).unwrap_or(word.len());
+        format!("({}){}", &word[..n], word[n..].to_ascii_lowercase())
+    });
+    shown.join(" ") + "\r"
+}
 /// The lines of CHECK at most.
 const MOST: usize = 50;
 /// Characters of a name at most.
@@ -73,14 +103,16 @@ const SHORT: usize = 3;
 const TRANSFERRED: &str = "-";
 
 impl Command {
-    /// The command `word` stands for, shortened or not. "?" is HELP.
+    /// The command `word` stands for, shortened or not. "?" is HELP; a slash before it, as in
+    /// the convers, means nothing.
     pub fn find(word: &str) -> Option<Command> {
-        let word = word.to_ascii_uppercase();
+        let word = word.strip_prefix('/').unwrap_or(word).to_ascii_uppercase();
         if word == "?" {
             return Some(Command::Help);
         }
         let found = WORDS.iter().find(|(w, _)| !word.is_empty() && w.starts_with(&word));
-        found.map(|&(_, c)| c)
+        let whole = || WHOLE.iter().find(|(w, _)| *w == word);
+        found.or_else(whole).map(|&(_, c)| c)
     }
 
     /// Whether what follows it is text, in which a `;` means nothing.
@@ -93,7 +125,16 @@ impl Command {
         use Command::*;
         matches!(
             self,
-            List | Read | Erase | Reply | Unerase | Help | Transfer | Lifetime | Msg | Sysop
+            List | Read
+                | Erase
+                | Reply
+                | Unerase
+                | Help
+                | Transfer
+                | Lifetime
+                | Msg
+                | Sysop
+                | Version
         )
     }
 }
@@ -141,6 +182,11 @@ pub(crate) fn messages(n: usize) -> String {
     format!("{n} message{}", if n == 1 { "" } else { "s" })
 }
 
+/// "1 new message", "2 new messages".
+fn new_messages(n: usize) -> String {
+    format!("{n} new message{}", if n == 1 { "" } else { "s" })
+}
+
 impl Mailbox {
     pub(crate) fn greet(&mut self, now: Clock, s: &mut Session) {
         let user = self.users.entry(s.call.clone()).or_default();
@@ -160,13 +206,15 @@ impl Mailbox {
         if !greeting.is_empty() && !greeting.ends_with('\r') {
             s.say("\r");
         }
-        let new: Vec<&Head> = self.seen_by(s).filter(|h| h.id > seen && h.from != s.call).collect();
-        let own = new.iter().filter(|h| h.to == s.call).count();
-        s.say(&match (own, new.len() - own) {
+        // for the visitor: what they have not read, as the node counts it; on boards: what has
+        // come since they looked last
+        let new = self.seen_by(s).filter(|h| h.id > seen && h.from != s.call && h.to != s.call);
+        let (own, others) = (self.unread(&s.call), new.count());
+        s.say(&match (own, others) {
             (0, 0) => "Nothing new.\r".into(),
-            (0, others) => format!("New: {}\r", messages(others)),
-            (own, 0) => format!("New: {} for you\r", messages(own)),
-            (own, others) => format!("New: {} for you, {others} on boards\r", messages(own)),
+            (0, others) => format!("{}\r", new_messages(others)),
+            (own, 0) => format!("{} for you\r", new_messages(own)),
+            (own, others) => format!("{} for you, {others} on boards\r", new_messages(own)),
         });
         self.keep_users();
     }
@@ -180,7 +228,7 @@ impl Mailbox {
     pub(crate) fn line(&mut self, s: &mut Session, line: &str) {
         s.due = true;
         if line.trim().is_empty() {
-            return s.say(LINE);
+            return s.say(&main_commands());
         }
         // (programs that send a file say so also behind it)
         if line.trim().eq_ignore_ascii_case(END) || line.trim() == "\u{1A}" {
@@ -203,9 +251,20 @@ impl Mailbox {
 
     pub(crate) fn command(&mut self, now: Clock, s: &mut Session, who: u64, line: &str) {
         let (word, args) = line.split_once(' ').unwrap_or((line, ""));
+        // "R12", "L5-9", "E3": the number may follow the letters at once
+        let glued = word.find(|c: char| c.is_ascii_digit() || c == '-').filter(|i| *i > 0);
+        let numbered =
+            |c| matches!(c, Command::Read | Command::List | Command::Erase | Command::Check);
+        let glued = glued.filter(|i| {
+            Command::find(word).is_none() && Command::find(&word[..*i]).is_some_and(numbered)
+        });
+        let (word, args) = match glued {
+            Some(i) => (&word[..i], format!("{} {args}", &word[i..])),
+            None => (word, args.to_string()),
+        };
         let args = args.trim();
         let Some(command) = Command::find(word) else {
-            return s.say("*** unknown command, H for help\r");
+            return s.say(&airtext::unknown(&word.to_ascii_uppercase(), "H"));
         };
         if !command.keeps_place() {
             s.place.clear();
@@ -222,6 +281,18 @@ impl Mailbox {
             Command::Bye => {
                 s.close(&format!("73 de {}, what is new stays new.\r", self.config.call));
             }
+            Command::Convers => {
+                if let Some(u) = self.users.get_mut(&s.call) {
+                    u.seen = u.seen.max(s.top);
+                }
+                self.keep_users();
+                s.close(&format!("73 de {}\r", self.config.call));
+                s.next = Some(format!("CONVERS {args}"));
+            }
+            Command::Version => s.ask("VERSION".into()),
+            Command::Width => s.ask(format!("WIDTH {args}")),
+            Command::Charset => s.ask(format!("CHARSET {args}")),
+            Command::Users if args == "*" => s.ask("USERS".into()),
             Command::Check => self.check(s, args),
             Command::Dir => self.dir(s, args),
             Command::Help => s.say(&crate::help::text(args)),
@@ -237,10 +308,9 @@ impl Mailbox {
             Command::List => self.list(s, who, args),
             Command::Msg => {
                 if args.split_once(' ').is_none_or(|(_, text)| text.trim().is_empty()) {
-                    return s.say("*** MSG call text\r");
+                    return s.say(&airtext::usage("MSG call text"));
                 }
-                s.step = Step::Talk(format!("MSG {args}"));
-                s.due = false;
+                s.ask(format!("MSG {args}"));
             }
             Command::Sysop => {
                 s.step = Step::Login;
@@ -270,7 +340,7 @@ impl Mailbox {
         let call = paxtypes::Callsign::parse(word).map(|c| c.base().to_string());
         match call.filter(|c| is_call(c) || *c == s.call) {
             Some(c) => Ok(c),
-            None => Err(format!("*** no board {}, D shows them\r", clean(word, 20))),
+            None => Err(format!("*** no such board {}, D shows them\r", clean(word, 20))),
         }
     }
 
@@ -290,7 +360,7 @@ impl Mailbox {
             } else if place.is_none() {
                 place = Some(self.place(s, word)?);
             } else {
-                return Err(format!("*** {}?\r", clean(word, 20)));
+                return Err(format!("*** one word too many: {}\r", clean(word, 20)));
             }
         }
         let own = || if s.place.is_empty() { s.call.clone() } else { s.place.clone() };
@@ -315,7 +385,7 @@ impl Mailbox {
             None => (args, None),
         };
         if part == Some("") {
-            return s.say("*** L [board] [range] [+] < text\r");
+            return s.say(&airtext::usage("LIST [board] [range] [+] < text"));
         }
         let c = match self.choice(s, what) {
             Ok(c) => c,
@@ -349,10 +419,11 @@ impl Mailbox {
         list_of(s, &s.place.clone(), ids);
     }
 
-    pub(crate) fn list_line(&self, now: Clock, id: u32) -> Option<String> {
+    pub(crate) fn list_line(&self, now: Clock, width: usize, id: u32) -> Option<String> {
         let h = self.heads.get(&id)?;
         let (n, date) = (self.number(h), mail::date(h.date, now.offset));
-        Some(format!("{n:>3} {:<6} {date} {:>6}  {}\r", h.from, h.size, h.title))
+        let line = format!("{n:>3} {:<6} {date} {:>6}  {}", h.from, h.size, h.title);
+        Some(airtext::row_at(&line, width))
     }
 
     fn read(&self, s: &mut Session, args: &str) {
@@ -374,12 +445,13 @@ impl Mailbox {
     /// `[board] number > board|call`: for those who may erase the message, which gets a new
     /// number there: those of the others stay.
     fn transfer(&mut self, s: &mut Session, args: &str) {
+        const HOW: &str = "TRANSFER [board] number > board|call";
         let Some((what, to)) = args.split_once('>') else {
-            return s.say("*** T [board] number > board|call\r");
+            return s.say(&airtext::usage(HOW));
         };
         let c = match self.choice(s, what) {
             Ok(c) if c.range.is_some_and(|r| r.from == r.to) => c,
-            Ok(_) => return s.say("*** T [board] number > board|call\r"),
+            Ok(_) => return s.say(&airtext::usage(HOW)),
             Err(text) => return s.say(&text),
         };
         let to = match self.place(s, to.trim()) {
@@ -424,16 +496,16 @@ impl Mailbox {
 
     /// `[board] range #days`, 0: for ever.
     fn set_lifetime(&mut self, s: &mut Session, args: &str) {
-        const HOW: &str = "*** SETL [board] range #days\r";
         if !s.sysop {
             return s.say("*** sysop only\r");
         }
-        let Some((what, days)) = args.split_once('#') else { return s.say(HOW) };
+        let how = airtext::usage("SETLIFETIME [board] range #days");
+        let Some((what, days)) = args.split_once('#') else { return s.say(&how) };
         let days = days.trim().parse::<u32>().ok().filter(|d| *d <= mail::MAX_DAYS);
-        let Some(days) = days else { return s.say(HOW) };
+        let Some(days) = days else { return s.say(&how) };
         let c = match self.choice(s, what) {
             Ok(c) if c.range.is_some() => c,
-            Ok(_) => return s.say(HOW),
+            Ok(_) => return s.say(&how),
             Err(text) => return s.say(&text),
         };
         let ids: Vec<u32> = self.chosen(s, &c).iter().map(|h| h.id).collect();
@@ -453,7 +525,7 @@ impl Mailbox {
         }
         let call = paxtypes::Callsign::parse(args).map(|c| c.base().to_string());
         let Some(call) = call.filter(|_| !args.is_empty()) else {
-            return s.say("*** KILL call\r");
+            return s.say(&airtext::usage("KILL call"));
         };
         let of = |h: &&Head| h.erased.is_none() && (h.from == call || h.to == call);
         let ids: Vec<u32> = self.heads.values().filter(of).map(|h| h.id).collect();
@@ -515,7 +587,7 @@ impl Mailbox {
             "" => None,
             r => match Range::parse(r, true) {
                 Some(r) => Some(r),
-                None => return s.say("*** C [10|2-|-5|3-7] [< text]\r"),
+                None => return s.say(&airtext::usage("CHECK [range] [< text]")),
             },
         };
         let seen = self.users.get(&s.call).map_or(0, |u| u.seen);
@@ -555,7 +627,7 @@ impl Mailbox {
         }
     }
 
-    pub(crate) fn check_line(&self, now: Clock, n: usize, id: u32) -> Option<String> {
+    pub(crate) fn check_line(&self, now: Clock, width: usize, n: usize, id: u32) -> Option<String> {
         let h = self.heads.get(&id)?;
         let number = self.number(h).to_string();
         // (a point at least between the board and the number)
@@ -565,10 +637,9 @@ impl Mailbox {
         let file = format!("{}{}{number}", h.to, ".".repeat(points));
         let (from, call, life) = (&h.from, &self.config.call, self.life(h));
         let title = &h.title;
-        Some(format!(
-            "{n:>5}  {from:<6} > {file} {day} {call:<6} {:>5} {life:03} {title}\r",
-            h.size
-        ))
+        let line =
+            format!("{n:>5}  {from:<6} > {file} {day} {call:<6} {:>5} {life:03} {title}", h.size);
+        Some(airtext::row_at(&line, width))
     }
 
     fn dir(&self, s: &mut Session, args: &str) {
@@ -594,7 +665,7 @@ impl Mailbox {
             () if what.is_empty() => "Boards with the days a message lives there, 0: for ever\r",
             () if is("INFO") => "Board    Days  About\r",
             () if is("ALL") => "Board    Days  Messages\r",
-            () => return s.say("*** D [INFO|ALL|USER]\r"),
+            () => return s.say(&airtext::usage("DIR [INFO|ALL|USERS]")),
         });
         for (i, b) in self.config.boards.iter().enumerate() {
             if what.is_empty() {
@@ -620,7 +691,7 @@ impl Mailbox {
             return self.keep_users();
         }
         s.say(&match u.name.as_str() {
-            "" => "*** N and your name\r".into(),
+            "" => airtext::usage("NAME name"),
             name => format!("Your name here is {name}.\r"),
         });
     }
@@ -659,7 +730,7 @@ impl Mailbox {
             (at, rest) = (Some(a), r.trim_start());
         }
         if to.is_empty() {
-            return s.say("*** S call|board [#days] [title]\r");
+            return s.say(&airtext::usage("SEND call|board [#days] [title]"));
         }
         let base = |c: &str| c.split(['-', '.']).next().unwrap_or_default().to_ascii_uppercase();
         if let Some(at) = at.filter(|at| base(at) != base(&self.config.call)) {
@@ -696,7 +767,7 @@ impl Mailbox {
                 Ok(c) if c.range.is_some_and(|r| r.from == r.to) => {
                     self.chosen(s, &c).first().map(|h| h.id)
                 }
-                Ok(_) => return s.say("*** REP [board number]\r"),
+                Ok(_) => return s.say(&airtext::usage("REPLY [board number]")),
                 Err(text) => return s.say(&text),
             }
         };

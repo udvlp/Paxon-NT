@@ -20,8 +20,8 @@ fn talk(net: &mut Net, a: usize, b: usize) {
     net.call(a, "DB0AAA", "");
     net.call(b, "DB0DDD", "");
     let text = net.line(a, "conv 7", 10_000);
-    assert!(text.starts_with("*** starting convers at db0aaa, pax-4.0\n"), "{text}");
-    assert!(net.line(b, "convers 7", 20_000).contains("on channel 7 with 1 user."));
+    assert!(text.starts_with("\n*** starting convers at db0aaa, pax-4.0\n"), "{text}");
+    assert!(net.line(b, "convers 7", 20_000).contains("on channel 7 with 1 user\n"));
     net.stations[b].text.clear();
     net.line(a, "hello there", 20_000);
     assert_eq!(net.stations[b].text, "<dl1aaa>: hello there\r");
@@ -49,7 +49,7 @@ fn a_talk_over_a_row(restarting: bool) {
     talk(&mut net, a, b);
     // the way out
     let text = net.line(a, "/quit", 10_000);
-    assert_eq!(text, "*** Good bye.\n=>");
+    assert_eq!(text, "*** 73 de db0aaa\n\n=>");
     assert!(net.line(a, "v", 5000).contains("PaxNet 4.0.1"));
     let text = net.line(a, "find dl2bbb", 5000);
     assert!(text.starts_with("*** DL2BBB is in the convers at db0ddd\n"), "{text}");
@@ -58,14 +58,14 @@ fn a_talk_over_a_row(restarting: bool) {
     assert!(text.starts_with("searching on ports "), "{text}");
     let end = "*** DL2BBB-3 not found, DL2BBB is in the convers at db0ddd\n\n=>";
     assert!(text.ends_with(end), "{text}");
-    assert!(net.stations[b].text.ends_with("dl1aaa@db0aaa left channel 7.\r"));
+    assert!(net.stations[b].text.ends_with("dl1aaa@db0aaa left channel 7\r"));
     // a wire fails, and works again
     net.line(a, "conv 7", 5000);
     net.stations[b].text.clear();
     net.switch(1, false);
     net.run(60_000);
     let text = &net.stations[b].text;
-    assert!(text.contains("dl1aaa@db0aaa left channel 7 (db0ccc<>db0bbb).\r"), "{text}");
+    assert!(text.contains("dl1aaa@db0aaa left channel 7 (db0ccc<>db0bbb)\r"), "{text}");
     net.switch(1, true);
     net.run(3 * 3_600_000);
     assert_eq!(servers(&net), [1, 2, 2, 1]);
@@ -125,7 +125,7 @@ fn others_are_visitors() {
     assert!(text.contains("unknown command"), "{text}");
     net.line(s, "convers", 5000);
     assert_eq!(servers(&net), [1, 1, 0, 0]);
-    assert!(net.line(s, "/\u{fffd}HOST db0evl x Admpu", 5000).contains("Unknown command"));
+    assert!(net.line(s, "/\u{fffd}HOST db0evl x Admpu", 5000).contains("unknown command"));
     let mut c = net.nodes[1].config().clone();
     c.convers.clear();
     net.nodes[1].set_config(c);

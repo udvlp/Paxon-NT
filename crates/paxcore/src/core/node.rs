@@ -2181,7 +2181,9 @@ mod tests {
         line.connect("DB0NOD");
         line.net.advance(SEC * 5);
         let say = |text: &str| typed(&line, &line.caller, text);
-        for locked in ["my db0xyz\n", "mode 1 -\n", "write i\n", "l 1 db0abc\n", "set\n", "ok\n"] {
+        for locked in
+            ["my db0xyz\n", "mode 1 -\n", "write i\n", "l 1 db0abc\n", "set alias x\n", "ok\n"]
+        {
             assert!(say(locked).contains("*** sysop only"), "{locked}");
         }
         leave(&line);
@@ -2189,7 +2191,7 @@ mod tests {
         assert!(say("write i\n").contains("/EX"));
         say("PaxNet in Gießen\n");
         say("\n");
-        assert!(!say("q\n").contains("73!"), "a line of the text");
+        assert!(!say("q\n").contains("73 de"), "a line of the text");
         assert!(say("/ex\n").contains("*** ok\n\n=>"));
         assert_eq!(now(&line).info, "PaxNet in Gießen\n\nq");
         assert_eq!(changes.written(), [now(&line)]);
@@ -2267,8 +2269,8 @@ mod tests {
             ("/li -\n", "/links + [port:]call"),
             ("/li - db0uvw\n", "no such link"),
             // the links of others, nothing new
-            ("/li long\n", "No such server: long"),
-            ("/li db0abc\n", "No such server: db0abc"),
+            ("/li long\n", "no such server long"),
+            ("/li db0abc\n", "no such server db0abc"),
         ] {
             assert!(say(line).contains(error), "{line}");
         }
@@ -2462,7 +2464,7 @@ mod tests {
         log_in(&line, "DB0NOD");
         assert_eq!(row(), "+ 25 63 10 ok");
         assert!(say("reset 7\n").contains("no such port"));
-        assert!(say("reset\n").contains("*** RESET port [call]"));
+        assert!(say("reset\n").contains("*** usage: RESET port [call]"));
 
         // one that works, after the answer
         let _ = (built(), built(), built(), built());
@@ -2584,7 +2586,7 @@ mod tests {
         assert_eq!(taken(), ["1 min", "60 min", "0 min"]);
         assert!(say("cal 2 61\n").contains("*** 0 to 60 minutes"));
         assert!(say("cal 7\n").contains("*** no such port"));
-        assert!(say("cal\n").contains("*** CAL port [minutes]"));
+        assert!(say("cal\n").contains("*** usage: CAL port [minutes]"));
         assert!(taken().is_empty());
         // a soundmodem
         let signals = vec![TestSignal::Alternating, TestSignal::BitErrors];

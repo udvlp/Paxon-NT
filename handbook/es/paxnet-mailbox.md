@@ -9,18 +9,22 @@ en inglés. También se puede [conectar](page:paxnet-local) otra BBS, incluso ad
 
 ```
 =>mail
+
 DB0XYZ Mailbox  Logins: 12
 Hello Tom, last login 28.12.26 19:40
-New: 1 message for you, 1 on boards
+1 new message for you, 1 on boards
+
 () DL1ABC de DB0XYZ>c
+
     #  Call   File    Nr. Date     @MBX   Bytes #LT Title
     1  DL2XYZ > ALL.....1 30.12.26 DB0XYZ  1204 090 Antena nueva
     2  DL2XYZ > DL1ABC..4 30.12.26 DB0XYZ   412 180 Encuentro el viernes
+
 () DL1ABC de DB0XYZ>r dl1abc 4
 ```
 
 Si hay correo esperando, el nodo lo avisa al conectar y, mientras estés en el prompt, con cada mensaje nuevo:
-`You have 1 new message, MAIL shows it.`
+`*** 1 new message for you, MAIL shows it`
 
 - Basta con la primera letra de un comando; `;` separa varios comandos en una línea.
 - Una línea vacía interrumpe una salida larga.
@@ -80,6 +84,23 @@ indicativos: nada confidencial debe ir ahí.
 
 Tras conectar al SSID de la BBS, `QUIT` y `BYE` desconectan; si no, devuelven al prompt del nodo.
 
+::: since 4.0.4070
+| Comando | Efecto |
+|---|---|
+| `USERS *` | todas las conexiones del nodo, como `USERS` en su prompt |
+| `VERSION` | versión del nodo |
+| `CONVERS 7` | sale de la BBS como `QUIT` y pasa al [convers](page:convers), aquí al canal 7 |
+| `WIDTH 60` | columnas de tu pantalla: las listas se recortan a ellas |
+| `CHARSET utf8` | juego de caracteres de tu pantalla, para las líneas de `MSG`; los mensajes quedan como se escribieron |
+
+Estas palabras solo valen escritas enteras, igual que `EXIT` como `QUIT`, `TALK` como `MSG` y `WHO` como `USERS`; una `/` delante no
+estorba. `WIDTH` y `CHARSET` valen para [todo el nodo](page:paxnet-visitor#others). El número puede seguir directamente a la letra:
+`R12`, `L5-9`, `E3`.
+
+La BBS responde con la forma del [prompt](page:paxnet-visitor#prompt). `HELP` y la respuesta a una línea vacía muestran qué letras de un
+comando bastan.
+:::
+
 ## Configurar {#setup}
 
 1. Elige **Herramientas › PaxNet** y la página **BBS**.
@@ -125,7 +146,7 @@ Los tablones se modifican en el prompt del nodo con `READ R` y `WRITE R`.
 
 ## Solución de problemas {#trouble}
 
-`*** no board`
+`*** no such board`
 :   Ese tablón no existe. `DIR` muestra los que hay.
 
 `*** a local mailbox: nothing goes on to`

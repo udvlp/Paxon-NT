@@ -5,6 +5,17 @@ use crate::text::{Charset, cut};
 use crate::user::{Kept, MAX_WIDTH};
 use crate::{Clock, Convers, LinkId, MAX_KEPT, MAX_TEXT, Role, is_name};
 
+/// The answer to `/width`.
+pub(crate) fn width_text(width: usize) -> String {
+    format!("*** width: {width} columns\r")
+}
+
+/// The answer to `/charset`.
+pub(crate) fn charset_text(charset: Charset) -> String {
+    let names: Vec<&str> = Charset::ALL.iter().map(|(n, _)| *n).collect();
+    format!("*** charset: {} (of {})\r", charset.name(), names.join(", "))
+}
+
 /// What a station has set, as it is kept.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Profile {
@@ -94,6 +105,66 @@ impl Convers {
             }
         }
         self.kept_changed |= self.profiles() != file;
+    }
+
+    /// What the station `name` has set: of a login here, or kept from the last visit.
+    fn set_of(&self, name: &str) -> Kept {
+        let here = self.users.iter().filter(|(_, u)| u.via.is_none() && u.name == name);
+        let mut here = here.filter_map(|(link, _)| match self.links.get(link) {
+            Some(Role::User(t)) => Some(t.set.clone()),
+            _ => None,
+        });
+        here.next().or_else(|| self.kept.get(name).cloned()).unwrap_or_default()
+    }
+
+    /// Sets it for the station `name`, logged in here or not.
+    fn set_for(&mut self, now: Clock, name: &str, set: Kept) {
+        let here = self.users.iter().filter(|(_, u)| u.via.is_none() && u.name == name);
+        for link in here.map(|(link, _)| *link).collect::<Vec<_>>() {
+            if let Some(Role::User(t)) = self.links.get_mut(&link) {
+                t.set = Kept {
+                    personal: t.set.personal.clone(),
+                    verbose: t.set.verbose,
+                    ..set.clone()
+                };
+            }
+        }
+        self.keep(now, name, set);
+    }
+
+    /// `/width [n]` for a station that need not be in the convers (`call`: without SSID): sets
+    /// the columns of its screen if `value` is a number, and says what they are.
+    pub fn width(&mut self, now: Clock, call: &str, value: &str) -> String {
+        let name = call.to_ascii_lowercase();
+        let mut set = self.set_of(&name);
+        if let Some(n) = value.parse::<usize>().ok().filter(|n| *n <= MAX_WIDTH) {
+            set.width = n;
+            self.set_for(now, &name, set.clone());
+        }
+        width_text(set.width)
+    }
+
+    /// `/charset [name]` likewise.
+    pub fn charset(&mut self, now: Clock, call: &str, value: &str) -> String {
+        let name = call.to_ascii_lowercase();
+        let mut set = self.set_of(&name);
+        if let Some(c) = Charset::find(value) {
+            set.charset = c;
+            self.set_for(now, &name, set.clone());
+        }
+        charset_text(set.charset)
+    }
+
+    /// The columns of the screen of a station, 0: it wants no line broken.
+    pub fn columns(&self, call: &str) -> usize {
+        self.set_of(&call.to_ascii_lowercase()).width
+    }
+
+    /// A line of the station `from` in the characters of the station `to`.
+    pub fn recode(&self, from: &str, to: &str, line: &[u8]) -> Vec<u8> {
+        let from = self.set_of(&from.to_ascii_lowercase()).charset;
+        let to = self.set_of(&to.to_ascii_lowercase()).charset;
+        if from == to { line.to_vec() } else { to.write(&from.read(line)) }
     }
 
     /// Keeps what the user on `link` has set.

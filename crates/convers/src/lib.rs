@@ -504,7 +504,7 @@ impl Convers {
         self.pass_on(source, command.trim_end());
         let head = format!("*** ({}) {user}@{host}", now.show(time));
         let text = match text {
-            "" => format!("{head} removed the topic of channel {channel}.\r"),
+            "" => format!("{head} removed the topic of channel {channel}\r"),
             t => format!("{head} set the topic of channel {channel}:\r    {t}\r"),
         };
         for link in self.listeners(channel) {
@@ -529,7 +529,7 @@ impl Convers {
         self.pass_on(source, &format!("OPER {from} {channel} {user}"));
         if channel >= 0 && !same(from, SERVER) {
             let text = format!(
-                "*** ({}) {from} made {user} an operator of channel {channel}.\r",
+                "*** ({}) {from} made {user} an operator of channel {channel}\r",
                 now.now()
             );
             for link in self.listeners(channel) {

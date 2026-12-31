@@ -2365,7 +2365,7 @@ mod tests {
         assert_eq!(t.c.station_type, StationType::Digi);
         t.rx(b"DB0XYZ Mailbox  Logins: 12\rHello Tom, last login 28.12.26 21:14\r");
         assert_eq!(t.c.station_type, StationType::Box);
-        t.rx(b"New: 1 message for you\r() DL1ABC de DB0XYZ>");
+        t.rx(b"1 new message for you\r\r() DL1ABC de DB0XYZ>");
         // a message with the prompt in it
         t.rx(b"type C DB0ABC at\r=>\rand so on\r(DL1ABC) DL1ABC de DB0XYZ>");
         assert_eq!(t.c.station_type, StationType::Box);

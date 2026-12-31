@@ -791,7 +791,7 @@ fn paxnet_prompt(fonts: &Fonts, scale: Scale) -> Picture {
     connected(&mut r, 1, "DB0XYZ", paxcore::StationType::Digi);
     let name = words("Digipeater Musterberg, JO40AA", "Digipeater Example Hill, JO40AA");
     let greeting = format!("PaxNet {} {name}\n\n=>\n", env!("CARGO_PKG_VERSION"));
-    let links = "Port Link to    SSID   Net      Dest  Cost  RTT     State\n   \
+    let links = "\nPort Link to    SSID   Net      Dest  Cost  RTT     State\n   \
                  1 DB0XYZ-8   8-8    Local       0    20  -/-     up\n   \
                  2 DB0ABC     0-7    FlexNet   214     4  3/4     up\n   \
                  3 DB0NET     0      NET/ROM    31   192  -/-     up\n\n=>\n";
@@ -814,9 +814,10 @@ fn convers(fonts: &Fonts, scale: Scale) -> Picture {
     connected(&mut r, 1, "DB0XYZ", paxcore::StationType::Digi);
     let version = crate::version::VERSION;
     let start = format!(
-        "*** starting convers at db0xyz, pax-{version}\n* Type /help for help, /quit to leave.\n\
-         *** 1 user on 1 channel.\n*** (20:15) You are on channel 7 with 1 user.\n\
-         *** Topic, set by dl2abc:\n    {}\n",
+        "\n*** starting convers at db0xyz, pax-{version}\n\
+         *** /help shows the commands, /quit leaves\n\
+         *** 1 user on 1 channel\n*** you are on channel 7 with 1 user\n\
+         *** topic, set by dl2abc:\n    {}\n\n",
         words("Antennen für 70 cm", "Antennas for 70 cm"),
     );
     let ben = words(

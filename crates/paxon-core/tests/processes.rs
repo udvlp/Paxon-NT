@@ -174,7 +174,9 @@ impl Client {
     fn received(&self, channel: usize) -> String {
         let mut text = String::new();
         for e in &self.log {
-            if let Event::Output { channel: c, kind: OutputKind::Received, text: t } = e
+            // (the lines of a convers server come as its status)
+            if let Event::Output { channel: c, kind, text: t } = e
+                && matches!(kind, OutputKind::Received | OutputKind::Info)
                 && *c == channel
             {
                 text.push_str(t);
@@ -435,12 +437,12 @@ fn the_convers_knows_its_visitors_after_a_crash() {
         });
         n.wait_text(1, "=>");
         n.send(Command::SendText { channel: ch(1), text: "convers\n".into() });
-        n.wait_text(1, "/quit to leave");
+        n.wait_text(1, "/quit leaves");
         n
     };
     let core = Core::start(path.clone());
     let mut n = convers(&core);
-    n.wait_text(1, "Please tell the others");
+    n.wait_text(1, "tell the others your name");
     n.send(Command::SendText { channel: ch(1), text: "/personal Tom, Ulm\n".into() });
     let file = paxon_base::paths::convers_path(&path);
     let begun = Instant::now();
@@ -454,7 +456,7 @@ fn the_convers_knows_its_visitors_after_a_crash() {
     let mut n = convers(&core);
     n.send(Command::SendText { channel: ch(1), text: "/personal\n".into() });
     // (lines with *** are no text of a station)
-    let answer = "Your personal text: Tom, Ulm";
+    let answer = "your personal text: Tom, Ulm";
     n.wait("the text", |e| matches!(e, Event::Output { text, .. } if text.contains(answer)));
 }
 

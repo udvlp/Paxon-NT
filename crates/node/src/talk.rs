@@ -27,7 +27,7 @@ impl Node {
         if text.is_empty() || !all && call.is_none() {
             let word = String::from_utf8_lossy(split(line).0).to_ascii_uppercase();
             let word = if word == "MSG" { "MSG" } else { "TALK" };
-            return self.say(link, &format!("*** {word} call text\r"));
+            return self.say(link, &airtext::usage(&format!("{word} call text")));
         }
         let Some(from) = self.links.get(&link).map(|l| l.peer) else { return };
         // a call without SSID: every SSID
@@ -46,17 +46,14 @@ impl Node {
                 (id, reads && l.out.len() < QUEUE)
             })
             .collect();
-        let mut message = format!("\rTALK from {from}: ").into_bytes();
-        message.extend(text.iter().filter(|b| !b.is_ascii_control()));
-        message.push(b'\r');
+        let said: Vec<u8> = text.iter().copied().filter(|b| !b.is_ascii_control()).collect();
         let mut sent = 0;
         for &(id, _) in others.iter().filter(|(_, reads)| *reads) {
-            self.send_text(id, &message);
-            let session = self.links.get_mut(&id).and_then(Link::session);
-            if session.is_some_and(|s| s.takes_command()) {
-                self.prompt(id);
-            }
-            self.mailbox.again(id.0);
+            // in the characters of whoever reads it
+            let to = self.links.get(&id).map_or(from, |l| l.peer);
+            let said = self.chat.convers.recode(from.call(), to.call(), &said);
+            let message = [format!("*** talk from {from}: ").as_bytes(), &said].concat();
+            self.unasked(id, &message);
             sent += 1;
         }
         let answer = match (sent, others.is_empty()) {

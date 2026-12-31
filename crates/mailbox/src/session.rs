@@ -89,6 +89,12 @@ pub(crate) struct Session {
     pub sysop: bool,
     pub greeted: bool,
     pub left: bool,
+    /// The longest line of a list the visitor's screen takes; 0: as for everybody.
+    #[serde(default)]
+    pub width: usize,
+    /// What the visitor wants of the node on leaving: "CONVERS 5".
+    #[serde(default)]
+    pub next: Option<String>,
     /// The current board, or callsign; empty: none.
     pub place: String,
     /// The message read last, for REPLY.
@@ -105,11 +111,66 @@ pub(crate) struct Session {
     pub items: VecDeque<Item>,
     /// The prompt follows once everything is out.
     pub due: bool,
+    /// The ends of line at the end of what has gone out, two at most: an empty line is not
+    /// followed by another.
+    #[serde(default)]
+    tail: u8,
+    /// The answer before had several lines: an empty line follows it.
+    #[serde(default)]
+    block: bool,
 }
 
 impl Session {
     pub fn new(call: &str, sysop: bool) -> Session {
-        Session { call: call.into(), sysop, due: true, ..Session::default() }
+        Session { call: call.into(), sysop, due: true, tail: 1, ..Session::default() }
+    }
+
+    /// The answer to a command begins at `from` of what waits to go out: one of several lines
+    /// has an empty line before it, and so has what follows one.
+    fn space(&mut self, from: usize) {
+        let text_lines = |i: &Item| match i {
+            Item::Text(t) => t.split('\r').filter(|l| !l.is_empty()).count(),
+            _ => 2,
+        };
+        let lines: usize = self.items.iter().skip(from).map(text_lines).sum();
+        if lines == 0 {
+            return;
+        }
+        let apart = lines > 1 || self.block;
+        self.block = lines > 1;
+        // (a message brings its own)
+        let begins = match self.items.get(from) {
+            Some(Item::Text(t)) => t.starts_with('\r'),
+            Some(Item::Mail(_)) => true,
+            _ => false,
+        };
+        if apart && !begins && self.tail < 2 {
+            self.items.insert(from, Item::Text("\r".into()));
+        }
+    }
+
+    /// The longest line of a list.
+    pub(crate) fn row_width(&self) -> usize {
+        if self.width == 0 { airtext::WIDTH } else { self.width }
+    }
+
+    /// The node is to do this line, which the mailbox cannot.
+    pub(crate) fn ask(&mut self, line: String) {
+        self.step = Step::Talk(line);
+        self.due = false;
+    }
+
+    /// The node has said something, a line that has ended.
+    pub(crate) fn said(&mut self) {
+        self.tail = 1;
+    }
+
+    /// What goes out next.
+    fn out(&mut self, text: String) -> String {
+        let ends = text.chars().rev().take_while(|c| *c == '\r').count();
+        let before = if ends == text.len() { usize::from(self.tail) } else { 0 };
+        self.tail = (ends + before).min(2) as u8;
+        text
     }
 
     /// Whether a line of the visitor says if they take the file offered.
@@ -180,6 +241,8 @@ impl Mailbox {
             return;
         }
         let line = from_bytes(&std::mem::take(&mut s.input));
+        // (their end of line stands on their screen)
+        s.tail = s.tail.max(1);
         if s.is_offered() {
             return s.offer_answered(&line);
         }
@@ -306,12 +369,15 @@ impl Mailbox {
                     }
                     Item::List(ids) => {
                         let ids: Vec<u32> = ids.drain(..ids.len().min(ROWS)).collect();
-                        let rows = ids.iter().filter_map(|id| self.list_line(now, *id)).collect();
+                        let width = s.row_width();
+                        let rows =
+                            ids.iter().filter_map(|id| self.list_line(now, width, *id)).collect();
                         (rows, ids.is_empty())
                     }
                     Item::Check(ids) => {
                         let ids: Vec<_> = ids.drain(..ids.len().min(ROWS)).collect();
-                        let row = |&(n, id): &(usize, u32)| self.check_line(now, n, id);
+                        let width = s.row_width();
+                        let row = |&(n, id): &(usize, u32)| self.check_line(now, width, n, id);
                         (ids.iter().filter_map(row).collect(), ids.is_empty())
                     }
                     Item::Mail(r) => self.mail_piece(now, r, who)?,
@@ -319,6 +385,7 @@ impl Mailbox {
                 if all && let Some(Item::Mail(r)) = s.items.pop_front() {
                     self.has_read(now, s, r.id);
                 }
+                let text = s.out(text);
                 if text.is_empty() {
                     continue;
                 }
@@ -328,11 +395,16 @@ impl Mailbox {
                 return None;
             }
             if let Some(command) = s.commands.pop_front() {
+                let from = s.items.len();
                 self.command(now, s, who, &command);
+                s.space(from);
                 continue;
             }
             if std::mem::take(&mut s.due) {
-                return Some(format!("({}) {} de {}>", s.place, s.call, self.config.call));
+                s.block = false;
+                let prompt = format!("\r\r({}) {} de {}>", s.place, s.call, self.config.call);
+                let empty_line = usize::from(s.tail.min(2));
+                return Some(s.out(prompt[empty_line..].into()));
             }
             return None;
         }
