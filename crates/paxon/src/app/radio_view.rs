@@ -829,7 +829,7 @@ impl App {
         self.show_radio_view(cx);
         let Some(v) = &self.ui.radio_view else { return };
         if let Some(l) = cx.get(v.form).and_then(|r| r.find_list_mut(radio::MEMORIES)) {
-            lists::select_row(l, (place < l.rows.len()).then_some(place));
+            lists::show_row(l, (place < l.rows.len()).then_some(place));
         }
         self.radio_view_buttons(cx);
     }

@@ -140,6 +140,9 @@ pub enum Event {
     /// A column of the named list view was moved to another place by dragging its header
     /// (`ListViewState::order`).
     ColumnsMoved(Source),
+    /// A row of the named list view (`ListView::movable_rows`) was dragged from the first place
+    /// to the second, counted as the rows stand after the move. The program moves it.
+    RowMoved(Source, usize, usize),
     /// The form is to close with this result, e.g. from a button with a dialog result or Escape
     /// on a dialog with a cancel button.
     Close(crate::widget::DialogResult),

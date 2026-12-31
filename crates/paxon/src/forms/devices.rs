@@ -2,8 +2,8 @@
 //! of a 6PACK or SRP TNC or a PR430. For a soundmodem it opens a menu with the test signals of
 //! its mode, and stops the one that is sent. It is grey for the other devices. Another button lends
 //! the port of a device to another Paxon and takes it back. The list is changed with the buttons
-//! on the right: a device added, removed, moved up and down. "Check" says what is wrong with the
-//! device selected (`forms::port_check`).
+//! on the right: a device added, removed, moved up and down (or dragged with the mouse). "Check"
+//! says what is wrong with the device selected (`forms::port_check`).
 
 use super::dsl::{B, anchor, button, ctl, group, window};
 use i18n::Language;
@@ -147,6 +147,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     // ticked: the device runs; cleared: disabled, its port left to others
                     checkboxes: true,
                     double_click_events: true,
+                    movable_rows: true,
                     ..Default::default()
                 }),
             )

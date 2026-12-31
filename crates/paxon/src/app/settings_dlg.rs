@@ -64,6 +64,7 @@ impl Dialog for SettingsWindow {
             Event::Change(name) => {
                 d.change(cx.root(), name);
             }
+            Event::RowMoved(name, from, to) => d.row_moved(cx.root(), name, *from, *to),
             Event::Click(name) => match name.as_str() {
                 settings::OK => {
                     if !app.ask_rows(forms, cx, d, true) {

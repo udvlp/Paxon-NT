@@ -590,6 +590,8 @@ pub struct ListView {
     /// Report style; off: a list of captions.
     pub report: bool,
     pub double_click_events: bool,
+    /// The user drags rows to another place (`Event::RowMoved`).
+    pub movable_rows: bool,
     /// Rows, selection, scroll bars and what the mouse and keyboard are doing.
     pub list: crate::lists::ListViewState,
 }
@@ -610,6 +612,7 @@ impl Default for ListView {
             small_images: None,
             report: true,
             double_click_events: false,
+            movable_rows: false,
             list: Default::default(),
         }
     }

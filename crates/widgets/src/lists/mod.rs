@@ -44,7 +44,7 @@ pub use listbox::{
     listbox_selected, listbox_text, listbox_wheel, paint_listbox,
 };
 pub use listview::{
-    ListViewAt, columns, listview_mouse_up, select_row, selected_row, selected_rows,
+    ListViewAt, columns, listview_mouse_up, select_row, selected_row, selected_rows, show_row,
 };
 
 /// A mouse button pressed on a list: where (in the list's coordinates), which button, with
@@ -138,6 +138,11 @@ pub struct ListViewState {
     pub order: Vec<usize>,
     /// A header column pressed or dragged, or a divider dragged.
     pub header: Option<HeaderDrag>,
+    /// A row pressed or dragged (`ListView::movable_rows`).
+    pub row_drag: Option<RowDrag>,
+    /// The row the program has scrolled into view (`show_row`): `top` follows once the list
+    /// has its size.
+    pub show: Option<usize>,
     pub search: Search,
     /// The column the program has sorted the rows by, and whether the other way round: its
     /// header shows a mark.
@@ -220,6 +225,16 @@ pub enum HeaderDrag {
     Move { col: usize, x0: i32, x: i32, to: Option<usize> },
     /// A divider dragged: the column left of it, the mouse x and the width at the start.
     Size { col: usize, x0: i32, w0: i32 },
+}
+
+/// The mouse on a row of a list view with `movable_rows`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RowDrag {
+    /// The row pressed at the mouse (`x0`, `y0`), not dragged yet.
+    Press { row: usize, x0: i32, y0: i32 },
+    /// The row dragged; `to`: before which row it goes when dropped now (their number: to the
+    /// end), None: it stays where it was. `scrolled`: when the list last scrolled for it.
+    Move { row: usize, to: Option<usize>, scrolled: Option<Instant> },
 }
 
 /// A row of a list view: the caption and the sub-items, one per column.
@@ -311,6 +326,8 @@ pub struct Response {
     pub column: Option<usize>,
     /// List views: a column was moved to another place (`ListViewState::order`).
     pub moved: bool,
+    /// List views: a row was dragged from its place to another one (`Event::RowMoved`).
+    pub row_moved: Option<(usize, usize)>,
 }
 
 impl Response {
@@ -329,6 +346,9 @@ impl Response {
         }
         if let Some(col) = self.column {
             events.push(Event::ColumnClick(source.clone(), col));
+        }
+        if let Some((from, to)) = self.row_moved {
+            events.push(Event::RowMoved(source.clone(), from, to));
         }
         if self.moved {
             events.push(Event::ColumnsMoved(source));

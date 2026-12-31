@@ -3,7 +3,9 @@
 
 use super::*;
 use crate::edit::EditState;
-use crate::widget::{ComboBox, ComboStyle, Edit, ListBox, UpDown, Window};
+use crate::widget::{
+    Button, Column, ComboBox, ComboStyle, Edit, ListBox, ListView, UpDown, Window,
+};
 
 const NONE: Mods = Mods { shift: false, ctrl: false, alt: false };
 const CTRL: Mods = Mods { shift: false, ctrl: true, alt: false };
@@ -603,4 +605,38 @@ fn a_click_meets_the_tab_drawn_at_the_scale() {
         }
     }
     assert!(widths.iter().any(|&w| w != widths[0]), "{widths:?}");
+}
+
+/// A row dragged is reported when it is dropped; Escape ends the drag and nothing else.
+#[test]
+fn a_dragged_row_is_reported_and_escape_lets_go_of_it() {
+    let Some(fonts) = crate::console::tests::fonts() else { return };
+    let mut form = Control::new("F", Kind::Window(Window::default()), Rect::new(0, 0, 300, 200));
+    let mut list = ListView {
+        columns: vec![Column { width: 100, ..Column::default() }],
+        movable_rows: true,
+        ..ListView::default()
+    };
+    list.list.rows = (0..4).map(|i| lists::Row::new([format!("Row {i}")])).collect();
+    form.child("V", Kind::ListView(list), Rect::new(10, 10, 150, 150), |_| {});
+    let button = Button { cancel: true, ..Button::default() };
+    form.child("X", Kind::Button(button), Rect::new(200, 10, 60, 23), |_| {});
+    form.layout(&fonts);
+    let mut ia = Interaction::new(&mut form);
+    // (pressed at another place each time: no double click)
+    let drag = |ia: &mut Interaction, form: &mut Control, x: i32| {
+        ia.mouse_down(form, &fonts, x, 40, MouseButton::Left, NONE);
+        ia.mouse_move(form, &fonts, 30, 150);
+    };
+    let moved = Event::RowMoved("V".into(), 0, 3);
+    drag(&mut ia, &mut form, 30);
+    let events = ia.mouse_up(&mut form, &fonts, 30, 150, MouseButton::Left, NONE);
+    assert_eq!(events, vec![moved.clone()]);
+    drag(&mut ia, &mut form, 50);
+    assert_eq!(ia.key_down(&mut form, &fonts, Key::Escape, NONE), vec![]);
+    let events = ia.mouse_up(&mut form, &fonts, 30, 150, MouseButton::Left, NONE);
+    assert!(!events.contains(&moved), "{events:?}");
+    // the next one is the dialog's
+    let events = ia.key_down(&mut form, &fonts, Key::Escape, NONE);
+    assert!(events.contains(&Event::Click("X".into())), "{events:?}");
 }

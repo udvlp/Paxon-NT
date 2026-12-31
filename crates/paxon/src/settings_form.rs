@@ -456,6 +456,14 @@ impl SettingsDialog {
         self.pages().into_iter().any(|page| page.change(form, name))
     }
 
+    /// A row of a list was dragged to another place.
+    pub fn row_moved(&mut self, form: &mut Control, name: &str, from: usize, to: usize) {
+        if name == crate::device_page::LIST {
+            self.visited.insert(PAGE_DEVICES);
+            self.devices.move_row(form, from, to);
+        }
+    }
+
     /// A control was double-clicked.
     pub fn double_click(&mut self, form: &mut Control, name: &str, loader: &Loader) -> Reply {
         match name {

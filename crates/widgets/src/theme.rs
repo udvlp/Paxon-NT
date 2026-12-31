@@ -811,6 +811,12 @@ pub fn header_moved(bmp: &mut Bitmap, cell: Rect, caption: &str, gap: Option<i32
     }
 }
 
+/// The mark at `y` between two rows of a list `w` wide and `h` high, where a dragged row goes
+/// when dropped now.
+pub fn row_gap(bmp: &mut Bitmap, w: i32, h: i32, y: i32) {
+    bmp.fill_rect(Rect::new(0, (y - 1).min(h - 2).max(0), w, 2), CHECKED_FILL);
+}
+
 /// Width of a tab at scale `s` (comctl32: text extent plus 6 px padding on each side, at least
 /// 42 px).
 fn tab_width(caption: &str, face: &Face, s: Scale) -> i32 {

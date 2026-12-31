@@ -5,7 +5,7 @@
 
 use widgets::Control;
 use widgets::input::Event;
-use widgets::lists::{Row, select_row, selected_row};
+use widgets::lists::{Row, selected_row, show_row};
 use widgets::widget::DialogResult;
 use widgets::window::{Context, Flow, FormId};
 
@@ -47,7 +47,7 @@ impl FavoritesDialog {
                 .iter()
                 .map(|f| Row::new([f.label.clone(), reached(f)]))
                 .collect();
-            select_row(lv, select);
+            show_row(lv, select);
         }
         let name = select.and_then(|i| self.favorites.cores.get(i)).map(|f| f.label.clone());
         ui::set_text(root, id::NAME, &name.unwrap_or_default());

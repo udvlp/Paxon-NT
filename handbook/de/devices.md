@@ -61,6 +61,10 @@ folgt sie dem Namen des Funkkanals. Eine neue Bezeichnung gilt ab **Übernehmen*
 Die Pfeilknöpfe ändern die Reihenfolge. Sie bestimmt die Anordnung im Dialog **Verbinden** und die Gerätenummer im Monitor,
 beginnend mit `0`, sofern dem Funkkanal keine andere [Portnummer](page:paxnet-ports#numbers) gegeben ist.
 
+::: since 4.0.4070
+Ein Gerät lässt sich auch mit der Maus an eine andere Stelle der Liste ziehen. `Esc` bricht das Ziehen ab.
+:::
+
 ## Mehrere Geräte {#several}
 
 Möglich sind bis zu 32 Geräte. Gemeinsam nutzen können

@@ -477,6 +477,39 @@ fn moving_a_device_keeps_it_running() {
     assert_eq!(axudp_of(&config, 0).host, "10.0.0.1");
 }
 
+/// A device dragged to another row takes that place, those between move up or down; the node,
+/// which is not listed, keeps its own. The device is selected and scrolled into view.
+#[test]
+fn a_device_dragged_moves_past_the_others() {
+    let fonts = crate::resources::fonts();
+    let node = config::Device::new(config::DeviceKind::Node(Default::default()));
+    let mut devices: Vec<_> = (1..=4).map(|i| axudp(&format!("10.0.0.{i}"), 10092 + i)).collect();
+    devices.insert(1, node);
+    let mut config = Config { devices, ..Config::default() };
+    let ctx = running(&config, DeviceStatus::Ready);
+    let (mut dialog, mut d) = settings_dialog(&FORMS, &fonts, &config, ctx).unwrap();
+    let list = crate::device_page::LIST;
+    let hosts = |devices: &[config::Device]| -> Vec<String> {
+        let host = |d: &config::Device| match &d.kind {
+            config::DeviceKind::Axudp(a) => a.host.clone(),
+            _ => "node".into(),
+        };
+        devices.iter().map(host).collect()
+    };
+    d.row_moved(&mut dialog, list, 0, 3);
+    let lv = dialog.find_list(list).unwrap();
+    assert_eq!((lists::selected_row(lv), lv.show), (Some(3), Some(3)));
+    let now = hosts(&d.devices().devices());
+    assert_eq!(now, ["10.0.0.2", "node", "10.0.0.3", "10.0.0.4", "10.0.0.1"]);
+    d.row_moved(&mut dialog, list, 2, 0);
+    // a place that is not there any more
+    d.row_moved(&mut dialog, list, 0, 4);
+    // no device starts again; the node takes the new numbers of its ports, and runs on
+    let ops = d.apply(&mut dialog, &mut config);
+    assert_eq!(ops, [DeviceOp::Start { port: PortId(1), index: 1 }]);
+    assert_eq!(hosts(&config.devices), ["10.0.0.4", "node", "10.0.0.2", "10.0.0.3", "10.0.0.1"]);
+}
+
 fn kiss(port: &str, baudrate: u32) -> config::Device {
     config::Device::new(config::DeviceKind::Kiss(config::TncSettings {
         port: port.into(),

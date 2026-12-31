@@ -61,6 +61,10 @@ the radio channel. A new name takes effect with **Apply**, existing connections 
 The arrow buttons change the order. It determines the arrangement in the dialog **Connect** and the device number in the
 monitor, starting with `0`, unless the radio channel has been given another [port number](page:paxnet-ports#numbers).
 
+::: since 4.0.4070
+A device can also be dragged to another place in the list with the mouse. `Esc` cancels the drag.
+:::
+
 ## Several devices {#several}
 
 Up to 32 devices are possible. The following can be shared:

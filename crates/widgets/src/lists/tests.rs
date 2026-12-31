@@ -986,6 +986,114 @@ fn listview_columns_move_with_the_mouse() {
     }
 }
 
+/// A row the program shows is scrolled into view, and only once: the wheel goes on from there.
+#[test]
+fn a_row_shown_is_scrolled_into_view() {
+    let Some(fonts) = fonts() else { return };
+    let face = face(&fonts);
+    let obj = listview(|_| {});
+    let r = Rect::new(0, 0, 200, 120);
+    let mut st = with_rows(30);
+    let assets = Assets::default();
+    let at = ListViewAt { lv: &obj, r, face: &face, assets: &assets };
+    let rep = Report::new(&obj, r, &face, &assets, &st);
+    let (page, last_row) = (rep.page(), rep.rows.y + (rep.page() as i32 - 1) * rep.rh + 2);
+    show_row(&mut st, Some(20));
+    // drawn there and found there before any input
+    assert_eq!(at.label_at(&st, 2 + 10, last_row), Some(20));
+    let mut other = with_rows(30);
+    select_row(&mut other, Some(20));
+    other.top = 21 - page;
+    let mut drawn = [bitmap(r, 1), bitmap(r, 1)];
+    let look = Look {
+        fg: color::WINDOW_TEXT,
+        bg: color::WINDOW,
+        enabled: true,
+        focused: true,
+        cues: true,
+    };
+    at.paint(&mut drawn[0], &st, look);
+    at.paint(&mut drawn[1], &other, look);
+    assert!(drawn[0].pixels() == drawn[1].pixels());
+    at.wheel(&mut st, 3);
+    assert_eq!((st.top, st.show), (21 - page - 3, None));
+    // one in view does not move the list
+    let top = st.top;
+    show_row(&mut st, Some(top + 1));
+    at.wheel(&mut st, 0);
+    assert_eq!(st.top, top);
+    // filled again by itself, the list stays where it is
+    select_row(&mut st, Some(0));
+    at.wheel(&mut st, 0);
+    assert_eq!(st.top, top);
+}
+
+/// A row dragged goes where it is dropped, if the list has `movable_rows`; held below the
+/// rows, the list scrolls.
+#[test]
+fn listview_rows_move_with_the_mouse() {
+    let Some(fonts) = fonts() else { return };
+    let face = face(&fonts);
+    let obj = listview(|l| {
+        l.movable_rows = true;
+        l.checkboxes = true;
+    });
+    let r = Rect::new(0, 0, 200, 120);
+    let mut st = with_rows(30);
+    let assets = Assets::default();
+    let at = ListViewAt { lv: &obj, r, face: &face, assets: &assets };
+    let rep = Report::new(&obj, r, &face, &assets, &st);
+    // a little below the upper edge of a row shown
+    let y = |row: i32| rep.rows.y + row * rep.rh + 2;
+    let left = |x, y, clicks| Press { x, y, button: MouseButton::Left, mods: NONE, clicks };
+    let drag = |st: &mut ListViewState, from: i32, to: (i32, i32)| {
+        at.press(st, left(40, y(from), 1));
+        at.mouse_move(st, to.0, to.1);
+        listview_mouse_up(st, MouseButton::Left).row_moved
+    };
+    assert_eq!(drag(&mut st, 0, (40, y(3))), Some((0, 2)));
+    assert_eq!(drag(&mut st, 3, (40, y(1))), Some((3, 1)));
+    // onto itself, less than a drag, beside the list
+    for to in [(60, y(2)), (60, y(3)), (42, y(2) + 2), (260, y(0))] {
+        assert_eq!(drag(&mut st, 2, to), None, "{to:?}");
+        assert_eq!(st.row_drag, None);
+    }
+    // not by the check box, nor with a double click
+    for (x, clicks) in [(2 + 8, 1), (40, 2)] {
+        at.press(&mut st, left(x, y(0), clicks));
+        at.mouse_move(&mut st, 40, y(3));
+        assert_eq!(listview_mouse_up(&mut st, MouseButton::Left).row_moved, None);
+    }
+    // below the rows: a row at a time, not at every tick
+    let (t0, ms) = (Instant::now(), Duration::from_millis);
+    at.press(&mut st, left(40, y(0), 1));
+    at.mouse_move(&mut st, 40, 300);
+    for (after, top) in [(0, 1), (50, 1), (100, 2), (150, 2), (200, 3)] {
+        at.repeat(t0 + ms(after), &mut st, 40, 300);
+        assert_eq!(st.top, top, "{after} ms");
+    }
+    let end = 3 + rep.page();
+    assert_eq!(listview_mouse_up(&mut st, MouseButton::Left).row_moved, Some((0, end - 1)));
+    // the end of the list is reached, and up again
+    at.press(&mut st, left(40, y(0), 1));
+    at.mouse_move(&mut st, 40, 300);
+    for i in 0..60 {
+        at.repeat(t0 + ms(1000 + 100 * i), &mut st, 40, 300);
+    }
+    assert!(matches!(st.row_drag, Some(RowDrag::Move { row: 3, to: Some(30), .. })));
+    at.mouse_move(&mut st, 40, -50);
+    for i in 0..60 {
+        at.repeat(t0 + ms(9000 + 100 * i), &mut st, 40, -50);
+    }
+    assert_eq!(listview_mouse_up(&mut st, MouseButton::Left).row_moved, Some((3, 0)));
+    // a list without `movable_rows`
+    let fixed = listview(|_| {});
+    let at = ListViewAt { lv: &fixed, ..at };
+    at.press(&mut st, left(40, y(0), 1));
+    at.mouse_move(&mut st, 40, y(3));
+    assert_eq!(listview_mouse_up(&mut st, MouseButton::Left).row_moved, None);
+}
+
 /// The divider of an `auto_size` column can be grabbed, but the column keeps the width the
 /// others leave; dragging the divider before it gives it more or less of the width, down to its
 /// `min_width` (then the view scrolls sideways).

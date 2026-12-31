@@ -1276,11 +1276,11 @@ impl DevicePage {
         self.listed().nth(row).map(|(i, _)| i)
     }
 
-    /// Selects device `i` in the list.
+    /// Selects device `i` in the list, scrolled into view.
     fn select(&self, page: &mut Control, i: Option<usize>) {
         let row = i.and_then(|i| self.row_of(i));
         if let Some(lv) = page.find_list_mut(LIST) {
-            lists::select_row(lv, row);
+            lists::show_row(lv, row);
             lv.focus = row;
         }
         self.update_buttons(page);
@@ -1438,20 +1438,34 @@ impl DevicePage {
 
     /// The selected device one place up or down.
     pub fn move_selected(&mut self, page: &mut Control, up: bool) {
-        let Some(i) = self.selected(page) else {
-            return;
-        };
-        let listed: Vec<usize> = self.listed().map(|(i, _)| i).collect();
-        let Some(row) = listed.iter().position(|&at| at == i) else { return };
-        let to = if up { row.checked_sub(1) } else { Some(row + 1) };
-        let Some((to, &j)) = to.and_then(|to| Some((to, listed.get(to)?))) else { return };
-        self.entries.swap(i, j);
-        if let Some(lv) = page.find_list_mut(LIST)
-            && row.max(to) < lv.rows.len()
-        {
-            lv.rows.swap(row, to);
+        let Some(row) = self.selected(page).and_then(|i| self.row_of(i)) else { return };
+        if let Some(to) = if up { row.checked_sub(1) } else { Some(row + 1) } {
+            self.move_row(page, row, to);
         }
-        self.select(page, Some(j));
+    }
+
+    /// The device in the row `from` of the list goes to the row `to`, those between move up or
+    /// down; it is selected then. The node, which is not listed, keeps its place.
+    pub fn move_row(&mut self, page: &mut Control, from: usize, to: usize) {
+        let listed: Vec<usize> = self.listed().map(|(i, _)| i).collect();
+        let (first, last) = (from.min(to), from.max(to));
+        if from == to || last >= listed.len() {
+            return;
+        }
+        let mut steps: Vec<usize> = (first..last).collect();
+        if from > to {
+            steps.reverse();
+        }
+        for k in steps {
+            self.entries.swap(listed[k], listed[k + 1]);
+        }
+        if let Some(lv) = page.find_list_mut(LIST)
+            && last < lv.rows.len()
+        {
+            let row = lv.rows.remove(from);
+            lv.rows.insert(to, row);
+        }
+        self.select(page, Some(listed[to]));
     }
 
     /// The settings dialog of the selected device, filled with its settings.

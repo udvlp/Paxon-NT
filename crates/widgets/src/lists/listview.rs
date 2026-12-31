@@ -1,7 +1,7 @@
 //! List views in report style: the column header (clicks, sizing and moving columns), check boxes with
 //! up to four states, painting, selection with the mouse and the keyboard.
 
-use portable::time::Instant;
+use portable::time::{Duration, Instant};
 use std::collections::BTreeSet;
 
 use crate::bitmap::{Bitmap, Rect};
@@ -14,9 +14,9 @@ use crate::theme::{self, Check, State};
 use crate::widget::ListView;
 
 use super::{
-    HeaderDrag, ListViewState, Look, Press, Response, Row, RowCheck, SEARCH_TIMEOUT, Sel, apply,
-    apply_x, focus_rect, inside, navigate, scroll_into_view, search, select_in, selection_mode,
-    space_mode,
+    HeaderDrag, ListViewState, Look, Press, Response, Row, RowCheck, RowDrag, SEARCH_TIMEOUT, Sel,
+    apply, apply_x, focus_rect, inside, navigate, scroll_into_view, search, select_in,
+    selection_mode, space_mode,
 };
 
 /// The columns of a list view: caption and width.
@@ -63,8 +63,11 @@ const STATE_IMAGE: i32 = 16;
 const ITEM_INDENT: i32 = 4;
 /// How far from a header divider the mouse grabs it.
 const DIVIDER_GRIP: i32 = 4;
-/// How far the mouse goes with a header pressed until the column moves with it (`SM_CXDRAG`).
+/// How far the mouse goes with a header or a row pressed until the column or the row moves with it
+/// (`SM_CXDRAG`).
 const DRAG_START: i32 = 4;
+/// How often the list scrolls by a row while one is dragged above or below the rows.
+const DRAG_SCROLL: Duration = Duration::from_millis(100);
 
 /// Geometry of a report-style list view.
 #[derive(Debug, Clone)]
@@ -163,6 +166,23 @@ impl Report {
         self.vrange(0).clamp(top as i32).max(0) as usize
     }
 
+    /// The first row shown: `st.top` in range, moved so far that the row of `st.show` is seen.
+    fn top(&self, st: &ListViewState) -> usize {
+        let top = self.clamp_top(st.top);
+        let show = st.show.filter(|&i| i < self.count);
+        show.map_or(top, |i| scroll_into_view(top, i, self.page()))
+    }
+
+    /// Before which row one dragged goes when it is dropped at (x, y), above or below the rows
+    /// at the first or last place seen; None: beside the list.
+    fn row_gap_at(&self, top: usize, x: i32, y: i32) -> Option<usize> {
+        if x < self.rows.x || x >= self.vbar.map_or(self.rows.right(), |v| v.right()) {
+            return None;
+        }
+        let gap = (y - self.rows.y + self.rh / 2).div_euclid(self.rh).max(0) as usize;
+        Some((top + gap.min(self.page())).min(self.count))
+    }
+
     fn row_at(&self, top: usize, y: i32) -> Option<usize> {
         if y < self.rows.y || y >= self.rows.bottom() {
             return None;
@@ -242,9 +262,10 @@ impl Report {
         Rect::new(x + tx - 2, y, (face.text_width(text) + 4).min(w0 - tx + 2), self.rh)
     }
 
-    /// Keeps `st.top` and `st.scroll_x` in range.
+    /// Keeps `st.top` and `st.scroll_x` in range, the row of `st.show` scrolled into view.
     fn normalise(&self, st: &mut ListViewState) {
-        st.top = self.clamp_top(st.top);
+        st.top = self.top(st);
+        st.show = None;
         st.scroll_x = self.hrange(0).clamp(st.scroll_x);
     }
 
@@ -292,7 +313,7 @@ impl ListViewAt<'_> {
             return;
         }
         let rep = Report::new(lv, r, face, assets, st);
-        let top = rep.clamp_top(st.top);
+        let top = rep.top(st);
         let sx = rep.hrange(0).clamp(st.scroll_x);
         if rep.header_h > 0 {
             let h = rep.header_h;
@@ -370,6 +391,11 @@ impl ListViewAt<'_> {
                 let y = (f - top) as i32 * rep.rh;
                 focus_rect(b, rep.label_rect(&st.rows[f], face, row_select, -sx, y));
             }
+            if let Some(RowDrag::Move { to: Some(to), .. }) = st.row_drag
+                && to >= top
+            {
+                theme::row_gap(b, rep.rows.w, rep.rows.h, (to - top) as i32 * rep.rh);
+            }
         });
         if let Some(v) = rep.vbar {
             scrollbar::paint(bmp, v, true, &rep.vrange(top), &st.vbar, enabled);
@@ -388,8 +414,10 @@ impl ListViewAt<'_> {
     /// the header: presses a column (`Response::column` when released on it, with
     /// `column_click`; dragged, it moves to another place) or grabs a divider to size the column. Or works a scroll bar. `clicks` = 2
     /// on a row is a double click (`Response::double_click`); on a check box it toggles again.
+    /// With `movable_rows` a row pressed beside its check box can be dragged to another place.
     pub fn press(self, st: &mut ListViewState, press: Press) -> Response {
         let ListViewAt { lv, r, face, assets } = self;
+        st.row_drag = None;
         let Press { x, y, button, mods, .. } = press;
         if !is_report(lv) || button == MouseButton::Middle {
             return Response::default();
@@ -444,6 +472,8 @@ impl ListViewAt<'_> {
             if rep.checks && cx >= c0 && cx < c1 {
                 st.rows[i].check = next_check(lv, &st.rows[i]);
                 out |= Response::changed(true);
+            } else if lv.movable_rows && !out.double_click && rep.count > 1 {
+                st.row_drag = Some(RowDrag::Press { row: i, x0: x, y0: y });
             }
         }
         out
@@ -459,7 +489,7 @@ impl ListViewAt<'_> {
         }
         let rep = Report::new(lv, r, face, assets, st);
         inside(Some(rep.rows), x, y)?;
-        let top = rep.clamp_top(st.top);
+        let top = rep.top(st);
         let sx = rep.hrange(0).clamp(st.scroll_x);
         let i = rep.row_at(top, y)?;
         let c = rep.column_at(x - rep.content.x + sx)?;
@@ -484,7 +514,7 @@ impl ListViewAt<'_> {
         let rep = Report::new(lv, r, face, assets, st);
         inside(Some(rep.rows), x, y)?;
         // where the rows are painted: the scroll positions kept in range
-        let i = rep.row_at(rep.clamp_top(st.top), y)?;
+        let i = rep.row_at(rep.top(st), y)?;
         let cx = x - rep.rows.x + rep.hrange(0).clamp(st.scroll_x) - rep.left_of(0);
         let text = st.rows[i].cells.first().map_or("", String::as_str);
         let x0 = rep.caption_x();
@@ -505,7 +535,8 @@ impl ListViewAt<'_> {
     }
 
     /// The mouse moved: hot tracking and thumb dragging of the bars, sizing a column (within its
-    /// `min_width` and `max_width`), a pressed column header, which moves the column.
+    /// `min_width` and `max_width`), a pressed column header, which moves the column, or a pressed
+    /// row, which moves the row.
     pub fn mouse_move(self, st: &mut ListViewState, x: i32, y: i32) -> Response {
         let ListViewAt { lv, r, face, assets } = self;
         if !is_report(lv) {
@@ -554,6 +585,24 @@ impl ListViewAt<'_> {
             }
             None => {}
         }
+        match st.row_drag {
+            Some(RowDrag::Press { x0, y0, .. })
+                if (x - x0).abs() < DRAG_START && (y - y0).abs() < DRAG_START =>
+            {
+                return out;
+            }
+            Some(RowDrag::Press { row, .. } | RowDrag::Move { row, .. }) => {
+                let scrolled = match st.row_drag {
+                    Some(RowDrag::Move { scrolled, .. }) => scrolled,
+                    _ => None,
+                };
+                let to = rep.row_gap_at(st.top, x, y);
+                let moved = Some(RowDrag::Move { row, to, scrolled });
+                out.repaint |= std::mem::replace(&mut st.row_drag, moved) != moved;
+                return out;
+            }
+            None => {}
+        }
         if let Some(b) = rep.vbar {
             let o = st.vbar.mouse_move(b, true, &rep.vrange(st.top), x, y);
             out.repaint |= o.repaint | rep.scroll(st, o.scroll, None);
@@ -565,7 +614,8 @@ impl ListViewAt<'_> {
         out
     }
 
-    /// Auto-repeat of the scroll bars while the button is held (call from a timer).
+    /// Auto-repeat of the scroll bars while the button is held (call from a timer), and the rows
+    /// scrolling while one is dragged above or below them.
     pub fn repeat(self, now: Instant, st: &mut ListViewState, x: i32, y: i32) -> Response {
         let ListViewAt { lv, r, face, assets } = self;
         if !is_report(lv) {
@@ -573,6 +623,21 @@ impl ListViewAt<'_> {
         }
         let rep = Report::new(lv, r, face, assets, st);
         rep.normalise(st);
+        if let Some(RowDrag::Move { row, to: Some(_), scrolled }) = st.row_drag {
+            let top = match y {
+                y if y < rep.rows.y => st.top.saturating_sub(1),
+                y if y >= rep.rows.bottom() => rep.clamp_top(st.top + 1),
+                _ => st.top,
+            };
+            let early = |t| now.saturating_duration_since(t) < DRAG_SCROLL;
+            if top == st.top || scrolled.is_some_and(early) {
+                return Response::default();
+            }
+            st.top = top;
+            let to = rep.row_gap_at(top, x, y);
+            st.row_drag = Some(RowDrag::Move { row, to, scrolled: Some(now) });
+            return Response::repaint(true);
+        }
         let v = rep.vbar.and_then(|b| st.vbar.repeat(now, b, true, &rep.vrange(st.top), x, y));
         let h =
             rep.hbar.and_then(|b| st.hbar.repeat(now, b, false, &rep.hrange(st.scroll_x), x, y));
@@ -584,7 +649,8 @@ impl ListViewAt<'_> {
         let ListViewAt { lv, r, face, assets } = self;
         let rep = Report::new(lv, r, face, assets, st);
         // from where the rows are painted (the rows may have been replaced by fewer)
-        let shown = rep.clamp_top(st.top) as i32;
+        let shown = rep.top(st) as i32;
+        st.show = None;
         let top = rep.clamp_top(shown.saturating_sub(lines).max(0) as usize);
         Response::repaint(std::mem::replace(&mut st.top, top) != top)
     }
@@ -721,6 +787,13 @@ pub fn select_row(st: &mut ListViewState, i: Option<usize>) -> bool {
     changed
 }
 
+/// As [`select_row`], and scrolls the row into view: for a row the user's action has put
+/// somewhere else. (A list filled again by itself keeps its place with `select_row`.)
+pub fn show_row(st: &mut ListViewState, i: Option<usize>) -> bool {
+    st.show = i;
+    select_row(st, i)
+}
+
 /// Changes the selection of a list view at row `i` as `sel` says, focuses it and scrolls it
 /// into view.
 fn listview_apply(
@@ -743,19 +816,26 @@ fn listview_apply(
     }
     let mut out = Response::changed(changed);
     out.repaint |= st.focus.replace(i) != Some(i);
-    let top = scroll_into_view(rep.clamp_top(st.top), i, rep.page());
+    let top = scroll_into_view(rep.top(st), i, rep.page());
+    st.show = None;
     out.repaint |= std::mem::replace(&mut st.top, top) != top;
     out
 }
 
 /// A mouse button up: ends the bars' capture and column sizing; a column header pressed and
 /// released on it is clicked (`Response::column`), one dragged goes where it is dropped
-/// (`Response::moved`).
+/// (`Response::moved`), and so does a row (`Response::row_moved`; the program moves it).
 pub fn listview_mouse_up(st: &mut ListViewState, button: MouseButton) -> Response {
     if button != MouseButton::Left {
         return Response::default();
     }
     let mut out = Response::repaint(st.vbar.mouse_up() | st.hbar.mouse_up());
+    if let Some(RowDrag::Move { row, to, .. }) = st.row_drag.take() {
+        out.repaint = true;
+        // (the places below it are one less without it)
+        let to = to.map(|to| if to > row { to - 1 } else { to });
+        out.row_moved = to.filter(|&to| to != row).map(|to| (row, to));
+    }
     match st.header.take() {
         Some(HeaderDrag::Press { col, over: true, .. }) => out.column = Some(col),
         Some(HeaderDrag::Size { .. }) => out.repaint = true,

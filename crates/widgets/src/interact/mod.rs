@@ -1217,6 +1217,16 @@ impl Interaction {
         if let Some(events) = self.menu_key(root, fonts, key, mods) {
             return events;
         }
+        // Escape while a row of a list is dragged: it stays where it was, and the dialog open
+        if key == Key::Escape
+            && let Some(Kind::ListView(lv)) =
+                self.capture.and_then(|id| root.by_id_mut(id)).map(|c| &mut c.kind)
+            && matches!(lv.list.row_drag, Some(lists::RowDrag::Move { .. }))
+        {
+            lv.list.row_drag = None;
+            self.cancel_press();
+            return Vec::new();
+        }
         if key == Key::Apps || (key == Key::F(10) && mods.shift && !mods.ctrl && !mods.alt) {
             let path = path_of(root, self.focus).unwrap_or_default();
             return self.context_menu(root, fonts, path, None);
