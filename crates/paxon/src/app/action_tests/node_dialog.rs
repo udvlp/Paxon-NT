@@ -241,7 +241,9 @@ fn paxnet_beside_the_open_settings() {
     // a device added comes before it, the last one removed leaves it
     r.click(s, dev::ADD);
     let add = r.form(add_dev::FORM);
-    let i = crate::controls::items(r.root(add), add_dev::KINDS).iter().position(|k| k == "KISS");
+    let i = crate::controls::items(r.root(add), add_dev::KINDS)
+        .iter()
+        .position(|k| k == "KISS seriell");
     crate::device_page::select_class(r.root(add), i.unwrap());
     r.close(add, DialogResult::Ok);
     r.press(r.form(crate::forms::tnc_device::id::FORM), crate::forms::tnc_device::id::OK);

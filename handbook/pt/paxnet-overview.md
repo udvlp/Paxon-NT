@@ -24,9 +24,9 @@ O PaxNet tem também uma [BBS própria](page:paxnet-mailbox) para mensagens no n
 
 ## Canais {#channels}
 
-O PaxNet trabalha em todos os dispositivos em que o próprio Paxon executa a camada 2: AXUDP, AXIP, IPKISS, 6PACK, KISS, SRP, modems AATiS,
-TNC7multi, PR430, Direwolf, AGWPE e soundmodem. Os TNC em hostmode e `PC/FlexNet` executam a camada 2 no dispositivo e não servem para
-links com vizinhos.
+O PaxNet trabalha em todos os dispositivos em que o próprio Paxon executa a camada 2: AXUDP, AXIP, IPKISS, 6PACK, KISS série e sobre TCP,
+SRP, modems AATiS, TNC7multi, PR430, AGWPE e soundmodem. Os TNC em hostmode e `PC/FlexNet` executam a camada 2 no dispositivo e não servem
+para links com vizinhos.
 
 ::: since 4.0.4066
 Como [acesso](page:paxnet-ports#access) para os utilizadores, o PaxNet usa também os TNC em hostmode e o `PC/FlexNet`.

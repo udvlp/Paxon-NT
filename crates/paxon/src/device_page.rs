@@ -114,10 +114,10 @@ impl DeviceClass {
         DeviceClass::Axip,
         DeviceClass::Axudp,
         DeviceClass::AxudpUsers,
-        DeviceClass::Direwolf,
         DeviceClass::Hostmode,
         DeviceClass::Ipkiss,
         DeviceClass::Kiss,
+        DeviceClass::Direwolf,
         DeviceClass::Node,
         DeviceClass::Paxon,
         DeviceClass::Flexnet,
@@ -168,8 +168,8 @@ impl DeviceClass {
         }
     }
 
-    /// The name of the kind, as the lists show it (the same in every language, but for the user
-    /// access, the port of another Paxon and the extensions).
+    /// The name of the kind, as the lists show it (the same in every language, but for KISS, the
+    /// user access, the port of another Paxon and the extensions).
     pub fn name(self) -> &'static str {
         match self {
             DeviceClass::Sixpack => "6PACK",
@@ -178,11 +178,11 @@ impl DeviceClass {
             DeviceClass::Axip => "AXIP",
             DeviceClass::Axudp => "AXUDP",
             DeviceClass::AxudpUsers => i18n::device::AXUDP_USERS.text(),
-            DeviceClass::Direwolf => "Direwolf",
+            DeviceClass::Direwolf => i18n::device::KISS_TCP.text(),
             DeviceClass::Hostmode => "Hostmode",
             DeviceClass::Pactor => "SCS PACTOR/PR",
             DeviceClass::Ipkiss => "IPKISS",
-            DeviceClass::Kiss => "KISS",
+            DeviceClass::Kiss => i18n::device::KISS_SERIAL.text(),
             DeviceClass::Flexnet => "PC/FlexNet",
             DeviceClass::Node => "PaxNet",
             DeviceClass::Paxon => i18n::device::PAXON.text(),
@@ -192,6 +192,32 @@ impl DeviceClass {
             DeviceClass::Srp => "SRP",
             DeviceClass::Tnc7multi => "TNC7multi",
         }
+    }
+
+    /// What the kind is for and what it needs, as the add dialog says it; none for PaxNet, which
+    /// is not offered there, and for the extensions, which have texts of their own.
+    pub fn about(self) -> Option<i18n::Id> {
+        use i18n::form::add_device as t;
+        Some(match self {
+            DeviceClass::Sixpack => t::ABOUT_SIXPACK,
+            DeviceClass::Aatis => t::ABOUT_AATIS,
+            DeviceClass::Agwpe => t::ABOUT_AGWPE,
+            DeviceClass::Axip => t::ABOUT_AXIP,
+            DeviceClass::Axudp => t::ABOUT_AXUDP,
+            DeviceClass::AxudpUsers => t::ABOUT_AXUDP_USERS,
+            DeviceClass::Direwolf => t::ABOUT_KISS_TCP,
+            DeviceClass::Hostmode => t::ABOUT_HOSTMODE,
+            DeviceClass::Pactor => t::ABOUT_PACTOR,
+            DeviceClass::Ipkiss => t::ABOUT_IPKISS,
+            DeviceClass::Kiss => t::ABOUT_KISS,
+            DeviceClass::Flexnet => t::ABOUT_FLEXNET,
+            DeviceClass::Paxon => t::ABOUT_PAXON,
+            DeviceClass::Pr430 => t::ABOUT_PR430,
+            DeviceClass::Soundmodem => t::ABOUT_SOUNDMODEM,
+            DeviceClass::Srp => t::ABOUT_SRP,
+            DeviceClass::Tnc7multi => t::ABOUT_TNC7MULTI,
+            DeviceClass::Node | DeviceClass::Addon => return None,
+        })
     }
 
     /// A new device of the kind with its default settings.
@@ -641,6 +667,14 @@ impl Offer {
         }
     }
 
+    /// What it is for and what it needs.
+    fn about(&self, hardware: &Hardware) -> String {
+        match self {
+            Offer::Class(c) => c.about().map(|t| t.text().to_string()).unwrap_or_default(),
+            Offer::Addon { id, .. } => extension_about(hardware, id),
+        }
+    }
+
     fn new_device(&self) -> DeviceKind {
         match self {
             Offer::Class(c) => c.new_device(),
@@ -659,6 +693,19 @@ fn extension<'a>(hardware: &'a Hardware, id: &str) -> Option<&'a ExtensionInfo> 
 /// The name of an extension: that of its folder if it cannot be used.
 fn extension_name(e: &ExtensionInfo) -> &str {
     e.description.as_ref().map_or(&e.id, |d| &d.name)
+}
+
+/// What the extension `id` is, or why it cannot be used.
+fn extension_about(hardware: &Hardware, id: &str) -> String {
+    let found = extension(hardware, id);
+    match (found.and_then(|e| e.description.as_ref()), found) {
+        (Some(d), _) => {
+            format!("{} ({} {})", d.text.in_language(i18n::language().code()), d.name, d.version)
+        }
+        (None, Some(e)) => e.fault.clone(),
+        (None, None) if id.is_empty() => i18n::device::ADDON_NONE.text().to_string(),
+        (None, None) => i18n::tr!(i18n::device::ADDON_MISSING, id),
+    }
 }
 
 /// The parameters of an extension: the recording device and what is chosen.
@@ -1334,7 +1381,15 @@ impl DevicePage {
         let names: Vec<&str> = offers.iter().map(Offer::name).collect();
         let mut form = load(add_dev::FORM)?;
         set_items(&mut form, add_dev::KINDS, &names, Some(0));
+        self.add_kind_changed(&offers, &mut form);
         Some((DeviceModal::Add(offers), form))
+    }
+
+    /// Another kind selected in the add dialog: what it is for and what it needs.
+    pub fn add_kind_changed(&self, offers: &[Offer], dialog: &mut Control) {
+        let offer = selected(dialog, add_dev::KINDS).and_then(|i| offers.get(i));
+        let about = offer.map(|o| o.about(&self.hardware)).unwrap_or_default();
+        set_text(dialog, add_dev::ABOUT, &about);
     }
 
     /// The add dialog closed: the new device appended and selected, and its settings dialog
@@ -2928,15 +2983,8 @@ fn show_addon(
     stored: &BTreeMap<String, String>,
 ) {
     let code = i18n::language().code();
-    let found = extension(hardware, id);
-    let description = found.and_then(|e| e.description.as_ref());
-    let text = match (description, found) {
-        (Some(d), _) => format!("{} ({} {})", d.text.in_language(code), d.name, d.version),
-        (None, Some(e)) => e.fault.clone(),
-        (None, None) if id.is_empty() => i18n::device::ADDON_NONE.text().to_string(),
-        (None, None) => i18n::tr!(i18n::device::ADDON_MISSING, id),
-    };
-    set_caption(form, addon::TEXT, &text);
+    let description = extension(hardware, id).and_then(|e| e.description.as_ref());
+    set_caption(form, addon::TEXT, &extension_about(hardware, id));
     let values = description.map(|d| d.values(stored)).unwrap_or_default();
     let settings = description.map_or(&[][..], |d| &d.settings);
     for (i, c) in addon::SETTINGS.iter().enumerate() {
@@ -3447,10 +3495,10 @@ mod device_class_tests {
             "AXIP",
             "AXUDP",
             "AXUDP-Userzugang",
-            "Direwolf",
             "Hostmode",
             "IPKISS",
-            "KISS",
+            "KISS seriell",
+            "KISS über TCP",
             "PaxNet",
             "Paxon-Port",
             "PC/FlexNet",
@@ -3648,7 +3696,7 @@ mod pr430_tests {
             hardware: &NO_HARDWARE,
         };
         d.show(&mut form, &shown);
-        assert!(form.caption().starts_with("Direwolf"));
+        assert!(form.caption().starts_with("KISS über TCP"));
         assert_eq!(combo_text(&form, tnc::PORT), "localhost");
         assert_eq!(combo_text(&form, tnc::BAUD_RATE), "8001");
         let label = i18n::tr!(i18n::form::tnc_device::TCP_PORT_LABEL).to_string();

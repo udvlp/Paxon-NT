@@ -1,6 +1,10 @@
 Este tipo de dispositivo liga o Paxon, por KISS sobre TCP, ao Dire Wolf ou a outro modem por software, neste ou noutro computador. A
 camada 2 funciona no Paxon.
 
+::: since 4.0.4070
+O tipo de dispositivo chama-se `KISS sobre TCP`; até à versão 4.0.4069 era `Direwolf`.
+:::
+
 Só para usar uma placa de som, o Dire Wolf não é necessário; para isso o Paxon tem um [soundmodem](page:soundmodem) próprio.
 
 ## Programas adequados {#hardware}
@@ -21,9 +25,9 @@ O tipo de dispositivo foi desenvolvido para o Dire Wolf. Com os próprios progra
 
 ## Configurar {#setup}
 
-![As propriedades de um dispositivo Direwolf](scene:direwolf)
+![As propriedades de um dispositivo para KISS sobre TCP](scene:direwolf)
 
-1. Escolha **Ferramentas › Definições › Dispositivos**, clique em **Adicionar** e escolha `Direwolf`.
+1. Escolha **Ferramentas › Definições › Dispositivos**, clique em **Adicionar** e escolha `KISS sobre TCP`.
 2. Introduza o endereço ou o nome em **Host**; `localhost` representa o próprio computador.
 3. **Porta KISS** escolhe o canal de rádio do programa, a começar em 0.
 4. Clique em **OK** e depois em **Aplicar**.

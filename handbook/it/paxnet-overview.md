@@ -24,8 +24,9 @@ PaxNet ha anche una [BBS propria](page:paxnet-mailbox) per i messaggi al nodo, s
 
 ## Canali {#channels}
 
-PaxNet lavora su tutti i dispositivi per i quali Paxon gestisce da sé il layer 2: AXUDP, AXIP, IPKISS, 6PACK, KISS, SRP, modem AATiS, TNC7multi, PR430,
-Direwolf, AGWPE e soundmodem. I TNC in hostmode e `PC/FlexNet` gestiscono il layer 2 nel dispositivo e non sono adatti ai link con i vicini.
+PaxNet lavora su tutti i dispositivi per i quali Paxon gestisce da sé il layer 2: AXUDP, AXIP, IPKISS, 6PACK, KISS seriale e su TCP, SRP,
+modem AATiS, TNC7multi, PR430, AGWPE e soundmodem. I TNC in hostmode e `PC/FlexNet` gestiscono il layer 2 nel dispositivo e non sono adatti
+ai link con i vicini.
 
 ::: since 4.0.4066
 Come [accesso](page:paxnet-ports#access) per gli utenti PaxNet usa anche i TNC in hostmode e `PC/FlexNet`.

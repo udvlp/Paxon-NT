@@ -69,8 +69,8 @@ The cause is under **Tools › Settings › Devices** in the column **Status**.
 »The server does not answer (check user and password)«
 :   The [AGWPE](page:agwpe#trouble) server is not running or requires a login.
 
-»Direwolf« does not become ready
-:   Dire Wolf is not running, or its `KISSPORT` differs from the port entered, see [Direwolf](page:direwolf#trouble).
+»KISS over TCP« does not become ready
+:   Dire Wolf is not running, or its `KISSPORT` differs from the port entered, see [KISS over TCP](page:direwolf#trouble).
 
 ## Operation {#daily}
 

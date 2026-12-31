@@ -17,12 +17,16 @@ program or an IP link. Every kind of device has a page of its own with requireme
 
 The kind of device is chosen under **Tools › Settings › Devices** with **Add**.
 
+::: since 4.0.4070
+For every kind of device, the dialog says which hardware or programs it is for and what it requires.
+:::
+
 | Hardware or remote end | Kind of device |
 |---|---|
 | Transceiver with USB sound card, or sound card interface | `Soundmodem`, see [Soundmodem](page:soundmodem) |
 | TNC with 6PACK, single or in a ring | `6PACK`, see [6PACK](page:sixpack) |
-| TNC2, TNC3, NinoTNC, Mobilinkd and other TNCs with KISS | `KISS`, see [KISS TNC](page:kiss) |
-| Kenwood TH-D72, TH-D74, TH-D75, TM-D710 | `KISS`, see [Kenwood](page:kiss#kenwood) |
+| TNC2, TNC3, NinoTNC, Mobilinkd and other TNCs with KISS | `KISS serial`, see [KISS TNC](page:kiss) |
+| Kenwood TH-D72, TH-D74, TH-D75, TM-D710 | `KISS serial`, see [Kenwood](page:kiss#kenwood) |
 | Digipeater over the Internet or HAMNET | `AXUDP`, see [AXUDP](page:axudp) |
 | Users from any address, at your own digipeater | `AXUDP user access`, see [AXUDP user access](page:axudp-users) |
 | TNC2 or TNC3 with WA8DED host mode | `Hostmode`, see [Host mode TNC](page:hostmode) |
@@ -30,7 +34,7 @@ The kind of device is chosen under **Tools › Settings › Devices** with **Add
 | USB modem AS296 or AS607 by AATiS | `AATiS`, see [AATiS modems](page:aatis) |
 | PR430, Quansheng UV-K5 V3 with Paxon-Modem | `PR430`, see [PR430 and UV-K5 V3](page:pr430) |
 | TNC7multi in its position for FlexNet | `TNC7multi`, see [TNC7multi](page:tnc7multi) |
-| Dire Wolf and other programs with KISS over TCP | `Direwolf`, see [Direwolf](page:direwolf) |
+| Dire Wolf and other programs with KISS over TCP | `KISS over TCP`, see [KISS over TCP](page:direwolf) |
 | Programs with an AGWPE interface | `AGWPE`, see [AGWPE](page:agwpe) |
 | FlexNet32 on Windows | `PC/FlexNet`, see [PC/FlexNet](page:flexnet) |
 | Remote end that supports AXIP only | `AXIP`, see [AXIP](page:axip) |

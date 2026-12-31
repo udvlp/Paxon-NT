@@ -1,6 +1,10 @@
 In KISS-modus verzorgt de TNC modem, HDLC en kanaaltoegang, laag 2 draait in Paxon. Bijna alle TNC’s kennen KISS, ook die welke in
 sommige transceivers zijn ingebouwd.
 
+::: since 4.0.4070
+Dit soort apparaat heet `KISS serieel`; tot en met versie 4.0.4069 was dat `KISS`.
+:::
+
 Is er 6PACK-firmware voor de TNC, kies dan liever [6PACK](page:sixpack): de TNC meldt dan DCD en zendtoestand in realtime, en Paxon merkt
 of hij antwoordt.
 
@@ -26,7 +30,7 @@ De gegevens berusten op de documentatie van de fabrikanten; niet elk apparaat is
 
 ## Instellen {#setup}
 
-1. Kies **Extra › Instellingen › Apparaten**, klik op **Toevoegen** en kies `KISS`.
+1. Kies **Extra › Instellingen › Apparaten**, klik op **Toevoegen** en kies `KISS serieel`.
 2. Kies [**Poort**](page:devices#serial-ports) en **Baudrate**.
 3. Start de TNC niet in KISS-modus, vul dan op de pagina **KISS-modus** de omschakelcommando’s in, zie hieronder.
 4. Klik op **OK** en dan op **Toepassen**.
@@ -46,7 +50,7 @@ terugvalt:
 
 TH-D72, TH-D74, TH-D75 en TM-D710 hebben een ingebouwde TNC, die als seriële poort verschijnt.
 
-1. Voeg een `KISS`-apparaat met deze poort toe.
+1. Voeg een apparaat `KISS serieel` met deze poort toe.
 2. Kies op de pagina **KISS-modus** het sjabloon van de transceiver.
 3. Stel **Databand** en **Radiosnelheid (bit/s)** (1200 of 9600) in en klik op **Invullen**.
 4. Klik op **OK** en dan op **Toepassen**.

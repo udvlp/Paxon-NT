@@ -69,8 +69,8 @@ La cause figure sous **Outils › Paramètres › Périphériques** dans la colo
 « Le serveur ne répond pas (vérifier l’utilisateur et le mot de passe) »
 :   Le serveur [AGWPE](page:agwpe#trouble) ne fonctionne pas ou exige une identification.
 
-« Direwolf » ne devient pas prêt
-:   Dire Wolf ne fonctionne pas, ou son `KISSPORT` ne correspond pas au port indiqué, voir [Direwolf](page:direwolf#trouble).
+« KISS sur TCP » ne devient pas prêt
+:   Dire Wolf ne fonctionne pas, ou son `KISSPORT` ne correspond pas au port indiqué, voir [KISS sur TCP](page:direwolf#trouble).
 
 ## Utilisation {#daily}
 

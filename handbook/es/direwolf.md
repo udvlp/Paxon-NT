@@ -1,6 +1,10 @@
 Este tipo de dispositivo conecta Paxon por KISS sobre TCP con Dire Wolf u otro módem por software, en este ordenador o en otro. La capa 2
 funciona en Paxon.
 
+::: since 4.0.4070
+El tipo de dispositivo se llama `KISS sobre TCP`; hasta la versión 4.0.4069 era `Direwolf`.
+:::
+
 Para usar solo una tarjeta de sonido no hace falta Dire Wolf; para eso Paxon tiene su propio [soundmodem](page:soundmodem).
 
 ## Programas adecuados {#hardware}
@@ -21,9 +25,9 @@ Este tipo de dispositivo se ha desarrollado para Dire Wolf. Aún no se ha probad
 
 ## Configurar {#setup}
 
-![Las propiedades de un dispositivo Direwolf](scene:direwolf)
+![Las propiedades de un dispositivo para KISS sobre TCP](scene:direwolf)
 
-1. Elige **Herramientas › Configuración › Dispositivos**, haz clic en **Añadir** y elige `Direwolf`.
+1. Elige **Herramientas › Configuración › Dispositivos**, haz clic en **Añadir** y elige `KISS sobre TCP`.
 2. Introduce en **Host** la dirección o el nombre; `localhost` es tu propio ordenador.
 3. **Puerto KISS** elige el canal de radio del programa, empezando por 0.
 4. Haz clic en **OK** y después en **Aplicar**.

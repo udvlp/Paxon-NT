@@ -7,7 +7,7 @@ access is in the TNC, layer 2 in Paxon.
 |---|---|
 | TNC4e by DL4SAI and DL1GJI | with the program `ipkiss`, up to three radio ports |
 
-Serial TNCs on a network adapter, by contrast, speak KISS over TCP and belong to the kind of device [Direwolf](page:direwolf#hardware).
+Serial TNCs on a network adapter, by contrast, speak KISS over TCP and belong to the kind of device [KISS over TCP](page:direwolf#hardware).
 
 ## Requirements {#needs}
 

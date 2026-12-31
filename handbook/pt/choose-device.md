@@ -17,12 +17,16 @@ ou um percurso IP. Cada tipo de dispositivo tem uma página própria com requisi
 
 O tipo de dispositivo escolhe-se em **Ferramentas › Definições › Dispositivos** com **Adicionar**.
 
+::: since 4.0.4070
+Para cada tipo de dispositivo, a caixa de diálogo indica a que hardware ou programas se destina e o que exige.
+:::
+
 | Hardware ou lado remoto | Tipo de dispositivo |
 |---|---|
 | Transcetor com placa de som USB ou interface de placa de som | `Soundmodem`, ver [Soundmodem](page:soundmodem) |
 | TNC com 6PACK, isolado ou em anel | `6PACK`, ver [6PACK](page:sixpack) |
-| TNC2, TNC3, NinoTNC, Mobilinkd e outros TNC com KISS | `KISS`, ver [TNC KISS](page:kiss) |
-| Kenwood TH-D72, TH-D74, TH-D75, TM-D710 | `KISS`, ver [Kenwood](page:kiss#kenwood) |
+| TNC2, TNC3, NinoTNC, Mobilinkd e outros TNC com KISS | `KISS série`, ver [TNC KISS](page:kiss) |
+| Kenwood TH-D72, TH-D74, TH-D75, TM-D710 | `KISS série`, ver [Kenwood](page:kiss#kenwood) |
 | Digipeater pela Internet ou pela HAMNET | `AXUDP`, ver [AXUDP](page:axudp) |
 | Utilizadores de qualquer endereço, no seu próprio digipeater | `AXUDP acesso de utilizadores`, ver [AXUDP acesso de utilizadores](page:axudp-users) |
 | TNC2 ou TNC3 com hostmode WA8DED | `Hostmode`, ver [TNC em hostmode](page:hostmode) |
@@ -30,7 +34,7 @@ O tipo de dispositivo escolhe-se em **Ferramentas › Definições › Dispositi
 | Modem USB AS296 ou AS607 da AATiS | `AATiS`, ver [Modems AATiS](page:aatis) |
 | PR430, Quansheng UV-K5 V3 com Paxon-Modem | `PR430`, ver [PR430 e UV-K5 V3](page:pr430) |
 | TNC7multi na posição para FlexNet | `TNC7multi`, ver [TNC7multi](page:tnc7multi) |
-| Dire Wolf e outros programas com KISS sobre TCP | `Direwolf`, ver [Direwolf](page:direwolf) |
+| Dire Wolf e outros programas com KISS sobre TCP | `KISS sobre TCP`, ver [KISS sobre TCP](page:direwolf) |
 | Programas com interface AGWPE | `AGWPE`, ver [AGWPE](page:agwpe) |
 | FlexNet32 no Windows | `PC/FlexNet`, ver [PC/FlexNet](page:flexnet) |
 | Lado remoto que só suporta AXIP | `AXIP`, ver [AXIP](page:axip) |

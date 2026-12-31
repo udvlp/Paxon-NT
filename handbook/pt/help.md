@@ -69,9 +69,9 @@ A causa está em **Ferramentas › Definições › Dispositivos**, na coluna **
 «O servidor não responde (verificar utilizador e palavra-passe)»
 :   O servidor [AGWPE](page:agwpe#trouble) não está a funcionar ou exige início de sessão.
 
-«Direwolf» não fica pronto
+«KISS sobre TCP» não fica pronto
 :   O Dire Wolf não está a funcionar, ou o seu `KISSPORT` não corresponde à porta introduzida, ver
-    [Direwolf](page:direwolf#trouble).
+    [KISS sobre TCP](page:direwolf#trouble).
 
 ## Operação {#daily}
 

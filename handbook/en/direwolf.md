@@ -1,6 +1,10 @@
 This kind of device connects Paxon by KISS over TCP to Dire Wolf or another software modem, on this or another computer. Layer 2 runs in
 Paxon.
 
+::: since 4.0.4070
+The kind of device is called `KISS over TCP`; up to version 4.0.4069 it was `Direwolf`.
+:::
+
 Dire Wolf is not needed just to use a sound card; Paxon has a [soundmodem](page:soundmodem) of its own for that.
 
 ## Suitable programs {#hardware}
@@ -21,9 +25,9 @@ The kind of device was developed for Dire Wolf. It has not been tried with the p
 
 ## Setting up {#setup}
 
-![The properties of a Direwolf device](scene:direwolf)
+![The properties of a device for KISS over TCP](scene:direwolf)
 
-1. Choose **Tools › Settings › Devices**, click **Add** and choose `Direwolf`.
+1. Choose **Tools › Settings › Devices**, click **Add** and choose `KISS over TCP`.
 2. Enter the address or name under **Host**; `localhost` stands for your own computer.
 3. **KISS port** selects the radio channel of the program, starting with 0.
 4. Click **OK** and then **Apply**.

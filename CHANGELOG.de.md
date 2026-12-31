@@ -29,6 +29,10 @@ neueste zuerst, wie in den (englischen) Release-Notizen auf GitHub
   gespeichert: Unter 80 Spalten bricht der Knoten seine Antworten an Leerzeichen um, die Listen der
   Mailbox werden auf die Breite gekürzt, und die Zeilen von `TALK` und `MSG` kommen im Zeichensatz
   des Lesers an.
+- Hinzufügen in den Geräte-Einstellungen beschreibt die gewählte Geräteart: für welche TNCs, Modems
+  und Programme sie da ist und was sie voraussetzt. Die Gerätearten KISS und Direwolf heißen jetzt
+  KISS seriell und KISS über TCP, da letztere jedes Programm und jeden TNC mit KISS über TCP
+  erreicht.
 
 ## Paxon NT 4.0.4069 (Build 4069, 2026-12-30)
 

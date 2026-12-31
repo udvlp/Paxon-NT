@@ -69,8 +69,8 @@ La causa è indicata in **Strumenti › Impostazioni › Dispositivi** nella col
 «Il server non risponde (controlla utente e password)»
 :   Il server [AGWPE](page:agwpe#trouble) non è in funzione o richiede un accesso.
 
-«Direwolf» non diventa pronto
-:   Dire Wolf non è in esecuzione, oppure il suo `KISSPORT` non corrisponde alla porta inserita, vedi [Direwolf](page:direwolf#trouble).
+«KISS su TCP» non diventa pronto
+:   Dire Wolf non è in esecuzione, oppure il suo `KISSPORT` non corrisponde alla porta inserita, vedi [KISS su TCP](page:direwolf#trouble).
 
 ## Uso {#daily}
 

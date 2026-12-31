@@ -29,6 +29,9 @@ Changes since 4.0.4069.
   callsign: on a screen of less than 80 columns the node breaks its answers at blanks, the lists of
   the mailbox are cut to the width, and the lines of `TALK` and `MSG` arrive in the character set
   of whoever reads them.
+- Add in the settings of the devices describes the kind of device selected: which TNCs, modems and
+  programs it is for, and what it requires. The kinds KISS and Direwolf are now called KISS serial
+  and KISS over TCP, as the latter reaches every program and TNC with KISS over TCP.
 
 ## Paxon NT 4.0.4069 (Build 4069, 2026-12-30)
 

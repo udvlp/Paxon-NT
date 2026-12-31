@@ -1,6 +1,10 @@
 Im KISS-Modus übernimmt der TNC Modem, HDLC und Kanalzugriff, Layer 2 läuft in Paxon. KISS beherrschen nahezu alle TNCs, auch die
 in einigen Funkgeräten eingebauten.
 
+::: since 4.0.4070
+Die Geräteart heißt `KISS seriell`, bis Version 4.0.4069 hieß sie `KISS`.
+:::
+
 Gibt es für den TNC 6PACK-Firmware, ist [6PACK](page:sixpack) vorzuziehen: Damit meldet der TNC DCD und Sendezustand in Echtzeit, und
 Paxon erkennt, ob er antwortet.
 
@@ -26,7 +30,7 @@ Die Angaben beruhen auf den Unterlagen der Hersteller; nicht jedes Gerät ist mi
 
 ## Einrichten {#setup}
 
-1. Wähle **Extras › Einstellungen › Geräte**, klicke auf **Hinzufügen** und wähle `KISS`.
+1. Wähle **Extras › Einstellungen › Geräte**, klicke auf **Hinzufügen** und wähle `KISS seriell`.
 2. Wähle [**Schnittstelle**](page:devices#serial-ports) und **Baudrate**.
 3. Startet der TNC nicht im KISS-Modus, trag auf der Seite **KISS-Modus** die Umschaltbefehle ein, siehe unten.
 4. Klicke auf **OK** und dann auf **Übernehmen**.
@@ -45,7 +49,7 @@ Paxon kann beim Öffnen des Geräts Befehle an den Kommandointerpreter des TNC s
 
 TH-D72, TH-D74, TH-D75 und TM-D710 haben einen eingebauten TNC, der als serielle Schnittstelle erscheint.
 
-1. Leg ein `KISS`-Gerät mit dieser Schnittstelle an.
+1. Leg ein Gerät `KISS seriell` mit dieser Schnittstelle an.
 2. Wähle auf der Seite **KISS-Modus** die Vorlage des Funkgeräts.
 3. Stell **Datenband** und **Funkrate (Bit/s)** (1200 oder 9600) ein und klicke auf **Eintragen**.
 4. Klicke auf **OK** und dann auf **Übernehmen**.

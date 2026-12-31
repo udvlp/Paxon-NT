@@ -8,7 +8,7 @@ L’accès au canal se fait dans le TNC, la couche 2 dans Paxon.
 | TNC4e de DL4SAI et DL1GJI | avec le programme `ipkiss`, jusqu’à trois ports radio |
 
 Les TNC série derrière un adaptateur réseau parlent en revanche KISS sur TCP et relèvent du type de périphérique
-[Direwolf](page:direwolf#hardware).
+[KISS sur TCP](page:direwolf#hardware).
 
 ## Prérequis {#needs}
 
