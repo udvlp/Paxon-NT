@@ -909,6 +909,7 @@ not-there = "Non disponibile qui: Paxon su {} non ha questa funzione. Prima deve
 not-here = "Non disponibile qui: il core in funzione su questo computer non ha questa funzione. Appartiene a un Paxon diverso da questa finestra."
 
 [form.files]
+browse-hint = "Scegli la cartella"
 title = "File"
 folders-group = "Cartelle"
 receive-folder-label = "&Ricezione"
@@ -1269,6 +1270,8 @@ signal-hint = "Imposta il livello di registrazione nel sistema operativo in modo
 name-label = "&Nome (facoltativo, mostrato dopo lo stato)"
 
 [form.sounds]
+browse-hint = "Scegli il file audio"
+play-hint = "Riproduci il suono"
 events-group = "Eventi"
 event-label = "&Evento"
 sound-group = "Suono"

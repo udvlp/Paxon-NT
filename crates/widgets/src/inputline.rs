@@ -656,6 +656,15 @@ impl InputLine {
         Rect::new(x, g.text.y + row * lh, 1, lh)
     }
 
+    /// The text where it is shown in `r`.
+    pub fn text_at(&self, m: &dyn Measure, r: Rect) -> edit::TextAt {
+        let g = self.geometry(m, r);
+        let layout = self.layout_in(m, &g);
+        let top = self.state.top.min(layout.lines.len() - 1) as i32;
+        let (x, y) = (g.text.x + 1 - self.state.scroll_x, g.text.y - top * layout.line_height);
+        edit::TextAt { layout, x, y }
+    }
+
     /// The scroll bar's rectangle and range, if it is shown.
     pub fn scroll_bar(&self, m: &dyn Measure, r: Rect) -> Option<(Rect, Range)> {
         let g = self.geometry(m, r);

@@ -78,6 +78,9 @@ x11-dl.workspace = true
 tempfile.workspace = true
 # the handbook's table of contents (tests/handbook.rs)
 serde_json = "1.0.157"
+# what screen readers are told of the forms (tests/access.rs)
+accesskit = "0.25.2"
+accesskit_consumer = "0.39.3"
 
 [build-dependencies]
 # Windows version resource and icon (build.rs); does nothing for other targets.

@@ -57,6 +57,11 @@ fn dropdown_list(rect: Rect, count: usize, face: &Face) -> ItemList {
     ItemList::new(rect.inflate(-1, -1), count, face.height())
 }
 
+/// The items on screen of the open list at `rect` and where they are.
+pub fn dropdown_shown(cb: &ComboBox, rect: Rect, face: &Face) -> Vec<(usize, Rect)> {
+    dropdown_list(rect, items(cb).len(), face).shown(cb.list.drop_top)
+}
+
 /// Tells the open list the place it got (`rect` from `dropdown_rect`): the items it shows
 /// are what a page is, and the highlighted one is among them.
 pub fn dropdown_fit(cb: &ComboBox, st: &mut ComboState, rect: Rect, face: &Face) -> Response {
@@ -544,6 +549,11 @@ pub fn combo_release(cb: &mut ComboBox, r: Rect, face: &Face, button: MouseButto
 /// The caret of a combo box's edit in `r` (the combo box's rectangle).
 pub fn combo_caret_rect(cb: &ComboBox, r: Rect, face: &Face) -> Rect {
     edit::caret_rect(&cb.text, &cb.edit, &combo_options(cb), face, combo_edit_area(r))
+}
+
+/// The text of a combo box's edit where it is shown in `r`.
+pub fn combo_text_at(cb: &ComboBox, r: Rect, face: &Face) -> edit::TextAt {
+    edit::text_at(&cb.text, &cb.edit, &combo_options(cb), face, combo_edit_area(r))
 }
 
 /// Paints the text of a combo box's edit (`DropDown`) with selection and caret over what

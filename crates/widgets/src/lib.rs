@@ -1,6 +1,8 @@
 //! Paxon's widget layer. Everything is drawn by our own code into a CPU framebuffer, so the
 //! program looks the same on every system: like a classic desktop program on Windows 11.
 
+#[cfg(not(target_family = "wasm"))]
+pub mod access;
 pub mod bars;
 pub mod bitmap;
 pub mod chart;

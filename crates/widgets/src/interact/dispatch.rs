@@ -86,7 +86,7 @@ pub(super) fn dropped_combo(root: &Control) -> Option<Path> {
 }
 
 /// Where the drop-down list of the combo box at `path` lies in the form.
-pub(super) fn dropdown_at(root: &Control, fonts: &Fonts, path: &[usize]) -> Rect {
+pub fn dropdown_at(root: &Control, fonts: &Fonts, path: &[usize]) -> Rect {
     let (ox, oy) = origin(root, path);
     let c = node(root, path).expect("combo box path");
     c.dropdown_rect(

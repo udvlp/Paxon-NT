@@ -44,3 +44,11 @@ Su Linux serve il demone di notifica del desktop; macOS chiede una volta se Paxo
 
 Non compare alcuna notifica
 :   Controlla nelle impostazioni di sistema l’autorizzazione per Paxon e la modalità «Non disturbare».
+
+## Lettori di schermo {#screen-reader}
+
+::: since 4.0.4070
+La finestra e tutti i dialoghi si possono leggere e usare con un lettore di schermo: tramite AT-SPI su Linux, con VoiceOver su macOS,
+tramite UI Automation su Windows, per esempio con NVDA o l’Assistente vocale. Finché Paxon è in primo piano viene letto il nuovo testo
+del canale mostrato, ma non il monitor. In Paxon non c’è nulla da attivare. Nel browser non funziona.
+:::

@@ -90,6 +90,11 @@ impl ControlId {
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
         ControlId(NonZeroU32::new(n).expect("fewer than 2^32 controls"))
     }
+
+    /// The number behind it, unique in the program.
+    pub fn number(self) -> u32 {
+        self.0.get()
+    }
 }
 
 /// How the interaction shows on a control: mouse, focus, keyboard cues, caret. `Interaction`

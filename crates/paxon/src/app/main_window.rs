@@ -3,6 +3,7 @@
 
 use crate::settings_form::{self, rgb};
 use config::Config;
+use i18n::form::display as t;
 use widgets::form::Align;
 use widgets::widget::{self, Kind};
 use widgets::{Control, Fonts, Rect};
@@ -50,11 +51,14 @@ pub(super) fn console(parent: &Control, config: &Config, name: &str) -> Control 
     let d = &config.display;
     let (font, height) = settings_form::console_font(d.font_percent as i64, d.modern_font);
     let rows = config.general.console_rows as usize;
+    let monitor = name == MONITOR_VIEW || name == console_name(0);
     // the program's hints show over it (`ConsoleHints`); what is typed in it goes to the input
     // line, unless the box list's keys take it (`box_console_key`)
     let kind = Kind::Console(widget::Console {
         hints: true,
         typing_to_input: true,
+        // (the monitor writes all the time)
+        read_out: !monitor,
         ..widget::Console::new(80, rows)
     });
     let mut c = parent.new_child(name, kind, Rect::new(0, 0, 10, 10));
@@ -62,7 +66,14 @@ pub(super) fn console(parent: &Control, config: &Config, name: &str) -> Control 
     c.font.name = font.to_string();
     c.font.height = height as i32;
     c.tab_stop = Some(true);
+    name_it(&mut c, if monitor { t::MONITOR_COLORS_PAGE } else { t::OUTPUT_COLORS_PAGE });
     c
+}
+
+/// Names a control without a caption for screen readers; the mouse shows no hint on it.
+fn name_it(c: &mut Control, text: i18n::Id) {
+    c.hint = i18n::tr!(text).to_string();
+    c.show_hint = Some(false);
 }
 
 /// The text of a console.
@@ -85,6 +96,7 @@ fn add_input_line(form: &mut Control, config: &Config, no: usize, active: usize)
     edit.font.height = height as i32;
     edit.tab_order = Some(0);
     edit.visible = no == active;
+    name_it(&mut edit, t::INPUT_COLORS_PAGE);
     parent.children.push(edit);
 }
 

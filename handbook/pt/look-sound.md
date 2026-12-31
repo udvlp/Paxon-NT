@@ -44,3 +44,11 @@ No Linux é necessário o daemon de notificações do ambiente de trabalho; o ma
 
 Não aparece nenhuma notificação
 :   Verifique nas definições do sistema a permissão para o Paxon e o modo «Não incomodar».
+
+## Leitores de ecrã {#screen-reader}
+
+::: since 4.0.4070
+A janela e todos os diálogos podem ser lidos e usados com um leitor de ecrã: através de AT-SPI no Linux, com o VoiceOver no macOS e
+através de UI Automation no Windows, por exemplo com o NVDA ou o Narrador. Enquanto o Paxon está em primeiro plano, é lido o texto novo
+do canal mostrado, mas não o monitor. Não é preciso ativar nada no Paxon. No browser não funciona.
+:::

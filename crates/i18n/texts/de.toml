@@ -951,6 +951,7 @@ not-there = "Hier nicht verfügbar: Paxon auf {} enthält diese Funktion nicht. 
 not-here = "Hier nicht verfügbar: Der laufende Core auf diesem Rechner enthält diese Funktion nicht. Er gehört zu einem anderen Paxon als dieses Fenster."
 
 [form.files]
+browse-hint = "Ordner auswählen"
 title = "Dateien"
 folders-group = "Ordner"
 receive-folder-label = "&Empfang"
@@ -1357,6 +1358,8 @@ signal-hint = "Stelle den Aufnahmepegel im Betriebssystem so ein, dass Frames mi
 name-label = "Be&zeichnung (optional, steht hinter dem Status)"
 
 [form.sounds]
+browse-hint = "Klangdatei auswählen"
+play-hint = "Klang abspielen"
 events-group = "Ereignisse"
 event-label = "&Ereignis"
 sound-group = "Klang"

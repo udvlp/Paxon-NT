@@ -51,6 +51,11 @@ pub fn listbox_selected(lb: &ListBox, st: &ListBoxState) -> Vec<usize> {
     }
 }
 
+/// The items of a list box in `r` on screen and where they are.
+pub fn listbox_shown(lb: &ListBox, r: Rect, face: &Face) -> Vec<(usize, Rect)> {
+    listbox_list(lb, r, face).shown(lb.list.top)
+}
+
 /// An item without a painter: the text 2 px in, vertically centred.
 fn default_item(
     bmp: &mut Bitmap,

@@ -93,14 +93,16 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     button(id::WAVE_BROWSE, "...".into())
                         .at(251, 74, 22, 23)
                         .anchors(anchor::TOP_RIGHT)
-                        .tab(5),
+                        .tab(5)
+                        .hint(tr(t::BROWSE_HINT)),
                     ctl(
                         id::WAVE_PLAY,
                         Kind::Button(Button { glyph: Some("play".into()), ..Default::default() }),
                     )
                     .at(225, 74, 22, 23)
                     .anchors(anchor::TOP_RIGHT)
-                    .tab(4),
+                    .tab(4)
+                    .hint(tr(t::PLAY_HINT)),
                     check(id::OWN_SOUND, tr(t::OWN_SOUND)).at(8, 0, 127, 16).tab(6),
                 ]),
             group(id::NOTIFY_GROUP, tr(t::NOTIFY_GROUP))

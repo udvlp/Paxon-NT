@@ -64,11 +64,13 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 button(id::RECEIVE_BROWSE, "...".into())
                     .at(400, 23, 21, 23)
                     .anchors(anchor::TOP_RIGHT)
-                    .tab(2),
+                    .tab(2)
+                    .hint(tr(t::BROWSE_HINT)),
                 button(id::REMOTE_BROWSE, "...".into())
                     .at(400, 59, 21, 23)
                     .anchors(anchor::TOP_RIGHT)
-                    .tab(3),
+                    .tab(3)
+                    .hint(tr(t::BROWSE_HINT)),
             ]),
         // not in Paxon: which stations may start a reception with a header line (TR-3c)
         group(id::AUTO_RECEIVE_GROUP, tr(t::AUTO_RECEIVE_GROUP))

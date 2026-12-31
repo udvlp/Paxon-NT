@@ -35,14 +35,14 @@ mod tests;
 
 pub use combo::{
     combo_caret_rect, combo_drag, combo_drag_tick, combo_edit_area, combo_key_down,
-    combo_mouse_down, combo_press, combo_release, combo_text_input, combo_text_key,
+    combo_mouse_down, combo_press, combo_release, combo_text_at, combo_text_input, combo_text_key,
     combo_wheel_lines, drop_close, drop_open, dropdown_fit, dropdown_mouse_down,
-    dropdown_mouse_move, dropdown_mouse_up, dropdown_rect, dropdown_repeat, paint_combo_text,
-    paint_dropdown,
+    dropdown_mouse_move, dropdown_mouse_up, dropdown_rect, dropdown_repeat, dropdown_shown,
+    paint_combo_text, paint_dropdown,
 };
 pub use listbox::{
     listbox_key, listbox_mouse_move, listbox_mouse_up, listbox_press, listbox_repeat,
-    listbox_selected, listbox_text, listbox_wheel, paint_listbox,
+    listbox_selected, listbox_shown, listbox_text, listbox_wheel, paint_listbox,
 };
 pub use listview::{
     ListViewAt, columns, listview_mouse_up, select_row, selected_row, selected_rows, show_row,
@@ -804,6 +804,16 @@ impl ItemList {
 
     fn range(&self, top: usize) -> Range {
         Range::lines(self.count, self.page(), top)
+    }
+
+    /// The items on screen, the last one perhaps in part, and where they are.
+    fn shown(&self, top: usize) -> Vec<(usize, Rect)> {
+        let top = self.clamp_top(top);
+        let c = self.content;
+        (top..self.count)
+            .map(|i| (i, Rect::new(c.x, c.y + (i - top) as i32 * self.ih, c.w, self.ih)))
+            .take_while(|(_, r)| r.y < c.bottom())
+            .collect()
     }
 
     fn clamp_top(&self, top: usize) -> usize {

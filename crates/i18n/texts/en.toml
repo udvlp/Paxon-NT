@@ -888,6 +888,7 @@ not-there = "Not available here: Paxon on {} does not have this feature. A Paxon
 not-here = "Not available here: the running core on this computer does not have this feature. It belongs to a different Paxon than this window."
 
 [form.files]
+browse-hint = "Choose the folder"
 title = "Files"
 folders-group = "Folders"
 receive-folder-label = "Re&ceive"
@@ -1230,6 +1231,8 @@ signal-hint = "Set the recording level in the operating system so that frames co
 name-label = "&Name (optional, shown after the status)"
 
 [form.sounds]
+browse-hint = "Choose the sound file"
+play-hint = "Play the sound"
 events-group = "Events"
 event-label = "&Event"
 sound-group = "Sound"

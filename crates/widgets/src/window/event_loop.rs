@@ -41,6 +41,8 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> ApplicationHandler for Host<'_, H
         self.page_requests(el);
         #[cfg(all(unix, not(target_os = "macos")))]
         self.dark_answered(el);
+        #[cfg(not(target_family = "wasm"))]
+        self.assist(el);
         // Without a pending `Waker::wake` the wake-up came from a drag over a window (the OLE
         // drop target), which `about_to_wait` passes on, or from a wake the program's own drag
         // already handed on: the program is not called and nothing is drawn again here.
@@ -97,11 +99,13 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> ApplicationHandler for Host<'_, H
                 f.fix_size();
                 f.settle_frame();
                 f.track_normal();
+                f.moved();
                 self.resize(id, size)
             }
             WindowEvent::Moved(_) => {
                 f.settle_frame();
-                f.track_normal()
+                f.track_normal();
+                f.moved();
             }
             // Files dragged from another program (winit's drag and drop; on Windows the drop
             // target reports drags itself). Only file lists are taken, as Copy; where the drag
@@ -274,10 +278,42 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
         }
     }
 
+    /// Does what screen readers and the like have asked for: shows them a form, or does something
+    /// to a control as mouse and keys would.
+    #[cfg(not(target_family = "wasm"))]
+    fn assist(&mut self, el: &dyn ActiveEventLoop) {
+        use super::access::Ask;
+        for (id, ask) in self.asks.take() {
+            // (the program may have closed the form or opened a dialog over it at the one before)
+            if self.result.is_some()
+                || self.forms.blocker(id).is_some()
+                || self.forms.closing.iter().any(|&(c, _)| c == id)
+            {
+                if let (Ask::Tree, Some(f)) = (&ask, self.windows.get_mut(&id)) {
+                    f.redraw();
+                }
+                continue;
+            }
+            let fonts = self.fonts;
+            let (Some(s), Some(f)) = (self.forms.get_mut(id), self.windows.get_mut(&id)) else {
+                continue;
+            };
+            f.redraw();
+            if let Ask::Act(request) = ask {
+                f.restart_caret();
+                let place = f.place(s);
+                let (root, ia) = (&mut s.root, &mut s.interaction);
+                if let Some(events) = crate::access::act(root, ia, fonts, &place, &request) {
+                    self.after_input(el, id, events);
+                }
+            }
+        }
+    }
+
     /// The window got or lost the focus.
     fn focus_changed(&mut self, el: &dyn ActiveEventLoop, id: FormId, focused: bool) {
         let Some(f) = self.windows.get_mut(&id) else { return };
-        f.focused = focused;
+        f.set_focused(focused);
         // the hints go at once only when the program loses the focus
         // (`ApplicationDeactivate`), not when another of its windows gets it: the
         // `Focused(true)` of that one comes in the same batch, `about_to_wait` decides
@@ -590,8 +626,10 @@ where
         focus_lost: false,
         active: true,
         appearance: None,
-        #[cfg(all(unix, not(target_os = "macos")))]
+        #[cfg(not(target_family = "wasm"))]
         proxy: event_loop.create_proxy(),
+        #[cfg(not(target_family = "wasm"))]
+        asks: super::access::Asks::default(),
         woken,
     }
 }

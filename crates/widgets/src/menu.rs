@@ -891,6 +891,14 @@ fn bar_shortcut(items: &[MenuItem], code: Shortcut) -> Option<String> {
     None
 }
 
+/// A menu as it is open: its entries, separators among them, and where they are.
+#[derive(Debug, Clone)]
+pub struct OpenMenu<'a> {
+    pub rect: Rect,
+    pub entries: Vec<(Rect, &'a MenuItem)>,
+    pub selected: Option<usize>,
+}
+
 /// Menu and toolbar state of a form.
 ///
 /// The handlers report a repaint when the state differs from a copy taken before: exactly
@@ -1305,6 +1313,35 @@ impl MenuState {
                 chevron: p.chevron,
             };
             toolbar::paint_popup(bmp, p.rect, &items, &m.face, p.parent, &look);
+        }
+    }
+
+    /// The open menus with their entries, the topmost last.
+    pub fn open_menus<'m>(&'m self, m: &'m Menus) -> Vec<OpenMenu<'m>> {
+        let Some(lp) = &self.lp else { return Vec::new() };
+        let c = match &lp.source {
+            Source::Bar(name) => match m.bar(name) {
+                Some(bar) => Ctx::of_bar(bar, &m.face, m.bounds),
+                None => return Vec::new(),
+            },
+            Source::Popup(menu) => Ctx::of_menu(menu, m),
+        };
+        let open = lp.popups.iter().map(|p| {
+            let (indices, items) = c.entries(p);
+            let of = if p.chevron { Some(c.root) } else { c.obj(&p.path) }.unwrap_or_default();
+            let rects = toolbar::popup_item_rects(p.rect, &items, &m.face, p.chevron);
+            let entries = rects.into_iter().zip(indices).map(|(r, i)| (r, &of[i])).collect();
+            OpenMenu { rect: p.rect, entries, selected: p.selected }
+        });
+        open.collect()
+    }
+
+    /// The bar in menu mode, its item whose menu is open and the one selected with the keyboard.
+    pub fn active_bar(&self) -> Option<(&str, Option<usize>, Option<usize>)> {
+        let lp = self.lp.as_ref()?;
+        match &lp.source {
+            Source::Bar(name) => Some((name, lp.open, lp.selected)),
+            Source::Popup(_) => None,
         }
     }
 

@@ -300,6 +300,38 @@ pub struct ListViewAt<'a> {
 }
 
 impl ListViewAt<'_> {
+    /// The rows on screen, the last one perhaps in part, and where they are.
+    pub fn shown_rows(self, st: &ListViewState) -> Vec<(usize, Rect)> {
+        let ListViewAt { lv, r, face, assets } = self;
+        if !is_report(lv) {
+            return Vec::new();
+        }
+        let rep = Report::new(lv, r, face, assets, st);
+        let (top, rows) = (rep.top(st), rep.rows);
+        (top..rep.count)
+            .map(|i| (i, Rect::new(rows.x, rows.y + (i - top) as i32 * rep.rh, rows.w, rep.rh)))
+            .take_while(|(_, r)| r.y < rows.bottom())
+            .collect()
+    }
+
+    /// The column headers on screen, from left to right: which column and where it is.
+    pub fn shown_headers(self, st: &ListViewState) -> Vec<(usize, Rect)> {
+        let ListViewAt { lv, r, face, assets } = self;
+        if !is_report(lv) || !lv.show_headers {
+            return Vec::new();
+        }
+        let rep = Report::new(lv, r, face, assets, st);
+        let (h, sx) = (rep.header_rect(), rep.hrange(0).clamp(st.scroll_x));
+        rep.shown()
+            .map(|(c, left, w)| {
+                let (x0, x1) = (h.x + left - sx, h.x + left - sx + w);
+                let (x0, x1) = (x0.max(h.x), x1.min(h.right()));
+                (c, Rect::new(x0, h.y, x1 - x0, h.h))
+            })
+            .filter(|(_, r)| r.w > 0)
+            .collect()
+    }
+
     /// Paints a list view into `r` (its whole rectangle): frame, column header, and in report
     /// style the rows of `st` from `st.top`, scrolled by `st.scroll_x`, with check boxes, the
     /// selection (focused: highlighted; unfocused only without `hide_selection`, in the button

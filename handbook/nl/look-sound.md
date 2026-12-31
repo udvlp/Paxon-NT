@@ -44,3 +44,11 @@ Op Linux is de meldingsfunctie van de desktop nodig; macOS vraagt één keer of 
 
 Er verschijnt geen melding
 :   Controleer in de systeeminstellingen de toestemming voor Paxon en de modus «Niet storen».
+
+## Schermlezers {#screen-reader}
+
+::: since 4.0.4070
+Het venster en alle dialogen zijn met een schermlezer te lezen en te bedienen: op Linux via AT-SPI, op macOS met VoiceOver, op Windows
+via UI Automation, bijvoorbeeld met NVDA of Verteller. Zolang Paxon vooraan is, wordt nieuwe tekst van het getoonde kanaal voorgelezen,
+de monitor niet. In Paxon hoeft niets te worden ingeschakeld. In de browser werkt dit niet.
+:::

@@ -44,3 +44,11 @@ En Linux hace falta el gestor de notificaciones del escritorio; macOS pregunta u
 
 No aparece ninguna notificación
 :   Comprueba en los ajustes del sistema el permiso de Paxon y el modo «No molestar».
+
+## Lectores de pantalla {#screen-reader}
+
+::: since 4.0.4070
+La ventana y todos los diálogos se pueden leer y manejar con un lector de pantalla: mediante AT-SPI en Linux, con VoiceOver en macOS y
+mediante UI Automation en Windows, por ejemplo con NVDA o el Narrador. Mientras Paxon está en primer plano, se lee el texto nuevo del
+canal mostrado, pero no el monitor. En Paxon no hay que activar nada. En el navegador no funciona.
+:::

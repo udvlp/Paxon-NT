@@ -872,6 +872,7 @@ not-there = "Hier niet beschikbaar: Paxon op {} heeft deze functie niet. Daar mo
 not-here = "Hier niet beschikbaar: de actieve core op deze computer heeft deze functie niet. Hij hoort bij een andere Paxon dan dit venster."
 
 [form.files]
+browse-hint = "Map kiezen"
 title = "Bestanden"
 folders-group = "Mappen"
 receive-folder-label = "&Ontvangst"
@@ -1214,6 +1215,8 @@ signal-hint = "Stel het opnameniveau in het besturingssysteem zo in dat frames m
 name-label = "&Naam (optioneel, staat achter de status)"
 
 [form.sounds]
+browse-hint = "Geluidsbestand kiezen"
+play-hint = "Geluid afspelen"
 events-group = "Gebeurtenissen"
 event-label = "&Gebeurtenis"
 sound-group = "Geluid"

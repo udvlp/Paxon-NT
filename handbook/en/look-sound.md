@@ -44,3 +44,11 @@ Linux needs the notification daemon of the desktop; macOS asks once whether Paxo
 
 No notification appears
 :   Check the permission for Paxon and the mode »Do not disturb« in the system settings.
+
+## Screen readers {#screen-reader}
+
+::: since 4.0.4070
+The window and all dialogs can be read and operated with a screen reader: through AT-SPI on Linux, with VoiceOver on macOS, through
+UI Automation on Windows, for example with NVDA or Narrator. While Paxon is in front it reads out new text of the channel shown, but
+not the monitor. There is nothing to enable in Paxon. It does not work in the browser.
+:::

@@ -148,6 +148,7 @@ pub(super) fn paint_form(fonts: &Fonts, s: &mut Slot, f: &mut FormWindow, blink:
     if part.is_none() {
         s.interaction.render_into(&s.root, fonts.at(f.scale), image);
     }
+    let caret_only = part.is_some();
     let rows = part.map(|r| {
         // (a row more on each side: at 125 % a line of the form may begin within one)
         let row = |y: i32| y.max(0) as usize;
@@ -187,6 +188,15 @@ pub(super) fn paint_form(fonts: &Fonts, s: &mut Slot, f: &mut FormWindow, blink:
         let _ = f.window.request_ime_update(winit::window::ImeRequest::Update(data));
     }
     f.ime_area = area;
+    #[cfg(not(target_family = "wasm"))]
+    if !caret_only {
+        let place = f.place(s);
+        if let Some(a) = &mut f.access {
+            a.update(fonts, s, &place);
+        }
+    }
+    #[cfg(target_family = "wasm")]
+    let _ = caret_only;
 }
 
 #[cfg(test)]

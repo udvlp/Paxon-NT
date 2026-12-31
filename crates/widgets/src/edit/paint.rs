@@ -110,15 +110,31 @@ pub(crate) fn underline(
 /// The caret's rectangle in the coordinates of `area` (where the IME puts its candidate
 /// window).
 pub fn caret_rect(text: &str, st: &EditState, opts: &Options, m: &dyn Measure, area: Rect) -> Rect {
-    let lay = Layout::new(text, opts, m, wrap_width(area, opts));
-    let lh = lay.line_height;
-    let f = frame(area, opts, lh);
+    let at = text_at(text, st, opts, m, area);
+    let lay = &at.layout;
     let caret = st.caret.min(lay.len());
     let after_wrap = st.caret_after_wrap();
+    let row = lay.caret_line(caret, after_wrap) as i32;
+    let x = at.x + lay.caret_x(caret, after_wrap);
+    Rect::new(x, at.y + row * lay.line_height, 1, lay.line_height)
+}
+
+/// A text laid out where it is shown: the top left corner of its first line, which is above or
+/// left of the control when the text is scrolled.
+#[derive(Debug, Clone)]
+pub struct TextAt {
+    pub layout: std::rc::Rc<Layout>,
+    pub x: i32,
+    pub y: i32,
+}
+
+/// Where the text of an edit is, in the coordinates of `area`.
+pub fn text_at(text: &str, st: &EditState, opts: &Options, m: &dyn Measure, area: Rect) -> TextAt {
+    let lay = Layout::new(text, opts, m, wrap_width(area, opts));
+    let f = frame(area, opts, lay.line_height);
     let top = if opts.multiline { st.top.min(lay.lines.len() - 1) } else { 0 };
-    let row = lay.caret_line(caret, after_wrap) as i32 - top as i32;
-    let x = f.x0 - shown_scroll_x(st, &lay, &f) + lay.caret_x(caret, after_wrap);
-    Rect::new(x, f.y0 + row * lh, 1, lh)
+    let x = f.x0 - shown_scroll_x(st, &lay, &f);
+    TextAt { x, y: f.y0 - top as i32 * lay.line_height, layout: std::rc::Rc::new(lay) }
 }
 
 /// `scroll_x` kept within the text: a text set by the program may be shorter than the one the

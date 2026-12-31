@@ -26,7 +26,7 @@ es/install c0a9087a8e28dc57
 es/ipkiss 089e5d1bd4a94131
 es/kiss cb74ed52005508d1
 es/lan 142bb245221621ad
-es/look-sound 0433e515f8faf5f6
+es/look-sound 7f3ed62abfebacbb
 es/mailbox f4047926b8b8c399
 es/main-window 4336ae29e34588da
 es/manage-access 96ac2fc46fa715c3
@@ -94,7 +94,7 @@ fr/install c0a9087a8e28dc57
 fr/ipkiss 089e5d1bd4a94131
 fr/kiss cb74ed52005508d1
 fr/lan 142bb245221621ad
-fr/look-sound 0433e515f8faf5f6
+fr/look-sound 7f3ed62abfebacbb
 fr/mailbox f4047926b8b8c399
 fr/main-window 4336ae29e34588da
 fr/manage-access 96ac2fc46fa715c3
@@ -162,7 +162,7 @@ it/install c0a9087a8e28dc57
 it/ipkiss 089e5d1bd4a94131
 it/kiss cb74ed52005508d1
 it/lan 142bb245221621ad
-it/look-sound 0433e515f8faf5f6
+it/look-sound 7f3ed62abfebacbb
 it/mailbox f4047926b8b8c399
 it/main-window 4336ae29e34588da
 it/manage-access 96ac2fc46fa715c3
@@ -230,7 +230,7 @@ nl/install c0a9087a8e28dc57
 nl/ipkiss 089e5d1bd4a94131
 nl/kiss cb74ed52005508d1
 nl/lan 142bb245221621ad
-nl/look-sound 0433e515f8faf5f6
+nl/look-sound 7f3ed62abfebacbb
 nl/mailbox f4047926b8b8c399
 nl/main-window 4336ae29e34588da
 nl/manage-access 96ac2fc46fa715c3
@@ -298,7 +298,7 @@ pt/install c0a9087a8e28dc57
 pt/ipkiss 089e5d1bd4a94131
 pt/kiss cb74ed52005508d1
 pt/lan 142bb245221621ad
-pt/look-sound 0433e515f8faf5f6
+pt/look-sound 7f3ed62abfebacbb
 pt/mailbox f4047926b8b8c399
 pt/main-window 4336ae29e34588da
 pt/manage-access 96ac2fc46fa715c3

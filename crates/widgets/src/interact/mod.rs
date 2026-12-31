@@ -22,16 +22,16 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use dispatch::{
-    auto_select, control_key, control_text, control_wheel, dropdown_at, dropped_combo, edit_input,
+    auto_select, control_key, control_text, control_wheel, dropped_combo, edit_input,
     edit_input_with, forward_mouse, input_line, leave_all, repeats, updown_step,
 };
 use tree::{
     Accel, check_radio, console_hint, cycle, dialog_result, find_accel, find_shown, focus_list,
-    has_edit_menu, has_model, id_at, is_button, is_clickable, is_edit, is_radio, is_shown,
-    is_tab_stop, list_cell_hint, node, node_mut, path_of, tab_at, tab_order, takes_focus,
-    takes_text, toggle,
+    has_edit_menu, has_model, id_at, is_button, is_clickable, is_edit, is_radio, is_tab_stop,
+    list_cell_hint, node_mut, tab_at, tab_order, takes_text, toggle,
 };
 
+mod assist;
 mod dispatch;
 mod hints;
 mod render;
@@ -39,8 +39,12 @@ mod render;
 mod tests;
 mod tree;
 
+pub use dispatch::dropdown_at;
 pub use hints::{drop_path_at, drop_target_at, target_at};
-pub use tree::{Hit, HitPolicy, find_path, hit, hit_test, origin, tab_stops};
+pub use tree::{
+    Hit, HitPolicy, find_path, hit, hit_test, is_shown, node, origin, path_of, shown, tab_stops,
+    takes_focus,
+};
 
 /// Windows' default double-click time (`GetDoubleClickTime`) and size (`SM_CXDOUBLECLK`).
 const DOUBLE_CLICK: Duration = Duration::from_millis(500);

@@ -172,6 +172,15 @@ impl B {
         self.with(move |c| c.tab_order = Some(n))
     }
 
+    /// What it does, shown when the mouse rests on it; its name for screen readers if it has no
+    /// caption.
+    pub fn hint(self, text: String) -> B {
+        self.with(move |c| {
+            c.hint = text;
+            c.show_hint = Some(true);
+        })
+    }
+
     pub fn tab_stop(self, on: bool) -> B {
         self.with(move |c| c.tab_stop = Some(on))
     }

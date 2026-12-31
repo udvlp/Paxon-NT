@@ -24,6 +24,8 @@ use winit::window::{Window, WindowAttributes, WindowId};
 
 use paint::{new_surface, present};
 
+#[cfg(not(target_family = "wasm"))]
+mod access;
 mod drops;
 mod event_loop;
 mod forms;

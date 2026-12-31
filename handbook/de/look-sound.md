@@ -44,3 +44,11 @@ Unter Linux ist der Benachrichtigungsdienst des Desktops nötig; macOS fragt ein
 
 Es erscheint keine Benachrichtigung
 :   Prüfe in den Systemeinstellungen die Berechtigung für Paxon und den Modus »Nicht stören«.
+
+## Screenreader {#screen-reader}
+
+::: since 4.0.4070
+Das Fenster und alle Dialoge lassen sich mit einem Screenreader lesen und bedienen: unter Linux über AT-SPI, unter macOS über
+VoiceOver, unter Windows über UI Automation, zum Beispiel mit NVDA oder der Sprachausgabe. Solange Paxon vorn ist, liest er neuen Text
+des angezeigten Kanals vor, den Monitor nicht. Einzuschalten ist in Paxon nichts. Im Browser geht das nicht.
+:::

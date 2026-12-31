@@ -44,3 +44,11 @@ Sous Linux, un démon de notification est nécessaire sur le bureau ; macOS dem
 
 Aucune notification n’apparaît
 :   Vérifiez dans les réglages du système l’autorisation de Paxon et le mode « Ne pas déranger ».
+
+## Lecteurs d’écran {#screen-reader}
+
+::: since 4.0.4070
+La fenêtre et tous les dialogues peuvent être lus et utilisés avec un lecteur d’écran : par AT-SPI sous Linux, avec VoiceOver sous
+macOS, par UI Automation sous Windows, par exemple avec NVDA ou le Narrateur. Tant que Paxon est au premier plan, le nouveau texte du
+canal affiché est lu, mais pas le moniteur. Il n’y a rien à activer dans Paxon. Cela ne fonctionne pas dans le navigateur.
+:::

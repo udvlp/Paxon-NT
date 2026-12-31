@@ -41,6 +41,9 @@ pub(super) struct FormWindow {
     /// Files and text dragged from other programs (revoked first, while the window exists).
     #[cfg(windows)]
     _drop_target: Option<crate::ole_drop::Registration>,
+    /// Screen readers and the like (disconnected before the window goes).
+    #[cfg(not(target_family = "wasm"))]
+    pub(super) access: Option<super::access::Bridge>,
     pub(super) window: Rc<dyn Window>,
     pub(super) surface: Surface,
     /// The form's image, drawn anew into the same memory for every frame.
@@ -213,6 +216,35 @@ impl FormWindow {
         (at(p.x), at(p.y))
     }
 
+    /// The window got or lost the focus.
+    pub(super) fn set_focused(&mut self, on: bool) {
+        self.focused = on;
+        #[cfg(not(target_family = "wasm"))]
+        if let Some(a) = &mut self.access {
+            a.focused(on);
+        }
+    }
+
+    /// How the form `s` is in this window, its own.
+    #[cfg(not(target_family = "wasm"))]
+    pub(super) fn place(&self, s: &super::forms::Slot) -> crate::access::Place {
+        crate::access::Place {
+            scale: self.scale,
+            inset: self.scale.px(self.border),
+            dialog: s.owner.is_some(),
+            modal: s.modal,
+            focused: self.focused,
+        }
+    }
+
+    /// The window has moved or has another size.
+    pub(super) fn moved(&mut self) {
+        #[cfg(all(unix, not(target_os = "macos")))]
+        if let Some(a) = &mut self.access {
+            a.moved(&*self.window);
+        }
+    }
+
     /// Asks for the window to be drawn anew.
     pub(super) fn redraw(&mut self) {
         self.blink = false;
@@ -283,8 +315,11 @@ pub(super) struct Host<'f, H> {
     /// colours stay as `color::set_dark` left them and the frames follow the system.
     pub(super) appearance: Option<Appearance>,
     /// Wakes the event loop from other threads.
-    #[cfg(all(unix, not(target_os = "macos")))]
+    #[cfg(not(target_family = "wasm"))]
     pub(super) proxy: winit::event_loop::EventLoopProxy,
+    /// What screen readers and the like have asked for.
+    #[cfg(not(target_family = "wasm"))]
+    pub(super) asks: super::access::Asks,
 }
 
 impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
@@ -389,6 +424,8 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
             !cfg!(windows) && unframed && fw.border != Border::None && state == WindowState::Normal
         });
         enable_ime(&*window);
+        #[cfg(not(target_family = "wasm"))]
+        let access = super::access::Bridge::new(&*window, id, &self.asks, &self.proxy);
         window.set_visible(true);
         let (normal, placed) = normal_rect(&*window, None, false);
         match state {
@@ -410,6 +447,8 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
             FormWindow {
                 #[cfg(windows)]
                 _drop_target: hwnd(&*window).and_then(crate::ole_drop::register),
+                #[cfg(not(target_family = "wasm"))]
+                access,
                 window,
                 surface,
                 frame: crate::bitmap::Bitmap::new(0, 0, crate::color::Rgb(0)),
@@ -1196,7 +1235,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
             | WindowEvent::KeyboardInput { .. }
             | WindowEvent::Ime(_) => {}
             WindowEvent::Focused(true) => {
-                f.focused = true;
+                f.set_focused(true);
                 self.focus_blocker(blocker);
             }
             _ => return false,

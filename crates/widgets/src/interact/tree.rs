@@ -48,7 +48,7 @@ pub(super) fn takes_text(k: &Kind) -> bool {
 }
 
 /// Controls that take the focus when clicked or tabbed to (arrow buttons do not).
-pub(super) fn takes_focus(k: &Kind) -> bool {
+pub fn takes_focus(k: &Kind) -> bool {
     matches!(k.class(), Class::Clickable | Class::Model | Class::Tabs)
 }
 
@@ -103,7 +103,8 @@ pub(super) fn check_radio(root: &mut Control, path: &[usize]) -> Vec<Event> {
 
 // Tree, hit testing and tab order ----------------------------------------------------------------
 
-pub(super) fn node<'a>(root: &'a Control, path: &[usize]) -> Option<&'a Control> {
+/// The control at `path`.
+pub fn node<'a>(root: &'a Control, path: &[usize]) -> Option<&'a Control> {
     path.iter().try_fold(root, |c, &i| c.children.get(i))
 }
 
@@ -112,7 +113,7 @@ pub(super) fn node_mut<'a>(root: &'a mut Control, path: &[usize]) -> Option<&'a 
 }
 
 /// The path of the control `id`, if it is in the tree.
-pub(super) fn path_of(root: &Control, id: Option<ControlId>) -> Option<Path> {
+pub fn path_of(root: &Control, id: Option<ControlId>) -> Option<Path> {
     fn walk(c: &Control, id: ControlId, path: &mut Path) -> bool {
         if c.id() == id {
             return true;
@@ -173,7 +174,7 @@ pub fn origin(root: &Control, path: &[usize]) -> (i32, i32) {
 }
 
 /// The children on screen: the visible ones; of a tab control or stack the page shown.
-fn shown(c: &Control) -> Vec<usize> {
+pub fn shown(c: &Control) -> Vec<usize> {
     if matches!(c.kind, Kind::Tabs(_)) {
         return c.active_page().into_iter().collect();
     }
@@ -185,7 +186,7 @@ fn shown(c: &Control) -> Vec<usize> {
 }
 
 /// Whether every control on the path is shown and enabled.
-pub(super) fn is_shown(root: &Control, path: &[usize]) -> bool {
+pub fn is_shown(root: &Control, path: &[usize]) -> bool {
     let mut c = root;
     for &i in path {
         if !shown(c).contains(&i) {

@@ -386,12 +386,14 @@ pub struct Console {
     /// Text typed while it has the focus goes to the form's shown input line, which takes the
     /// focus, so that typing never ends up in the console.
     pub typing_to_input: bool,
+    /// Screen readers read out what is written into it while its window has the focus.
+    pub read_out: bool,
 }
 
 impl Console {
     /// An empty console of `cols` × `rows` without text.
     pub fn new(cols: usize, rows: usize) -> Console {
-        Console { cols, rows, buffer: None, hints: false, typing_to_input: false }
+        Console { cols, rows, buffer: None, hints: false, typing_to_input: false, read_out: false }
     }
 }
 
