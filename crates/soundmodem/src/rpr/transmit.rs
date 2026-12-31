@@ -27,13 +27,15 @@ const LEAD: std::ops::Range<usize> = 8..60;
 const EDGE: usize = 3;
 
 /// The highest level of the sum of the carriers, in terms of its mean one: what is above is cut,
-/// and the filter after it takes away what that adds beside the signal, as often as said.
-const CUT: f32 = 1.75;
-const CUTS: usize = 3;
+/// and the filter after it takes away what that adds beside the signal, as often as said. At the
+/// same peak power most packets come through with this level (`rpr.md`): with a lower one the
+/// distortion costs R600 more than the mean power brings.
+const CUT: f32 = 1.1;
+const CUTS: usize = 8;
 /// How far the peaks come up again with the filter.
-const REGROWTH: f32 = 1.12;
-/// The filter after the cutting: cutoff in Hz, taps.
-const CUT_FILTER: (f32, usize) = (290.0, 121);
+const REGROWTH: f32 = 1.06;
+/// The filter after the cutting: cutoff in Hz, taps. The outer carriers reach to 240 Hz.
+const CUT_FILTER: (f32, usize) = (265.0, 181);
 
 /// The phases of the carriers in a symbol, in eighths of a turn; None: no signal.
 type Symbol = Option<[u8; CARRIERS]>;

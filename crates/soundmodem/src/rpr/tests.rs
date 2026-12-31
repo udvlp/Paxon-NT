@@ -341,7 +341,7 @@ fn level_and_band() {
             let mean = (samples.iter().map(|x| x * x).sum::<f32>() / samples.len() as f32).sqrt();
             println!("{mode:?}: peak {peak}, mean {mean}, {cut} cut of {}", samples.len());
             assert!((0.4..=0.5).contains(&peak), "{peak}");
-            assert!(mean > 0.15 && cut * 2000 < samples.len(), "{mean} {cut}");
+            assert!(mean > 0.22 && cut * 2000 < samples.len(), "{mean} {cut}");
         }
         // the power by frequency, in steps of 10 Hz
         let power = |f: f64| {
@@ -361,7 +361,7 @@ fn level_and_band() {
         };
         let band = |from: u32, to: u32| (from..to).step_by(5).map(|f| power(f.into())).sum::<f64>();
         let inside = band(1250, 1750);
-        let outside = [band(900, 1200), band(1800, 2100)];
+        let outside = [band(900, 1225), band(1775, 2100)];
         println!("{mode:?}: outside {:?} dB", outside.map(|p| 10.0 * (p / inside).log10()));
         assert!(outside.iter().all(|p| p / inside < 1e-4), "{mode:?}");
     }
@@ -388,6 +388,18 @@ fn how_fast() {
     let start = std::time::Instant::now();
     d.process(&noise, |_| {});
     println!("{:.0} x real time", 30.0 / start.elapsed().as_secs_f64());
+}
+
+/// The highest power of the envelope to the mean one, in dB: the mean of 40 packets.
+fn peak_power(mode: Mode) -> f32 {
+    let m = Modulator::new(mode, FS);
+    let of = |i| {
+        let x = m.transmission(&[frame(i, 150)], DELAY, Duration::ZERO);
+        let mean = x.iter().map(|x| x * x).sum::<f32>() / x.len() as f32;
+        let peak = analytic(&x).iter().map(|z| z.abs()).fold(0.0, f32::max);
+        10.0 * (peak * peak / 2.0 / mean).log10()
+    };
+    (0..40).map(of).sum::<f32>() / 40.0
 }
 
 /// The figures by signal to noise as `rpr.md` has them: 1000 packets each with 150 bytes of text.
@@ -428,6 +440,9 @@ fn figures() {
             });
         }
     });
+    for mode in MODES {
+        println!("{mode:?}: peak power {:.1} dB above the mean one", peak_power(mode));
+    }
     println!("| Speed | Channel | SNR in dB | Lost in % | Quality | R600 recommended in % |");
     for ((mode, fading, snr), (n, quality, fast)) in
         points.iter().zip(sums.into_inner().expect("sums"))

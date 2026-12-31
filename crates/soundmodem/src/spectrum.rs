@@ -193,7 +193,7 @@ mod tests {
         }
         for edge in [from, to] {
             let near = l[edge - 3..=edge + 3].iter().max().unwrap();
-            assert!(near + 30 > strongest, "{edge}: {near}, {strongest}");
+            assert!(strongest - near < 30, "{edge}: {near}, {strongest}");
         }
     }
 

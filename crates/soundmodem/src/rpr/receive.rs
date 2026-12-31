@@ -78,7 +78,7 @@ const CLEAN: f32 = 0.97;
 /// With steps so regular the fast speed comes through with something in reserve: in noise from
 /// about -1.5 dB on, 1.5 dB more than it needs. With fading at 0 dB, where it is no gain yet,
 /// this recommends it after a third of the packets, at 3 dB after nearly all (`rpr.md`).
-const FAST: f32 = 0.895;
+const FAST: f32 = 0.88;
 
 /// Brings the samples of the sound card down to 0 Hz and [`RATE`].
 #[derive(Debug, Clone)]

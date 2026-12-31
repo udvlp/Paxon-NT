@@ -95,7 +95,7 @@ Paxon zeigt, was es an die Soundkarte gibt, nicht das Signal des Senders. Bei **
 ::: since 4.0.4070
 Robust Packet (RPR) von SCS überträgt AX.25 auf Kurzwelle in Paketen mit eigener Fehlerkorrektur: acht Träger mit je 50 Bd zwischen 1290 und
 1710 Hz, Faltungscode und Interleaver über das ganze Paket. Paxon dekodiert schwache Pakete iterativ (Turbo) und verfolgt dabei die Phase
-jedes Trägers über alle Symbole. Bei Rauschen genügen so etwa −7,5 dB Störabstand (in 3 kHz) für R300 und −3 dB für R600. Layer 2 bleibt
+jedes Trägers über alle Symbole. Bei Rauschen genügen so etwa −7,5 dB Störabstand (in 3 kHz) für R300 und −2,5 dB für R600. Layer 2 bleibt
 AX.25.
 
 | **Betriebsart** | Netto | Baken, APRS und andere UI-Frames |

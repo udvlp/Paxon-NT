@@ -97,7 +97,7 @@ sigue en su lugar la grabación.
 Robust Packet (RPR) de SCS transmite AX.25 en HF en paquetes con corrección de errores propia: ocho portadoras de 50 Bd cada una entre 1290 y
 1710 Hz, código convolucional y entrelazado sobre todo el paquete. Paxon decodifica los paquetes débiles de forma iterativa (turbo) y sigue
 la fase de cada portadora a lo largo de todos los símbolos. Así, con ruido basta una relación señal/ruido de unos −7,5 dB (en 3 kHz) para
-R300 y de −3 dB para R600. La capa 2 sigue siendo AX.25.
+R300 y de −2,5 dB para R600. La capa 2 sigue siendo AX.25.
 
 | **Modo** | Neto | Balizas, APRS y otras tramas UI |
 |---|---|---|

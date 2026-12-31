@@ -15,7 +15,7 @@ How many packets are lost by signal to noise ratio, before and after the iterati
 - The receiver finds time and frequency by itself. It is off by a random 100 Hz at most.
 - All of it is reckoned at a sample rate of 8 kHz, nothing was sent on the air.
 
-The figures "after" are those of the test `figures`:
+The figures "after" are of 4.0.4071. The test `figures` makes them for the program as it is:
 
 ```
 cargo test -p soundmodem --release -- --ignored --nocapture rpr::tests::figures
@@ -66,6 +66,44 @@ R600 at -4.1 instead of -1.6 dB. Per bit of the packets that is an Eb/N0 of 2.4 
 | 9 | | | 1.8 % | 1.8 % |
 | 12 | | | 0.1 % | 0.1 % |
 
+## Peak power: the transmitter cuts harder
+
+The tables above are of the transmitter of 4.0.4071 and refer to the mean power. A transmitter is
+limited by its peak power (PEP), so what counts on the air is the SNR at the peak power: that above
+plus the crest factor, the highest power of the envelope of the complex baseband to its mean one.
+The transmitter cuts the peaks of the envelope and filters what that adds beside the signal, in
+turns (`CUT`, `CUTS`, `CUT_FILTER` in `src/rpr/transmit.rs`). After 4.0.4071 it went from 3 turns at
+1.75 times the mean level (filter 290 Hz, 121 taps) to 8 at 1.1 times (265 Hz, 181 taps):
+
+| | not cut | 4.0.4071 | now |
+|---|---|---|---|
+| Crest factor, R300 / R600 | 9.5 / 8.7 dB | 5.8 / 5.9 dB | 3.5 / 3.6 dB |
+| Power beyond 250 Hz from the middle | | -35 dB | -38 dB |
+| Half of the R300 packets lost, SNR at the mean power | -9.3 dB | -9.3 dB | -8.9 dB |
+| Half of the R300 packets lost, SNR at the peak power | 0.2 dB | -3.5 dB | -5.4 dB |
+| Half of the R600 packets lost, SNR at the mean power | -4.2 dB | -4.1 dB | -3.3 dB |
+| Half of the R600 packets lost, SNR at the peak power | 4.5 dB | 1.7 dB | 0.3 dB |
+
+Cut lower (0.85), R600 loses more by the distortion than the mean power brings. With fading at the
+same peak power the losses go down as well: R600 at 9 dB from 38 to 25 %. The decoder of 4.0.4070
+gains too: at -1 dB it loses 0.3 instead of 44 % of the R300 packets. Other programs and modems have
+not been tried. The mean power goes up by 2.3 dB at the same level.
+
+Packets lost with this transmitter, SNR at the mean power (test `figures`):
+
+| Noise, SNR in dB | -9.5 | -9.0 | -8.5 | -8.0 | -7.5 | -7.0 |
+|---|---|---|---|---|---|---|
+| R300 | 95.9 % | 56.2 % | 14.5 % | 4.6 % | 1.4 % | 0.2 % |
+
+| Noise, SNR in dB | -4.0 | -3.5 | -3.0 | -2.5 | -2.0 | -1.5 |
+|---|---|---|---|---|---|---|
+| R600 | 99.0 % | 69.4 % | 18.4 % | 2.2 % | 0.1 % | 0.0 % |
+
+| Fading, SNR in dB | -9 | -6 | -3 | 0 | 3 | 6 | 9 | 12 |
+|---|---|---|---|---|---|---|---|---|
+| R300 | 97.9 % | 46.3 % | 10.2 % | 1.3 % | 0.3 % | 0.2 % | | |
+| R600 | | | 96.9 % | 80.7 % | 50.1 % | 22.1 % | 3.6 % | 0.3 % |
+
 ## R600 recommended
 
 Every packet recommends to the other station the speed for its answers, by how regular the phase
@@ -81,9 +119,13 @@ steps were (`FAST` in `src/rpr/receive.rs`). With the iterative decoder the limi
 | Fading | 3 | 72 % | 97 % |
 | Fading | 6 | 100 % | 100 % |
 
-(After packets with R300, 300 packets per value.) A lower limit would follow the whole gain in noise,
+(After packets with R300, 300 packets per value, with the transmitter of 4.0.4071.) A lower limit would follow the whole gain in noise,
 but recommend R600 more often with fading at 0 dB, where 72 % of its packets are lost: they are 2.7
 times shorter, so that both speeds carry about as much there with 0.895.
+
+The distortion of the harder cutting makes the steps less regular, so the limit went on to 0.88. After
+R300 packets of the new transmitter that recommends R600 in noise at -2 dB in 3 %, at -1.5 dB in 74 %
+and at -1 dB in 99 % of the cases, with fading at 0 dB in 28 % and at 3 dB in 97 %.
 
 ## Wrong packets and noise
 
