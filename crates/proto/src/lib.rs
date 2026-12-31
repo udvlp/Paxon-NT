@@ -10,7 +10,9 @@
 //! 3. Noise `NNpsk0` with that key ([`noise`]); the prolog binds both preludes and the key name.
 //! 4. [`Hello`] both ways (encrypted), the client first.
 //! 5. [`ToCore`] and [`ToClient`] messages, each in pieces: one Noise message each, its plain
-//!    text a flag (last piece or not) and up to [`stream::PIECE_DATA`] bytes.
+//!    text a flag (last piece or not) and up to [`stream::PIECE_DATA`] bytes. From
+//!    [`DEFLATE_FROM`] bytes on a message is deflated where the other side's [`Hello`] says that
+//!    it reads that.
 //!
 //! Apart from that, from the first version on and never changed: the emergency brake
 //! ([`brake`]), with which a program ends its local core whatever version that speaks, and the
@@ -23,6 +25,7 @@
 pub mod address;
 pub mod brake;
 pub mod client;
+mod deflate;
 mod error;
 mod message;
 pub mod noise;
@@ -33,6 +36,7 @@ pub mod wire;
 pub mod ws;
 
 pub use address::{DEFAULT_PORT, with_port};
+pub use deflate::DEFLATE_FROM;
 pub use error::Error;
 pub use message::{Hello, ToClient, ToCore, decode, encode, try_encode};
 pub use noise::Key;

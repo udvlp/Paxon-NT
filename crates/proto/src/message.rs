@@ -21,6 +21,10 @@ pub struct Hello {
     /// is due (K-2).
     #[serde(default)]
     pub protocol: u16,
+    /// This side reads deflated messages ([`crate::stream::LAST_DEFLATED`]; from 4.0.4070, beyond
+    /// protocol version 2), set by [`crate::stream`].
+    #[serde(default)]
+    pub deflate: bool,
 }
 
 impl Hello {

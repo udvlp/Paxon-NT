@@ -4,8 +4,11 @@
 
 use serde::Serialize;
 
+use crate::deflate::{deflate, inflate};
 use crate::noise::{Initiator, NOISE_MAX, Opener, PIECE, Sealer};
-use crate::stream::{LAST, MAX_HANDSHAKE, MAX_KEY_NAME, MAX_MESSAGE, MORE, PIECE_DATA, prolog};
+use crate::stream::{
+    LAST, LAST_DEFLATED, MAX_HANDSHAKE, MAX_KEY_NAME, MAX_MESSAGE, MORE, PIECE_DATA, prolog,
+};
 use crate::{Error, Hello, Key, PRELUDE_LEN, Prelude, Role, try_encode};
 
 /// What a client waits for.
@@ -98,20 +101,22 @@ impl Handshake {
             }
             State::Answer { initiator, version } => {
                 let session = initiator.finish(message)?;
-                let mut packer = Packer(session.sealer);
+                let mut packer = Packer::new(session.sealer);
                 let unpacker = Unpacker::new(session.opener);
-                let hello = Hello { protocol: self.mine.version, ..self.hello.clone() };
+                let hello =
+                    Hello { protocol: self.mine.version, deflate: true, ..self.hello.clone() };
                 let out = packer.pack(&hello.write()?)?;
                 self.state = State::Hello { packer, unpacker, version };
                 Ok(Progress::Send(out))
             }
-            State::Hello { packer, mut unpacker, version } => match unpacker.take(message)? {
+            State::Hello { mut packer, mut unpacker, version } => match unpacker.take(message)? {
                 None => {
                     self.state = State::Hello { packer, unpacker, version };
                     Ok(Progress::More)
                 }
                 Some(m) => {
                     let hello = Hello::read(&m)?;
+                    packer.deflate = hello.deflate;
                     Ok(Progress::Done(Box::new(Greeted { packer, unpacker, hello, version })))
                 }
             },
@@ -165,9 +170,17 @@ pub(crate) fn closed(e: &std::io::Error) -> bool {
 }
 
 /// Makes messages into sealed pieces, each a message of the transport.
-pub struct Packer(pub(crate) Sealer);
+pub struct Packer {
+    sealer: Sealer,
+    /// The other side reads deflated messages, as its [`Hello`] says.
+    pub(crate) deflate: bool,
+}
 
 impl Packer {
+    pub(crate) fn new(sealer: Sealer) -> Packer {
+        Packer { sealer, deflate: false }
+    }
+
     /// The pieces of `message` (CBOR).
     pub fn pack_message<T: Serialize>(&mut self, message: &T) -> Result<Vec<Vec<u8>>, Error> {
         self.pack(&try_encode(message)?)
@@ -192,17 +205,20 @@ impl Packer {
         if plain.len() > MAX_MESSAGE {
             return Err(Error::Encode(format!("{} bytes", plain.len())));
         }
+        let deflated = if self.deflate { deflate(plain) } else { None };
+        let last = if deflated.is_some() { LAST_DEFLATED } else { LAST };
+        let plain = deflated.as_deref().unwrap_or(plain);
         let mut piece = Vec::with_capacity(PIECE.min(plain.len() + 1));
         let mut pieces = plain.chunks(PIECE_DATA).peekable();
         // an empty message is one piece without data
         if pieces.peek().is_none() {
-            return write(self.0.seal(&[LAST])?);
+            return write(self.sealer.seal(&[LAST])?);
         }
         while let Some(p) = pieces.next() {
             piece.clear();
-            piece.push(if pieces.peek().is_some() { MORE } else { LAST });
+            piece.push(if pieces.peek().is_some() { MORE } else { last });
             piece.extend_from_slice(p);
-            write(self.0.seal(&piece)?)?;
+            write(self.sealer.seal(&piece)?)?;
         }
         Ok(())
     }
@@ -230,6 +246,7 @@ impl Unpacker {
         self.message.extend_from_slice(data);
         match flag {
             LAST => Ok(Some(std::mem::take(&mut self.message))),
+            LAST_DEFLATED => inflate(&std::mem::take(&mut self.message)).map(Some),
             MORE => Ok(None),
             _ => Err(Error::Crypto),
         }

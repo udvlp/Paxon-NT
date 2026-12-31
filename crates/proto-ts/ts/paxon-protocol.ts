@@ -42,6 +42,8 @@ export const MAX_MESSAGE = 16777216;
 /** The first byte of a piece's plain text: more pieces follow, or this is the last one. */
 export const MORE = 0;
 export const LAST = 1;
+/** As `LAST`, and the message is deflated (raw deflate, RFC 1951). */
+export const LAST_DEFLATED = 2;
 /** The bytes of a message in one piece. */
 export const PIECE_DATA = 65518;
 /**
@@ -86,6 +88,11 @@ export interface Hello {
 	 * is due (K-2).
 	 */
 	protocol?: number;
+	/**
+	 * This side reads deflated messages (`stream::LAST_DEFLATED`; from 4.0.4070, beyond
+	 * protocol version 2), set by `stream`.
+	 */
+	deflate?: boolean;
 }
 
 /** From a client to the core. */

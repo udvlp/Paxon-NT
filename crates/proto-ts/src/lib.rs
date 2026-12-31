@@ -95,6 +95,7 @@ pub fn protocol() -> Result<Generated, String> {
         n("MAX_MESSAGE", proto::stream::MAX_MESSAGE, "proto::stream", "MAX_MESSAGE"),
         n("MORE", proto::stream::MORE.into(), "proto::stream", "MORE"),
         n("LAST", proto::stream::LAST.into(), "proto::stream", "LAST"),
+        n("LAST_DEFLATED", proto::stream::LAST_DEFLATED.into(), "proto::stream", "LAST_DEFLATED"),
         n("PIECE_DATA", proto::stream::PIECE_DATA, "proto::stream", "PIECE_DATA"),
         n("DEFAULT_PORT", proto::DEFAULT_PORT.into(), "proto::address", "DEFAULT_PORT"),
         Const {

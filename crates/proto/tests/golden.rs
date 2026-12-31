@@ -31,6 +31,7 @@ fn hello() -> Hello {
         name: "shack".into(),
         knows: vec!["Snapshot".into()],
         protocol: 2,
+        deflate: true,
     }
 }
 

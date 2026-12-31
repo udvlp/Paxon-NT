@@ -3183,6 +3183,7 @@ dependencies = [
  "ciborium",
  "data-encoding",
  "getrandom 0.4.4",
+ "miniz_oxide 0.9.1",
  "serde",
  "sha1",
  "snow",

@@ -62,6 +62,9 @@ neueste zuerst, wie in den (englischen) Release-Notizen auf GitHub
   Eine Markierung endet auch, wenn die Maustaste über einer Leiste losgelassen wird. Felder, die
   gesperrt werden, während sie den Fokus haben, nehmen keine Eingaben mehr an. Unter Linux bleibt in
   einem Dialog kopierter Text nach dessen Schließen erhalten.
+- Fenster und Core komprimieren längere Nachrichten, bevor sie sie verschlüsseln: Über ein Relay
+  ist der Text der Konsolen nach dem Verbinden schneller da. Beide brauchen diese Version, mit
+  einer älteren geht alles wie bisher.
 
 ## Paxon NT 4.0.4069 (Build 4069, 2026-12-30)
 

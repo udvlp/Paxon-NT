@@ -8,7 +8,9 @@
 //! handshake. A message of the protocol ([`Hello`], [`ToCore`](crate::ToCore),
 //! [`ToClient`](crate::ToClient)) goes in pieces of at most [`PIECE_DATA`] bytes, each sealed
 //! as one Noise message whose plain text starts with [`MORE`] or, in its last piece, [`LAST`]:
-//! the end of a message is authenticated (K-6).
+//! the end of a message is authenticated (K-6). The last piece of a message that was deflated
+//! before it was cut into pieces starts with [`LAST_DEFLATED`] instead; only a side whose
+//! [`Hello`] says so gets one.
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -31,6 +33,8 @@ pub const MAX_MESSAGE: usize = 16 << 20;
 /// The first byte of a piece's plain text: more pieces follow, or this is the last one.
 pub const MORE: u8 = 0;
 pub const LAST: u8 = 1;
+/// As [`LAST`], and the message is deflated (raw deflate, RFC 1951).
+pub const LAST_DEFLATED: u8 = 2;
 /// The bytes of a message in one piece.
 pub const PIECE_DATA: usize = PIECE - 1;
 
@@ -240,10 +244,12 @@ pub fn accept<R: ReadMessage, W: WriteMessage>(
     let first = read_short(&mut reader, MAX_HANDSHAKE)?;
     let (session, answer) = noise::respond(&key, &prolog(&theirs, &mine, &key_name), &first)?;
     writer.write_message(&answer)?;
-    let mut sender = Sender { writer, packer: Packer(session.sealer) };
+    let mut sender = Sender { writer, packer: Packer::new(session.sealer) };
     let mut receiver = Receiver { reader, unpacker: Unpacker::new(session.opener) };
     let theirs = Hello::read(&receiver.receive_bytes()?)?;
-    sender.send_bytes(&Hello { protocol: VERSION, ..hello.clone() }.write()?)?;
+    let mine = Hello { protocol: VERSION, deflate: true, ..hello.clone() };
+    sender.send_bytes(&mine.write()?)?;
+    sender.packer.deflate = theirs.deflate;
     let connected = Connected { sender, receiver, hello: theirs, version };
     Ok(Incoming::Client(Accepted { connected, role: client.role, key_name }))
 }
@@ -314,7 +320,7 @@ mod tests {
     type TcpAccepted = Accepted<WsReader<TcpStream>, WsWriter<TcpStream>>;
 
     fn hello(name: &str) -> Hello {
-        Hello { program: "4.0.4034".into(), name: name.into(), knows: vec![], protocol: 0 }
+        Hello { program: "4.0.4034".into(), name: name.into(), ..Hello::default() }
     }
 
     /// A core's WebSocket on a port of its own (`then` with it in a thread) and a client's.
@@ -439,6 +445,57 @@ mod tests {
         writer.join().unwrap();
     }
 
+    /// The transport's messages in memory.
+    #[derive(Default)]
+    struct Out(Vec<Vec<u8>>);
+    impl WriteMessage for Out {
+        fn write_message(&mut self, m: &[u8]) -> Result<(), Error> {
+            self.0.push(m.to_vec());
+            Ok(())
+        }
+    }
+    struct In(std::collections::VecDeque<Vec<u8>>);
+    impl ReadMessage for In {
+        fn read_message(&mut self, _: usize) -> Result<Vec<u8>, Error> {
+            self.0.pop_front().ok_or(Error::Io(std::io::ErrorKind::UnexpectedEof.into()))
+        }
+    }
+
+    /// Both sides say in their Hello that they read deflated messages; a peer that does not say
+    /// so (an older one) gets none.
+    #[test]
+    fn long_messages_are_deflated_for_a_side_that_reads_them() {
+        let (core, client) = run(VERSION, Role::Desktop, ("laptop", Key::from_bytes([1; 32])));
+        let (core, client) = (core.unwrap().connected, client.unwrap());
+        assert!(core.hello.deflate && client.hello.deflate);
+        assert!(core.sender.packer.deflate && client.sender.packer.deflate);
+
+        #[derive(Serialize)]
+        struct Older {
+            program: String,
+            name: String,
+        }
+        let older = Older { program: "4.0.4069".into(), name: "pc".into() };
+        assert!(!Hello::read(&try_encode(&older).unwrap()).unwrap().deflate);
+
+        let long = ToClient::Event { seq: 1, event: "a page of the journal ".repeat(10_000) };
+        for (deflate, pieces) in [(false, 4), (true, 1)] {
+            let key = Key::from_bytes([5; 32]);
+            let (i, first) = Initiator::start(&key, b"p").unwrap();
+            let (core, answer) = noise::respond(&key, b"p", &first).unwrap();
+            let client = i.finish(&answer).unwrap();
+            let mut s = Sender { writer: Out::default(), packer: Packer::new(core.sealer) };
+            s.packer.deflate = deflate;
+            s.send(&long).unwrap();
+            s.send(&ToClient::<String>::Heartbeat).unwrap();
+            assert_eq!(s.writer.0.len(), pieces + 1);
+            let unpacker = Unpacker::new(client.opener);
+            let mut r = Receiver { reader: In(s.writer.0.into()), unpacker };
+            assert_eq!(r.receive::<ToClient<String>>().unwrap(), long);
+            assert_eq!(r.receive::<ToClient<String>>().unwrap(), ToClient::Heartbeat);
+        }
+    }
+
     /// The end of a message is sealed with it: pieces put together otherwise do not open
     /// (K-6).
     #[test]
@@ -448,20 +505,7 @@ mod tests {
         let (core, answer) = noise::respond(&key, b"p", &first).unwrap();
         let client = i.finish(&answer).unwrap();
         // the pieces of two messages, as a writer would send them
-        struct Out(Vec<Vec<u8>>);
-        impl WriteMessage for Out {
-            fn write_message(&mut self, m: &[u8]) -> Result<(), Error> {
-                self.0.push(m.to_vec());
-                Ok(())
-            }
-        }
-        struct In(std::collections::VecDeque<Vec<u8>>);
-        impl ReadMessage for In {
-            fn read_message(&mut self, _: usize) -> Result<Vec<u8>, Error> {
-                self.0.pop_front().ok_or(Error::Io(std::io::ErrorKind::UnexpectedEof.into()))
-            }
-        }
-        let mut s = Sender { writer: Out(Vec::new()), packer: Packer(client.sealer) };
+        let mut s = Sender { writer: Out(Vec::new()), packer: Packer::new(client.sealer) };
         // (CBOR: three bytes before a text of this length)
         s.send(&"a".repeat(PIECE_DATA - 3)).unwrap();
         s.send(&"b".to_string()).unwrap();
