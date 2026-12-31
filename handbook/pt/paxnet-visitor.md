@@ -7,7 +7,7 @@ Ligue-se ao node como a qualquer estação. Ele identifica-se com a versão, a s
 ![Um utilizador no prompt do PaxNet, a seguir para DB0DEF](scene:paxnet-prompt)
 
 Os comandos podem ser abreviados; maiúsculas e minúsculas são equivalentes. Em caso de ambiguidade vale: `C` = `CONNECT`, `D` =
-`DESTINATIONS`, `M` = `MYCALL`, `S` = `STAT`. Uma linha vazia faz voltar o prompt.
+`DESTINATIONS`, `M` = `MAILBOX`, `MY` = `MYCALL`, `MH` = `MHEARD`, `S` = `STAT`. Uma linha vazia faz voltar o prompt.
 
 ::: since 4.0.4070
 O prompt, o [convers](page:convers) e a [BBS](page:paxnet-mailbox) respondem da mesma forma:
@@ -155,7 +155,7 @@ O node só explica os comandos do sysop depois do início de sessão.
 ::: since 4.0.4069
 | Comando | Saída |
 |---|---|
-| `MAIL` | leva à [BBS](page:paxnet-mailbox) do node, tal como `BBS` |
+| `MAILBOX` | leva à [BBS](page:paxnet-mailbox) do node, tal como `BBS` |
 
 Se estiver desligada, o node responde `*** unknown command`.
 :::

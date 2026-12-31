@@ -5,7 +5,7 @@ textes sont en anglais. Une autre BBS peut aussi être [rattachée](page:paxnet-
 
 ## Accès {#enter}
 
-`MAIL` à l’invite du nœud mène à la BBS, `BBS` également. Si elle a son propre SSID, une connexion vers celui-ci suffit, à l’invite `C -7`.
+`MAILBOX` à l’invite du nœud mène à la BBS, en abrégé `M` ou `MAIL`, `BBS` également. Si elle a son propre SSID, une connexion vers celui-ci suffit, à l’invite `C -7`.
 
 ```
 =>mail

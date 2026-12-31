@@ -5,7 +5,7 @@ en inglés. También se puede [conectar](page:paxnet-local) otra BBS, incluso ad
 
 ## Acceso {#enter}
 
-`MAIL` en el prompt del nodo lleva a la BBS, y `BBS` también. Si tiene un SSID propio, basta con conectar a él, en el prompt `C -7`.
+`MAILBOX` en el prompt del nodo lleva a la BBS, abreviado `M` o `MAIL`, y `BBS` también. Si tiene un SSID propio, basta con conectar a él, en el prompt `C -7`.
 
 ```
 =>mail

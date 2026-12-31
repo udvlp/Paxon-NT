@@ -5,7 +5,7 @@ teksten zijn Engels. Een andere mailbox kun je eveneens [aansluiten](page:paxnet
 
 ## Toegang {#enter}
 
-`MAIL` aan de prompt van de node leidt naar de mailbox, `BBS` ook. Heeft ze een eigen SSID, dan volstaat een connect daarheen, aan de prompt
+`MAILBOX` aan de prompt van de node leidt naar de mailbox, kort `M` of `MAIL`, `BBS` ook. Heeft ze een eigen SSID, dan volstaat een connect daarheen, aan de prompt
 `C -7`.
 
 ```

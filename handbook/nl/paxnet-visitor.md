@@ -7,7 +7,7 @@ Connect de node zoals elk station. Hij meldt zich met versie, begroeting en de p
 ![Een gebruiker aan de prompt van PaxNet, verder naar DB0DEF](scene:paxnet-prompt)
 
 Commando’s kun je afkorten, hoofdletters en kleine letters maken niet uit. Bij meer mogelijkheden geldt: `C` = `CONNECT`, `D` =
-`DESTINATIONS`, `M` = `MYCALL`, `S` = `STAT`. Een lege regel brengt de prompt terug.
+`DESTINATIONS`, `M` = `MAILBOX`, `MY` = `MYCALL`, `MH` = `MHEARD`, `S` = `STAT`. Een lege regel brengt de prompt terug.
 
 ::: since 4.0.4070
 De prompt, de [convers](page:convers) en de [mailbox](page:paxnet-mailbox) antwoorden in dezelfde vorm:
@@ -155,7 +155,7 @@ verstoort.
 ::: since 4.0.4069
 | Commando | Uitvoer |
 |---|---|
-| `MAIL` | leidt naar de [mailbox](page:paxnet-mailbox) van de node, net als `BBS` |
+| `MAILBOX` | leidt naar de [mailbox](page:paxnet-mailbox) van de node, net als `BBS` |
 
 Is ze uitgeschakeld, dan antwoordt de node met `*** unknown command`.
 :::

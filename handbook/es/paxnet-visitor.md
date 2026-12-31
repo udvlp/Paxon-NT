@@ -7,7 +7,7 @@ Conéctate al nodo como a cualquier estación. Se presenta con la versión, el s
 ![Un usuario en el prompt de PaxNet, camino de DB0DEF](scene:paxnet-prompt)
 
 Los comandos se pueden abreviar; no se distinguen mayúsculas y minúsculas. En caso de ambigüedad vale: `C` = `CONNECT`, `D` =
-`DESTINATIONS`, `M` = `MYCALL`, `S` = `STAT`. Una línea vacía vuelve a mostrar el prompt.
+`DESTINATIONS`, `M` = `MAILBOX`, `MY` = `MYCALL`, `MH` = `MHEARD`, `S` = `STAT`. Una línea vacía vuelve a mostrar el prompt.
 
 ::: since 4.0.4070
 El prompt, el [convers](page:convers) y la [BBS](page:paxnet-mailbox) responden de la misma forma:
@@ -156,7 +156,7 @@ datos.
 ::: since 4.0.4069
 | Comando | Salida |
 |---|---|
-| `MAIL` | lleva a la [BBS](page:paxnet-mailbox) del nodo, igual que `BBS` |
+| `MAILBOX` | lleva a la [BBS](page:paxnet-mailbox) del nodo, igual que `BBS` |
 
 Si está desactivada, el nodo responde `*** unknown command`.
 :::

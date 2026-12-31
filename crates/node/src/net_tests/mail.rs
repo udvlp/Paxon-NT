@@ -119,8 +119,9 @@ fn without_a_mailbox() {
     net.call(a, "DB0AAA", "");
     assert!(net.line(a, "mail", 5000).starts_with("*** unknown command"));
     assert!(!net.line(a, "h", 5000).contains("MAIL"));
-    // M is MYCALL there, as in FlexNet
-    assert!(net.line(a, "m", 5000).starts_with("DB0AAA"));
+    // M is not MYCALL there either
+    assert!(net.line(a, "m", 5000).starts_with("*** unknown command"));
+    assert!(net.line(a, "my", 5000).starts_with("DB0AAA"));
     // the sysop's own command of that name goes on to another station, also with one
     let mut c = node(|_| {}).nodes[0].config().clone();
     c.commands = vec![OwnCommand::parse("BBS DB0XXX").unwrap()];

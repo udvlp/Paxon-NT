@@ -5,7 +5,7 @@ Também é possível [integrar](page:paxnet-local) outra BBS, mesmo em simultân
 
 ## Acesso {#enter}
 
-`MAIL` no prompt do node leva à BBS, tal como `BBS`. Se ela tiver um SSID próprio, basta um connect para este, no prompt `C -7`.
+`MAILBOX` no prompt do node leva à BBS, abreviado `M` ou `MAIL`, tal como `BBS`. Se ela tiver um SSID próprio, basta um connect para este, no prompt `C -7`.
 
 ```
 =>mail

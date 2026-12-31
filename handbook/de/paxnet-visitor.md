@@ -7,7 +7,7 @@ Connecte den Knoten wie jede Station. Er meldet sich mit Version, Begrüßung un
 ![Ein Benutzer am Prompt von PaxNet, weiter nach DB0DEF](scene:paxnet-prompt)
 
 Befehle lassen sich abkürzen, Groß- und Kleinschreibung ist gleichgültig. Bei Mehrdeutigkeit gilt: `C` = `CONNECT`, `D` =
-`DESTINATIONS`, `M` = `MAILBOX` (ohne Mailbox `MYCALL`), `MY` = `MYCALL`, `MH` = `MHEARD`, `S` = `STAT`. Eine Leerzeile bringt den Prompt zurück.
+`DESTINATIONS`, `M` = `MAILBOX`, `MY` = `MYCALL`, `MH` = `MHEARD`, `S` = `STAT`. Eine Leerzeile bringt den Prompt zurück.
 
 ::: since 4.0.4070
 Prompt, [Convers](page:convers) und [Mailbox](page:paxnet-mailbox) antworten in derselben Form:

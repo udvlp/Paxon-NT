@@ -71,8 +71,8 @@ impl Command {
 }
 
 /// The words with what HELP says of each, in the order of its list. Behind a word the letters
-/// that are enough for it. "M" is the mailbox, "MY" MYCALL and "MH" MHEARD; a node without a
-/// mailbox takes "M" for MYCALL, as FlexNet does ([`Command::without_mailbox`]).
+/// that are enough for it. "M" is the mailbox, "MY" MYCALL and "MH" MHEARD, also at a node
+/// without a mailbox, where "M" is no command.
 pub(crate) const WORDS: [Word<Command>; 41] = [
     Word::new(
         "CONNECT",
@@ -231,13 +231,6 @@ impl Command {
             return Some(Command::Help);
         }
         airtext::find(&WORDS, &word).map(|w| w.command)
-    }
-
-    /// What `word` stands for at a node without a mailbox, where it would lead into one: "M" is
-    /// MYCALL there.
-    pub(crate) fn without_mailbox(word: &str) -> Option<Command> {
-        let word = word.strip_prefix('/').unwrap_or(word);
-        word.eq_ignore_ascii_case("M").then_some(Command::MyCall)
     }
 
     /// Whether no command of the sysop's own may have the name `word` (in capitals): the whole

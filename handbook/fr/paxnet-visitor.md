@@ -7,7 +7,7 @@ On se connecte au nœud comme à toute autre station. Il répond avec sa version
 ![Un utilisateur à l’invite de PaxNet, puis vers DB0DEF](scene:paxnet-prompt)
 
 Les commandes peuvent être abrégées, majuscules et minuscules sont équivalentes. En cas d’ambiguïté : `C` = `CONNECT`, `D` =
-`DESTINATIONS`, `M` = `MYCALL`, `S` = `STAT`. Une ligne vide rappelle l’invite.
+`DESTINATIONS`, `M` = `MAILBOX`, `MY` = `MYCALL`, `MH` = `MHEARD`, `S` = `STAT`. Une ligne vide rappelle l’invite.
 
 ::: since 4.0.4070
 L’invite, le [convers](page:convers) et la [BBS](page:paxnet-mailbox) répondent sous la même forme :
@@ -157,7 +157,7 @@ ses données.
 ::: since 4.0.4069
 | Commande | Sortie |
 |---|---|
-| `MAIL` | mène à la [BBS](page:paxnet-mailbox) du nœud, de même que `BBS` |
+| `MAILBOX` | mène à la [BBS](page:paxnet-mailbox) du nœud, de même que `BBS` |
 
 Si elle est désactivée, le nœud répond `*** unknown command`.
 :::
