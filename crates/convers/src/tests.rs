@@ -478,6 +478,32 @@ fn logins_of_one_station() {
     assert!(text.contains("dl1aaa    db0aaa         0,5     0m\r"), "{text}");
 }
 
+/// The other logins of a station are told what everybody on the channel is told of it, only the
+/// login itself is not.
+#[test]
+fn logins_hear_of_each_other() {
+    let mut n = Net::new(&["db0aaa"]);
+    let a = n.login(0, "dl1aaa", 5);
+    let other = n.login(0, "dl2bbb", 5);
+    n.reads(a);
+    n.reads(other);
+    let b = n.login(0, "dl1aaa", 5);
+    assert!(!n.reads(b).contains("joined"));
+    let told = |n: &mut Net, text: &str| {
+        assert_eq!(n.reads(a), text);
+        assert_eq!(n.reads(other), text);
+    };
+    told(&mut n, "*** (14:05) dl1aaa@db0aaa joined channel 5.\r");
+    n.types(b, "/personal Tom, Ulm");
+    told(&mut n, "*** (14:05) dl1aaa@db0aaa set the personal text:\r    Tom, Ulm\r");
+    n.types(b, "/away tea");
+    told(&mut n, "*** (14:05) dl1aaa@db0aaa has gone away:\r    tea\r");
+    assert!(!n.reads(b).contains("dl1aaa"));
+    n.types(b, "/quit");
+    told(&mut n, "*** (14:05) dl1aaa@db0aaa left channel 5.\r");
+    assert!(!n.reads(b).contains("left"));
+}
+
 #[test]
 fn nonsense_does_no_harm() {
     let mut n = Net::new(&["db0aaa", "db0bbb"]);

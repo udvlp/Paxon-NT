@@ -494,7 +494,7 @@ impl Convers {
                 }
                 let text = u.personal.clone();
                 self.channels.entry(to).or_default();
-                self.show_join(now, time, (name, host), to, &text);
+                self.show_join(now, link, time, (name, host), to, &text);
             }
             (Some(from), None) => {
                 let Some(u) = id.and_then(|id| self.users.get_mut(&id)) else { return };
@@ -504,7 +504,7 @@ impl Convers {
                     Some(oldest) => u.since = oldest,
                     None => self.users.retain(|i, _| Some(*i) != id),
                 }
-                self.show_leave(now, time, (name, host), from, text);
+                self.show_leave(now, link, time, (name, host), from, text);
                 self.sweep(from);
             }
             (Some(from), Some(to)) => {
@@ -518,14 +518,21 @@ impl Convers {
                     u.personal.clone_from(&new);
                 }
                 if !moved {
-                    self.show_personal(now, (name, host), from, &new);
+                    self.show_personal(now, link, (name, host), from, &new);
                 } else {
                     let Some(i) = u.login_on(from, time) else { return };
                     (u.on[i].channel, u.on[i].op) = (to, false);
                     let text = u.personal.clone();
                     self.channels.entry(to).or_default();
-                    self.show_leave(now, time, (name, host), from, &format!("to channel {to}"));
-                    self.show_join(now, time, (name, host), to, &text);
+                    self.show_leave(
+                        now,
+                        link,
+                        time,
+                        (name, host),
+                        from,
+                        &format!("to channel {to}"),
+                    );
+                    self.show_join(now, link, time, (name, host), to, &text);
                     self.sweep(from);
                 }
             }
@@ -546,7 +553,7 @@ impl Convers {
             }
         }
         if let Some(c) = found {
-            self.show_personal(now, (name, host), c, &personal(text));
+            self.show_personal(now, link, (name, host), c, &personal(text));
             self.pass_on_to(Some(link), 'u', &format!("UDAT {name} {host} {}", or_at(text)));
         }
     }
@@ -567,7 +574,7 @@ impl Convers {
             u.away = new;
         }
         if found {
-            self.spread_away(now, Some(link), (name, host), time, text);
+            self.spread_away(now, link, (name, host), time, text);
         }
     }
 
@@ -575,18 +582,18 @@ impl Convers {
     pub(crate) fn spread_away(
         &mut self,
         now: Clock,
-        source: Option<LinkId>,
+        source: LinkId,
         (name, host): (&str, &str),
         time: i64,
         text: &str,
     ) {
-        for link in self.neighbours(source) {
+        for link in self.neighbours(Some(source)) {
             let facilities = self.server(link).map(|s| s.facilities.clone()).unwrap_or_default();
             if let Some(c) = away_command(&facilities, name, host, time, text) {
                 self.command(link, &c);
             }
         }
-        self.show_away(now, (name, host), time, text);
+        self.show_away(now, source, (name, host), time, text);
     }
 
     // -----------------------------------------------------------------------------------------

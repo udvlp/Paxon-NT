@@ -371,12 +371,13 @@ impl Convers {
         self.wrapped_message(link, &head, text);
     }
 
-    /// The users on a channel who want to know who comes and goes, but `not` the one it is.
-    fn watchers(&self, channel: i32, not: (&str, &str)) -> Vec<LinkId> {
+    /// The users on a channel who want to know who comes and goes. `source`: the link it comes
+    /// over; the login itself is not told, but other logins of the same station are.
+    fn watchers(&self, channel: i32, source: LinkId) -> Vec<LinkId> {
         let mut all = self.listeners(channel);
         all.retain(|l| {
             let shows = matches!(self.links.get(l), Some(Role::User(t)) if t.set.verbose);
-            shows && !self.users.get(l).is_some_and(|u| u.is(not.0, not.1))
+            shows && *l != source
         });
         all
     }
@@ -384,6 +385,7 @@ impl Convers {
     pub(crate) fn show_join(
         &mut self,
         now: Clock,
+        source: LinkId,
         time: i64,
         who: (&str, &str),
         channel: i32,
@@ -394,7 +396,7 @@ impl Convers {
             "" => format!("{head}.\r"),
             p => format!("{head}:\r    {}\r", clean(p)),
         };
-        let told = self.watchers(channel, who);
+        let told = self.watchers(channel, source);
         for &link in &told {
             self.notice(link, &text);
         }
@@ -414,6 +416,7 @@ impl Convers {
     pub(crate) fn show_leave(
         &mut self,
         now: Clock,
+        source: LinkId,
         time: i64,
         who: (&str, &str),
         channel: i32,
@@ -427,7 +430,7 @@ impl Convers {
         };
         let text =
             format!("*** ({}) {}@{} left channel {channel}{why}.\r", now.show(time), who.0, who.1);
-        for link in self.watchers(channel, who) {
+        for link in self.watchers(channel, source) {
             self.notice(link, &text);
         }
     }
@@ -436,6 +439,7 @@ impl Convers {
     pub(crate) fn show_personal(
         &mut self,
         now: Clock,
+        source: LinkId,
         who: (&str, &str),
         channel: i32,
         text: &str,
@@ -445,12 +449,19 @@ impl Convers {
             "" => format!("{head} removed the personal text.\r"),
             t => format!("{head} set the personal text:\r    {}\r", clean(t)),
         };
-        for link in self.watchers(channel, who) {
+        for link in self.watchers(channel, source) {
             self.notice(link, &text);
         }
     }
 
-    pub(crate) fn show_away(&mut self, now: Clock, who: (&str, &str), time: i64, text: &str) {
+    pub(crate) fn show_away(
+        &mut self,
+        now: Clock,
+        source: LinkId,
+        who: (&str, &str),
+        time: i64,
+        text: &str,
+    ) {
         let head = format!("*** ({}) {}@{}", now.show(time), who.0, who.1);
         let text = match text {
             "" => format!("{head} is back again.\r"),
@@ -464,7 +475,7 @@ impl Convers {
             .flat_map(|u| u.on.iter().copied())
             .collect();
         for m in on {
-            told.extend(self.watchers(m.channel, who));
+            told.extend(self.watchers(m.channel, source));
         }
         told.sort_unstable();
         told.dedup();
@@ -534,9 +545,9 @@ impl Convers {
             self.pass_on(None, &format!("OPER {SERVER} {channel} {name}"));
         }
         if let Some((text, time)) = away.filter(|_| first) {
-            self.spread_away(now, None, (&name, &host), time, &text);
+            self.spread_away(now, link, (&name, &host), time, &text);
         }
-        self.show_join(now, now.unix, (&name, &host), channel, &personal);
+        self.show_join(now, link, now.unix, (&name, &host), channel, &personal);
         self.show_channel(now, link, channel);
     }
 
@@ -561,7 +572,7 @@ impl Convers {
         u.on.retain(|m| m.channel != channel);
         let (name, host) = (u.name.clone(), u.host.clone());
         self.pass_on(None, &format!("USER {name} {host} {} {channel} -1 {why}", now.unix));
-        self.show_leave(now, now.unix, (&name, &host), channel, why);
+        self.show_leave(now, link, now.unix, (&name, &host), channel, why);
         self.sweep(channel);
     }
 
@@ -641,7 +652,7 @@ impl Convers {
                 }
                 u.away = (!text.is_empty()).then(|| (text.to_string(), now.unix));
                 let (name, host) = (u.name.clone(), u.host.clone());
-                self.spread_away(now, None, (&name, &host), now.unix, text);
+                self.spread_away(now, link, (&name, &host), now.unix, text);
                 let done = if text.is_empty() { "You are back again" } else { "You are away" };
                 self.notice(link, &format!("*** ({}) {done}.\r", now.now()));
             }
@@ -759,7 +770,7 @@ impl Convers {
                     None,
                     &format!("USER {name} {host} {time} {current} {current} {sent}"),
                 );
-                self.show_personal(now, (&name, &host), current, &text);
+                self.show_personal(now, link, (&name, &host), current, &text);
                 if let Some(t) = self.terminal(link) {
                     t.set.personal = text;
                 }
