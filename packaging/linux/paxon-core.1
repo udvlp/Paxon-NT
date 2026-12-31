@@ -79,6 +79,26 @@ what to do; exit codes as with \-\-status
 the prompt of PaxNet as its sysop, connected as CALL;
 .br
 Quit or the end of the input (Ctrl+D) ends it
+.TP
+.B \-\-api
+for scripts: a JSON object per line on standard input and
+.br
+output; {"do":"help"} lists the functions.
+.br
+What it sends goes out at once under your callsign;
+.br
+what it has connected ends with it
+.TP
+.B \-\-mcp
+the same for AI agents (Model Context Protocol)
+.TP
+.B \-\-files FOLDER
+files are sent from there, received ones copied there
+.TP
+.B \-\-access FILE
+the core on another computer, whose access line
+.br
+(paxon://...) stands in this file
 .SS Clients on other computers
 .TP
 .B \-\-add\-client NAME

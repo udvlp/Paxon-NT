@@ -1,6 +1,10 @@
 Um TNC ou uma placa de som só podem ser abertos por um programa de cada vez. Por isso, o Paxon disponibiliza os seus canais de rádio a outros
 programas através de um servidor KISS e de um servidor AGWPE, por exemplo para um mapa APRS.
 
+::: since 4.0.4071
+Scripts e agentes de IA têm uma interface própria, ver [Scripts e agentes de IA](page:scripts).
+:::
+
 ## Ativar {#switch-on}
 
 1. Clique no nome do computador, à direita na barra de menus, e escolha **Acessível a partir de outros computadores**.

@@ -191,6 +191,12 @@ installazione su Windows e richiede `sudo` con i pacchetti Linux. Non aggiorna u
 core in funzione.
 :::
 
+::: since 4.0.4071
+`paxon-core --api` e `--mcp` collegano script e agenti IA al core in funzione, `--files CARTELLA` apre loro una cartella per i file,
+`--access FILE` porta al core di un altro computer con la riga di accesso contenuta in questo file, vedi
+[Script e agenti IA](page:scripts).
+:::
+
 `--status` e `--node` usano il core in funzione dell’utente, altrimenti quello del servizio di sistema, e non ne avviano nessuno.
 `--setup-paxnet` e `--edit` modificano le impostazioni del servizio di sistema (macOS: dell’utente), tutte le altre opzioni senza `--system`
 quelle dell’utente. `--listen` vale per questa esecuzione al posto di `listen` nel file delle impostazioni, insieme a `--install-service` in

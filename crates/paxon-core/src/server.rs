@@ -176,6 +176,8 @@ struct Client {
     subscription: Subscription,
     /// No window: a command of the command line ([`paxcore::knows::TOOL`]) or a `borrower`.
     tool: bool,
+    /// A script or an AI agent ([`paxcore::knows::API`]); a `tool` too.
+    api: bool,
     /// Another core that borrows a port ([`paxcore::knows::BORROWER`]). It gets what is for it
     /// alone.
     borrower: bool,

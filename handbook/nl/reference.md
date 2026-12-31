@@ -191,6 +191,12 @@ installatieprogramma en vereist het `sudo` bij de Linux-pakketten. Een ZIP of `t
 core.
 :::
 
+::: since 4.0.4071
+`paxon-core --api` en `--mcp` verbinden scripts en AI-agenten met de draaiende core, `--files MAP` geeft hun een map voor bestanden vrij,
+`--access BESTAND` leidt met de toegangsregel in dat bestand naar de core van een andere computer, zie
+[Scripts en AI-agenten](page:scripts).
+:::
+
 `--status` en `--node` nemen de draaiende core van de gebruiker, anders die van de systeemdienst, en starten er geen. `--setup-paxnet` en
 `--edit` bewerken de instellingen van de systeemdienst (macOS: van de gebruiker), alle andere zonder `--system` die van de gebruiker.
 `--listen` geldt voor deze keer in plaats van `listen` in het instellingenbestand, samen met `--install-service` blijvend.

@@ -190,6 +190,11 @@ instalador en Windows y exige `sudo` con los paquetes de Linux. No actualiza un 
 core en marcha.
 :::
 
+::: since 4.0.4071
+`paxon-core --api` y `--mcp` conectan scripts y agentes de IA con el core en marcha, `--files CARPETA` les abre una carpeta para archivos,
+`--access ARCHIVO` lleva al core de otro ordenador con la línea de acceso de ese archivo, véase [Scripts y agentes de IA](page:scripts).
+:::
+
 `--status` y `--node` usan el core en marcha del usuario o, si no hay, el del servicio del sistema, y no inician ninguno. `--setup-paxnet` y
 `--edit` trabajan con la configuración del servicio del sistema (macOS: la del usuario); todas las demás, sin `--system`, con la del usuario.
 `--listen` vale en esta ejecución en lugar de `listen` en el archivo de configuración; junto con `--install-service`, de forma permanente.

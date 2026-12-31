@@ -61,10 +61,10 @@ struct Reached {
 }
 
 #[derive(Debug, Serialize)]
-struct Port {
+pub(super) struct Port {
     number: u32,
     #[serde(rename = "type")]
-    kind: String,
+    pub(super) kind: String,
     name: String,
     state: PortState,
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -73,7 +73,7 @@ struct Port {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
-enum PortState {
+pub(super) enum PortState {
     Ready,
     Starting,
     Error,
@@ -112,7 +112,7 @@ impl Program {
 }
 
 #[derive(Debug, Serialize)]
-struct PaxNet {
+pub(super) struct PaxNet {
     running: bool,
     call: String,
     uptime: u64,
@@ -356,7 +356,8 @@ impl Places {
         Places { lines: check::ports(config), numbers }
     }
 
-    fn port(&self, place: usize) -> Option<PortId> {
+    /// The port of the device at `place` in the settings.
+    pub(super) fn port(&self, place: usize) -> Option<PortId> {
         match &self.numbers {
             Some(n) => n.get(place).copied().flatten(),
             None => u32::try_from(place).ok().map(PortId),
@@ -376,13 +377,13 @@ impl Places {
     }
 
     /// The number users know the port by.
-    fn number(&self, port: u32) -> u32 {
+    pub(super) fn number(&self, port: u32) -> u32 {
         let place = (0..self.lines.len()).find(|&i| self.port(i) == Some(PortId(port)));
         place.map_or(port, |i| self.lines[i].number)
     }
 
-    /// Each device with the state of its port.
-    fn states(&self, core: &Snapshot) -> Vec<Port> {
+    /// Each device with the state of its port, in the order of the settings.
+    pub(super) fn states(&self, core: &Snapshot) -> Vec<Port> {
         let state = |(place, line): (usize, &PortLine)| {
             let port = self.port(place);
             let there = core.ports.iter().find(|p| Some(p.port) == port);
@@ -419,7 +420,7 @@ fn net(n: NodeNet) -> &'static str {
     }
 }
 
-fn paxnet(n: NodeState, places: &Places) -> PaxNet {
+pub(super) fn paxnet(n: NodeState, places: &Places) -> PaxNet {
     let neighbour = |p: paxcore::NodeNeighbour| Neighbour {
         call: p.call,
         port: places.number(p.port),

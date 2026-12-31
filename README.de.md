@@ -54,6 +54,8 @@ Das [Handbuch](https://paxon.app/hb/de/index) beschreibt jede davon ausführlich
   Textes einer Verbindung
 * [KISS- und AGWPE-Server](https://paxon.app/hb/de/other-programs): Andere Programme, etwa für APRS,
   benutzen die Geräte von Paxon
+* [Skripte und KI-Agenten](https://paxon.app/hb/de/scripts) bedienen das laufende Paxon: `paxon-core --api`
+  mit einer JSON-Zeile je Aufruf, `--mcp` als Server des Model Context Protocol
 
 **Dateiübertragung und PGP**
 

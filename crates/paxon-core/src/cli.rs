@@ -4,6 +4,7 @@
 //! ```text
 //! paxon-core [--config FILE] [--listen ADDRESS] [--foreground] [--with-clients]
 //! paxon-core [--config FILE | --system] --check | --status [--json] | --node CALL
+//! paxon-core [--config FILE | --system | --access FILE] --api | --mcp [--files FOLDER]
 //! paxon-core [--config FILE | --system] --self-update
 //! paxon-core --list-devices
 //! paxon-core [--config FILE | --user] --setup-core | --setup-paxnet | --edit
@@ -27,6 +28,7 @@
 //! a window of the Linux packages ([`paxon_link::packages`]). `--self-update` asks the core that
 //! runs to install the newest release, as a window on another computer does.
 
+mod api;
 mod apply;
 mod ask;
 mod check;
@@ -102,6 +104,14 @@ A core that runs (without --config or --system: the user's, else the system serv
                            what to do; exit codes as with --status
   --node CALL              the prompt of PaxNet as its sysop, connected as CALL;
                            Quit or the end of the input (Ctrl+D) ends it
+  --api                    for scripts: a JSON object per line on standard input and
+                           output; {\"do\":\"help\"} lists the functions.
+                           What it sends goes out at once under your callsign;
+                           what it has connected ends with it
+  --mcp                    the same for AI agents (Model Context Protocol)
+      --files FOLDER       files are sent from there, received ones copied there
+      --access FILE        the core on another computer, whose access line
+                           (paxon://...) stands in this file
 
 Clients on other computers
   --add-client NAME        a key for a client; --qr: its access line as a QR code too
@@ -168,6 +178,12 @@ struct Args {
     json: bool,
     /// `--node CALL`: the prompt of PaxNet.
     node: Option<String>,
+    /// `--api`, `--mcp`: the core that runs worked by a script or an AI agent, with
+    /// `--files FOLDER` and `--access FILE`.
+    api: bool,
+    mcp: bool,
+    files: Option<PathBuf>,
+    access: Option<PathBuf>,
     /// `--list-devices`: what the settings of the devices can name.
     list_devices: bool,
     help: bool,
@@ -215,6 +231,8 @@ impl Args {
             || self.edit
             || self.status
             || self.node.is_some()
+            || self.api
+            || self.mcp
             || self.self_update
             || self.list_clients
             || self.add_client.is_some()
@@ -268,6 +286,10 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
             "--status" => a.status = true,
             "--json" => a.json = true,
             "--node" => a.node = Some(value("--node")?),
+            "--api" => a.api = true,
+            "--mcp" => a.mcp = true,
+            "--files" => a.files = Some(value("--files")?.into()),
+            "--access" => a.access = Some(value("--access")?.into()),
             "--list-devices" => a.list_devices = true,
             "--help" | "-h" => a.help = true,
             "--version" => a.version = true,
@@ -294,6 +316,9 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
     }
     if a.ports && !a.check {
         return Err("--ports goes with --check".into());
+    }
+    if (a.files.is_some() || a.access.is_some()) && !(a.api || a.mcp) {
+        return Err("--files and --access go with --api or --mcp".into());
     }
     if a.replace_data && a.take_data.is_none() {
         return Err("--replace-data goes with --take-data".into());
@@ -423,6 +448,10 @@ pub fn exit_code() -> u8 {
     }
     if let Some(call) = &args.node {
         return said(prompt::run(&path, any, call));
+    }
+    if args.api || args.mcp {
+        let Args { mcp, files, access, .. } = args;
+        return api::run(&path, any, api::Options { mcp, files, access });
     }
     if args.setup_core {
         return said(setup_core::run(&path));
@@ -898,6 +927,12 @@ mod tests {
         assert_eq!(a.install_update.as_deref(), Some("4.0.4049"));
         assert!(args(&["--install-update"]).is_err());
         assert!(args(&["--self-update"]).unwrap().self_update);
+        let a = args(&["--api", "--files", "out", "--access", "line.txt"]).unwrap();
+        assert!(a.api && !a.mcp);
+        assert_eq!((a.files, a.access), (Some("out".into()), Some("line.txt".into())));
+        assert!(args(&["--mcp"]).unwrap().mcp);
+        assert!(args(&["--files", "out"]).is_err());
+        assert!(args(&["--status", "--access", "line.txt"]).is_err());
     }
 
     #[test]
@@ -909,6 +944,8 @@ mod tests {
         assert_eq!(of(&["--status", "--system"]), Some(system_config()));
         assert_eq!(of(&["--node", "DL1ABC", "--system"]), Some(system_config()));
         assert_eq!(of(&["--self-update", "--system"]), Some(system_config()));
+        assert_eq!(of(&["--api", "--system"]), Some(system_config()));
+        assert_eq!(of(&["--mcp"]), Config::default_path());
         assert_eq!(of(&["--edit", "--system"]), Some(system_config()));
         assert_eq!(of(&["--setup-paxnet", "--user"]), Config::default_path());
         let here =

@@ -190,6 +190,12 @@ Installationsprogramm und verlangt bei den Linux-Paketen `sudo`. ZIP und `tar.gz
 Die Ausgabe ist englisch, die Exit-Codes sind die von `--status`: 0 ohne Fehler, 1 mit Fehler, 2 ohne laufenden Core.
 :::
 
+::: since 4.0.4071
+`paxon-core --api` und `--mcp` verbinden Skripte und KI-Agenten mit dem laufenden Core, `--files ORDNER` gibt ihnen einen Ordner für Dateien
+frei, `--access DATEI` führt mit der Zugangszeile in dieser Datei zum Core eines anderen Rechners, siehe
+[Skripte und KI-Agenten](page:scripts).
+:::
+
 `--status` und `--node` nehmen den laufenden Core des Benutzers, sonst den des systemweiten Dienstes, und starten keinen. `--setup-paxnet` und
 `--edit` bearbeiten die Einstellungen des systemweiten Dienstes (macOS: des Benutzers), alle anderen ohne `--system` die des Benutzers.
 `--listen` gilt für diesen Lauf anstelle von `listen` in der Einstellungsdatei, zusammen mit `--install-service` dauerhaft.

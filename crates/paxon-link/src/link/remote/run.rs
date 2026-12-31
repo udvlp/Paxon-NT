@@ -85,6 +85,12 @@ fn open_as(target: &Target, hello: &Hello) -> Result<Opened, ConnectError> {
             hello.knows.push(paxcore::knows::BORROWER.into());
             open_as(there, &hello)
         }
+        Target::Api { there, name } => {
+            let mut hello = hello.clone();
+            hello.name.clone_from(name);
+            hello.knows.extend([paxcore::knows::TOOL, paxcore::knows::API].map(String::from));
+            open_as(there, &hello)
+        }
         Target::Remote { address, relay, name, key } => {
             // directly first (the same network), then through the relay
             let key = (name.as_str(), key);
@@ -255,6 +261,18 @@ impl RemoteLink {
         RemoteLink::start(Target::Tool { address, key }, wake)
     }
 
+    /// [`RemoteLink::connect_tool`] for a script or an AI agent that calls itself `name`
+    /// ([`paxcore::knows::API`]); the link ends when the connection breaks.
+    pub fn connect_api(
+        core: &CoreInfo,
+        name: String,
+        wake: Waker,
+    ) -> Result<RemoteLink, ConnectError> {
+        let (address, key) = (core.address.to_string(), core.key.clone());
+        let there = Box::new(Target::Tool { address, key });
+        RemoteLink::start(Target::Api { there, name }, wake)
+    }
+
     pub(in crate::link) fn start(target: Target, wake: Waker) -> Result<RemoteLink, ConnectError> {
         let (address, conn, receiver) = open(&target)?;
         let link = RemoteLink::of(target, address, conn, wake);
@@ -315,7 +333,7 @@ fn read(shared: &Shared, mut receiver: Receiver<In>) {
             .came(receiver.receive_bytes().and_then(|b| messages::read_event(&b)), &mut again)
         {
         }
-        if matches!(shared.target, Target::Borrower(_)) {
+        if !shared.target.comes_back() {
             return;
         }
         // again, after a pause that grows

@@ -7,6 +7,7 @@ use crate::api::monitor as m;
 use crate::say::Words;
 
 pub(crate) mod filter;
+pub use filter::lists_call;
 pub mod layer3;
 
 /// A frame for the monitor channel.

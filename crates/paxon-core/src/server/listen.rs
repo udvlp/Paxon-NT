@@ -383,6 +383,7 @@ fn session<D: Dialect>(
         used,
         computer: connected.hello.name.clone(),
         tool: knows.contains(paxcore::knows::TOOL) || knows.contains(paxcore::knows::BORROWER),
+        api: knows.contains(paxcore::knows::API),
         borrower: knows.contains(paxcore::knows::BORROWER),
         knows: knows.clone(),
         out,

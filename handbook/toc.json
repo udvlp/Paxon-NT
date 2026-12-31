@@ -557,6 +557,16 @@
 					"nl": { "title": "Het venster in de browser", "slug": "venster-in-browser", "description": "Het Paxon-venster als webpagina: toegang, opgeslagen gegevens, verschillen met het geïnstalleerde venster." }
 				},
 				{
+					"id": "scripts",
+					"de": { "title": "Skripte und KI-Agenten", "slug": "skripte", "description": "Paxon von Programmen bedienen lassen: MCP für KI-Agenten, JSON-Zeilen für Skripte." },
+					"en": { "title": "Scripts and AI agents", "slug": "scripts", "description": "Letting programs operate Paxon: MCP for AI agents, JSON lines for scripts." },
+					"fr": { "title": "Scripts et agents IA", "slug": "scripts", "description": "Faire piloter Paxon par des programmes : MCP pour les agents IA, lignes JSON pour les scripts." },
+					"es": { "title": "Scripts y agentes de IA", "slug": "scripts", "description": "Dejar que otros programas manejen Paxon: MCP para agentes de IA, líneas JSON para scripts." },
+					"it": { "title": "Script e agenti IA", "slug": "script", "description": "Far comandare Paxon da programmi: MCP per gli agenti IA, righe JSON per gli script." },
+					"pt": { "title": "Scripts e agentes de IA", "slug": "scripts", "description": "Deixar que programas operem o Paxon: MCP para agentes de IA, linhas JSON para scripts." },
+					"nl": { "title": "Scripts en AI-agenten", "slug": "scripts", "description": "Paxon door programma’s laten bedienen: MCP voor AI-agenten, JSON-regels voor scripts." }
+				},
+				{
 					"id": "manage-access",
 					"de": { "title": "Zugänge und Versionen", "slug": "zugaenge", "description": "Zugänge ordnen, erneuern und sperren, die Gegenseite aktualisieren." },
 					"en": { "title": "Access and versions", "slug": "access", "description": "Order, renew and block access, update the other side." },

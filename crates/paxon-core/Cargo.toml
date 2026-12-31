@@ -16,6 +16,7 @@ paxon-system.workspace = true
 paxon-link.workspace = true
 paxon-backup.workspace = true
 i18n.workspace = true
+ax25.workspace = true
 config.workspace = true
 paxcore.workspace = true
 paxtypes.workspace = true

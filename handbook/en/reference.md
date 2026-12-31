@@ -190,6 +190,11 @@ graphical desktop:
 [Checking](page:devices#check). The exit codes are those of `--status`: 0 without an error, 1 with one, 2 without a running core.
 :::
 
+::: since 4.0.4071
+`paxon-core --api` and `--mcp` connect scripts and AI agents to the running core, `--files FOLDER` opens up a folder for files to them,
+`--access FILE` leads to the core on another computer with the access line in this file, see [Scripts and AI agents](page:scripts).
+:::
+
 `--status` and `--node` take the user's running core, else that of the system-wide service, and start none. `--setup-paxnet` and `--edit` work
 on the settings of the system-wide service (macOS: the user's), all others without `--system` on the user's. `--listen` applies to this run in
 place of `listen` in the settings file, together with `--install-service` permanently. `--install-service --system` restarts a service that

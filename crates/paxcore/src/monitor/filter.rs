@@ -25,6 +25,12 @@ pub(crate) fn shows(list: &str, m: &Monitored) -> bool {
     }
 }
 
+/// Whether the list of callsigns `list` has `call` ("DG1FAZ-7"), as the filter of the monitor
+/// reads it; an empty one has none.
+pub fn lists_call(list: &str, call: &str) -> bool {
+    entries(list).any(|e| matches(e, call))
+}
+
 fn entries(list: &str) -> impl Iterator<Item = &str> {
     list.split([' ', ',', ';']).filter(|e| !e.is_empty())
 }

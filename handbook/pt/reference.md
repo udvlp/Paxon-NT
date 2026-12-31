@@ -190,6 +190,11 @@ instalador no Windows e exige `sudo` com os pacotes Linux. Não atualiza um ZIP 
 funcionamento.
 :::
 
+::: since 4.0.4071
+`paxon-core --api` e `--mcp` ligam scripts e agentes de IA ao core em funcionamento, `--files PASTA` abre-lhes uma pasta para ficheiros,
+`--access FICHEIRO` leva ao core de outro computador com a linha de acesso deste ficheiro, ver [Scripts e agentes de IA](page:scripts).
+:::
+
 `--status` e `--node` usam o core em funcionamento do utilizador, senão o do serviço de todo o sistema, e não iniciam nenhum. `--setup-paxnet` e
 `--edit` trabalham com as definições do serviço de todo o sistema (macOS: do utilizador), todas as outras sem `--system` com as do utilizador.
 `--listen` vale para esta execução em vez de `listen` no ficheiro de definições, em conjunto com `--install-service` permanentemente.

@@ -1,6 +1,10 @@
 Een TNC of geluidskaart kan maar door één programma tegelijk worden geopend. Paxon stelt zijn radiokanalen daarom via een KISS- en een
 AGWPE-server aan andere programma’s beschikbaar, bijvoorbeeld voor een APRS-kaart.
 
+::: since 4.0.4071
+Scripts en AI-agenten hebben een eigen interface, zie [Scripts en AI-agenten](page:scripts).
+:::
+
 ## Inschakelen {#switch-on}
 
 1. Klik rechts in de menubalk op de naam van de computer en kies **Bereikbaar vanaf andere computers**.

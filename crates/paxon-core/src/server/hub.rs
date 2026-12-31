@@ -216,6 +216,15 @@ impl Clients {
 }
 
 impl Client {
+    /// For the log: its key and address; a script or an AI agent with what it calls itself.
+    fn told(&self) -> String {
+        if self.api {
+            format!("\"{}\" ({:?})", self.name, self.computer)
+        } else {
+            format!("\"{}\"", self.name)
+        }
+    }
+
     /// Whether the key it came with is still one of `keys` (the local key is none of them).
     fn has_key(&self, keys: &KeyFile) -> bool {
         self.key == LOCAL || keys.key(&self.key).as_ref() == Some(&self.used)
@@ -583,10 +592,10 @@ impl Hub {
             self.let_go.insert(id);
             return;
         }
-        if client.tool && !client.borrower {
+        if client.tool && !client.borrower && !client.api {
             return self.tool_joined(id, client);
         }
-        log::info(format_args!("client \"{}\" connected", client.name));
+        log::info(format_args!("client {} connected", client.told()));
         // when it connected last, for the list of the clients
         if let Some(p) = &self.keys_file
             && client.key != LOCAL
@@ -594,7 +603,7 @@ impl Hub {
         {
             log::error(e);
         }
-        if client.borrower {
+        if client.borrower || client.api {
             return self.tool_joined(id, client);
         }
         let session = Event::Session { run: self.run };
@@ -613,8 +622,8 @@ impl Hub {
     fn left(&mut self, id: u64) {
         self.let_go.remove(&id);
         if let Some(c) = self.clients.all.remove(&id) {
-            if !c.tool || c.borrower {
-                log::info(format_args!("client \"{}\" disconnected", c.name));
+            if !c.tool || c.borrower || c.api {
+                log::info(format_args!("client {} disconnected", c.told()));
             }
             c.closer.shutdown(Shutdown::Both);
         }
@@ -821,6 +830,14 @@ impl Hub {
                 s.channels,
                 s.console_rows
             )),
+            // (what goes on the air by itself can be told from what the user does)
+            Command::Connect { path, .. } | Command::Ping { path, .. } => {
+                if let Some(c) = self.clients.all.get(&id).filter(|c| c.api) {
+                    let what =
+                        if matches!(command, Command::Ping { .. }) { "pings" } else { "calls" };
+                    log::info(format_args!("client {} {what} {path:?}", c.told()));
+                }
+            }
             Command::Reserve { channel, reserved: true } => {
                 self.reserved.entry(id).or_default().insert(*channel);
             }

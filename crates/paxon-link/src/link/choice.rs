@@ -213,6 +213,13 @@ impl CoreChoice {
     }
 
     #[cfg(not(target_family = "wasm"))]
+    /// Connects to it for a script or an AI agent that calls itself `name`
+    /// ([`RemoteLink::connect_api`]).
+    pub fn connect_api(&self, name: String, wake: Waker) -> Result<RemoteLink, ConnectError> {
+        RemoteLink::start(Target::Api { there: Box::new(self.target()?), name }, wake)
+    }
+
+    #[cfg(not(target_family = "wasm"))]
     /// Tries the core on the other computer as [`CoreChoice::connect`] reaches it and leaves
     /// again at once: what it told of itself, or why it could not be reached.
     pub fn try_core(&self) -> Result<Tried, ConnectError> {

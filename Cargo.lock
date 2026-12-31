@@ -2772,6 +2772,7 @@ dependencies = [
 name = "paxon-core"
 version = "4.0.4070"
 dependencies = [
+ "ax25",
  "config",
  "devices",
  "dirs",

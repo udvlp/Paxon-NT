@@ -192,6 +192,12 @@ programme d’installation sous Windows et exige `sudo` avec les paquets Linux. 
 core en marche.
 :::
 
+::: since 4.0.4071
+`paxon-core --api` et `--mcp` relient scripts et agents IA au core en marche, `--files DOSSIER` leur ouvre un dossier pour les fichiers,
+`--access FICHIER` mène au core d’un autre ordinateur avec la ligne d’accès contenue dans ce fichier, voir
+[Scripts et agents IA](page:scripts).
+:::
+
 `--status` et `--node` s’adressent au core en marche de l’utilisateur, sinon à celui du service du système, et n’en démarrent aucun.
 `--setup-paxnet` et `--edit` portent sur les paramètres du service du système (macOS : de l’utilisateur), toutes les autres options sans
 `--system` sur ceux de l’utilisateur. `--listen` remplace `listen` du fichier de paramètres pour ce démarrage, et durablement avec

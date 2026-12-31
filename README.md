@@ -53,6 +53,8 @@ The [manual](https://paxon.app/hb/en/index) describes each of them in full.
   compression of the text on a connection
 * [KISS and AGWPE server](https://paxon.app/hb/en/other-programs): other programs, such as those for
   APRS, use Paxon's devices
+* [Scripts and AI agents](https://paxon.app/hb/en/scripts) operate the running Paxon: `paxon-core --api`
+  with a line of JSON per call, `--mcp` as a server of the Model Context Protocol
 
 **File transfer and PGP**
 

@@ -121,6 +121,10 @@ pub const BORROWER: &str = "borrower";
 /// there, and the connection it has set up ends with it.
 pub const TOOL: &str = "tool";
 
+/// With [`TOOL`] in the `Hello` of the interface for scripts and AI agents (`paxon-core --api`,
+/// `--mcp`): the core logs who comes, whom it calls and when it goes.
+pub const API: &str = "api";
+
 /// The name of `kind` in [`DEVICES`]; None: a kind of the protocol version.
 pub fn device(kind: &config::DeviceKind) -> Option<&'static str> {
     match kind {

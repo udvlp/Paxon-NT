@@ -1,6 +1,10 @@
 Un TNC ou une carte son ne peut être ouvert que par un programme à la fois. Paxon met donc ses canaux radio à la disposition d’autres
 programmes, par un serveur KISS et un serveur AGWPE, par exemple pour une carte APRS.
 
+::: since 4.0.4071
+Scripts et agents IA ont une interface à eux, voir [Scripts et agents IA](page:scripts).
+:::
+
 ## Activation {#switch-on}
 
 1. Cliquez à droite dans la barre de menus sur le nom de l’ordinateur et choisissez **Accessible depuis d’autres ordinateurs**.

@@ -1,6 +1,10 @@
 Only one program at a time can open a TNC or sound card. Paxon therefore makes its radio channels available to other programs through a KISS
 and an AGWPE server, for an APRS map for example.
 
+::: since 4.0.4071
+Scripts and AI agents have an interface of their own, see [Scripts and AI agents](page:scripts).
+:::
+
 ## Switching on {#switch-on}
 
 1. Click the computer name at the right of the menu bar and choose **Reachable from other computers**.

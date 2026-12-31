@@ -1,6 +1,10 @@
 TNC oder Soundkarte kann nur ein Programm zugleich öffnen. Paxon stellt seine Funkkanäle deshalb anderen Programmen über einen KISS-
 und einen AGWPE-Server zur Verfügung, etwa für eine APRS-Karte.
 
+::: since 4.0.4071
+Skripte und KI-Agenten haben eine eigene Schnittstelle, siehe [Skripte und KI-Agenten](page:scripts).
+:::
+
 ## Einschalten {#switch-on}
 
 1. Klicke rechts in der Menüzeile auf den Rechnernamen und wähle **Für andere Rechner freigeben**.

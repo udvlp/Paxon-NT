@@ -62,6 +62,10 @@ pub(super) enum Target {
     /// The core of this computer at `address`, for a command of the command line
     /// ([`paxcore::knows::TOOL`]).
     Tool { address: String, key: Key },
+    /// The core of `there` for a script or an AI agent ([`paxcore::knows::API`]), which calls
+    /// itself `name`. A connection that breaks is not made again: the connections set up over
+    /// it have ended with it.
+    Api { there: Box<Target>, name: String },
 }
 
 /// The events come, the state of the connection.
@@ -102,6 +106,22 @@ impl Conn {
     /// Sends `command`; false: the connection has ended.
     fn send(&self, command: Command) -> bool {
         self.out.send(ToCore::Command { command })
+    }
+}
+
+impl Target {
+    /// Whether a connection that breaks is made again.
+    fn comes_back(&self) -> bool {
+        !matches!(self, Target::Borrower(_) | Target::Api { .. })
+    }
+
+    /// The core is on this computer.
+    fn is_local(&self) -> bool {
+        match self {
+            Target::Local { .. } | Target::Tool { .. } => true,
+            Target::Remote { .. } | Target::Borrower(_) => false,
+            Target::Api { there, .. } => there.is_local(),
+        }
     }
 }
 
@@ -291,7 +311,7 @@ impl Shared {
         }
         let mut i = self.inbox();
         i.state.connected = false;
-        i.closed = i.ending || matches!(self.target, Target::Borrower(_));
+        i.closed = i.ending || !self.target.comes_back();
         self.notify(i);
     }
 
@@ -332,7 +352,7 @@ pub struct RemoteLink {
 impl RemoteLink {
     /// The link to the core at `address`, connected over `conn`.
     fn of(target: Target, address: String, conn: Conn, wake: Waker) -> RemoteLink {
-        let local = !matches!(target, Target::Remote { .. } | Target::Borrower(_));
+        let local = target.is_local();
         let program = conn.program.clone();
         let state =
             LinkState { address, local, connected: true, generation: 0, program, refused: false };
@@ -471,6 +491,11 @@ impl RemoteLink {
     /// Whether the core is connected now.
     pub fn connected(&self) -> bool {
         self.shared.inbox().state.connected
+    }
+
+    /// Whether the core reads `command` (one on another computer may be older).
+    pub fn knows(&self, command: &Command) -> bool {
+        self.shared.conn().as_ref().is_none_or(|c| command.known_by(&c.knows))
     }
 
     /// Whether the connection has ended for good (the core has ended).
