@@ -26,16 +26,33 @@ const LEAD: std::ops::Range<usize> = 8..60;
 /// The symbols before the middle of the first one and after that of the last one.
 const EDGE: usize = 3;
 
-/// The highest level of the sum of the carriers, in terms of its RMS one: what is above is cut,
-/// and the filter after it takes away what that adds beside the signal, as often as said. At the
-/// same peak power a somewhat lower level brings a little more yet (`rpr.md`), but not to
-/// receivers that decode in one pass, and it asks more of the transmitter.
-const CUT: f32 = 1.25;
-const CUTS: usize = 8;
-/// How far the peaks come up again with the filter.
-const REGROWTH: f32 = 1.06;
-/// The filter after the cutting: cutoff in Hz, taps. The outer carriers reach to 240 Hz.
-const CUT_FILTER: (f32, usize) = (265.0, 181);
+/// How the peaks of the sum of the carriers are cut (eight carriers have high ones). What is
+/// above `level`, in terms of the RMS level of the sum, is taken off `step` times over, in
+/// `turns`, through a filter that keeps it inside the channel. The data are in the phase steps,
+/// so a symbol that comes out larger does no harm, and one that comes out smaller or turned
+/// does: where a turn would do that to a symbol at its middle, `spared` of it is not taken. So
+/// more of what is cut off goes where no receiver looks, and the level can be lower than
+/// receivers that decode in one pass would bear otherwise (`rpr.md`). In the end the peaks are
+/// `room` times the level at most: 3.5 dB above the mean power with R300, 3.65 dB with R600.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Cutting {
+    pub(super) level: f32,
+    pub(super) turns: usize,
+    pub(super) step: f32,
+    pub(super) spared: f32,
+    pub(super) room: f32,
+}
+
+pub(super) const CUTTING: Cutting =
+    Cutting { level: 1.25, turns: 16, step: 3.0, spared: 0.8, room: 1.05 };
+/// The filter for what is cut off: cutoff in Hz, taps. The outer carriers reach to 240 Hz, the
+/// channel to 250 Hz.
+const CUT_FILTER: (f32, usize) = (240.0, 361);
+/// The filter for the signal itself, which takes away what the pulses leave far beside the
+/// channel, being cut off at their ends; and the turns after it, which take off the little it
+/// adds to the peaks.
+const BAND_FILTER: (f32, usize) = (255.0, 361);
+const LAST_CUTS: usize = 4;
 
 /// The phases of the carriers in a symbol, in eighths of a turn; None: no signal.
 type Symbol = Option<[u8; CARRIERS]>;
@@ -102,6 +119,19 @@ pub(crate) fn transmission(
     tx_delay: Duration,
     tx_tail: Duration,
 ) -> Vec<f32> {
+    cut(fs, ui, links, frames, tx_delay, tx_tail, &CUTTING)
+}
+
+/// The same with a cutting of its own.
+pub(super) fn cut(
+    fs: u32,
+    ui: Speed,
+    links: &Links,
+    frames: &[Vec<u8>],
+    tx_delay: Duration,
+    tx_tail: Duration,
+    cutting: &Cutting,
+) -> Vec<f32> {
     let mut s = Symbols::default();
     let lead = (tx_delay.as_secs_f64() * f64::from(BAUD)).ceil() as usize;
     let filler: Vec<u8> = scrambler().take(LEAD.end).skip(LEAD.start).collect();
@@ -112,7 +142,8 @@ pub(crate) fn transmission(
         }
         s.push_packet(p);
     }
-    let mut samples = to_rate(&baseband(&s.symbols), fs, 0..s.symbols.len() + 2 * EDGE - 1);
+    let mut samples =
+        to_rate(&baseband(&s.symbols, cutting), fs, 0..s.symbols.len() + 2 * EDGE - 1);
     // the pulses are cut off at the ends
     let fade = samples.len().min((fs / BAUD) as usize);
     let n = samples.len();
@@ -134,12 +165,12 @@ pub(crate) fn steady(fs: u32) -> Vec<f32> {
     scrambler().skip(LEAD.start).take(N).for_each(|b| s.push_byte(b));
     let once = s.symbols.iter().cycle();
     let around: Vec<Symbol> = once.skip(N - SPAN).take(N + 2 * SPAN).copied().collect();
-    to_rate(&baseband(&around), fs, SPAN..SPAN + N)
+    to_rate(&baseband(&around, &CUTTING), fs, SPAN..SPAN + N)
 }
 
 /// The sum of the carriers around 0 Hz at [`RATE`], peak about 1; the middle of the first symbol
 /// is [`EDGE`] symbols after the start.
-fn baseband(symbols: &[Symbol]) -> Vec<Complex> {
+fn baseband(symbols: &[Symbol], cutting: &Cutting) -> Vec<Complex> {
     let half = SPAN * PER_SYMBOL / 2;
     let pulse = root_raised_cosine(ROLL_OFF, PER_SYMBOL as f32, 2 * half + 1);
     // the mean level of the sum
@@ -163,22 +194,67 @@ fn baseband(symbols: &[Symbol]) -> Vec<Complex> {
         }
     }
     let filter = lowpass(CUT_FILTER.0, RATE as f32, CUT_FILTER.1);
-    for _ in 0..CUTS {
-        cut(&mut out);
-        out = filtered(&out, &filter);
-    }
-    out.iter_mut().for_each(|x| *x = *x * (CUT * REGROWTH).recip());
-    out
-}
-
-/// Cuts what is above [`CUT`].
-fn cut(samples: &mut [Complex]) {
-    for x in samples {
-        let level = x.abs();
-        if level > CUT {
-            *x = *x * (CUT / level);
+    let reach = filter.len() / 2;
+    let zero = Complex::default();
+    // each symbol of each carrier by now, in terms of what it was: 1 is the same, the real
+    // part its length and the imaginary one how far it is turned
+    let mut now = vec![[Complex { re: 1.0, im: 0.0 }; CARRIERS]; symbols.len()];
+    for turn in 0..cutting.turns {
+        if turn + LAST_CUTS == cutting.turns {
+            out = filtered(&out, &lowpass(BAND_FILTER.0, RATE as f32, BAND_FILTER.1));
         }
+        // what is above the level, through the filter: most samples are below it
+        let mut off = vec![zero; out.len()];
+        for (i, x) in out.iter().enumerate() {
+            let level = x.abs();
+            if level > cutting.level {
+                let x = *x * ((cutting.level / level - 1.0) * cutting.step);
+                let from = i.saturating_sub(reach);
+                let taps = &filter[from + reach - i..];
+                off[from..].iter_mut().zip(taps).for_each(|(sum, tap)| *sum += x * *tap);
+            }
+        }
+        for (s, phases) in symbols.iter().enumerate() {
+            let Some(phases) = phases else { continue };
+            let middle = (s + EDGE) * PER_SYMBOL;
+            let span = middle.saturating_sub(half)..(middle + half + 1).min(out.len());
+            // what that does to the symbols (the carriers repeat: the sums over a round first,
+            // then each carrier's)
+            let mut round = [zero; ROUND];
+            for i in span.clone() {
+                round[i % ROUND] += off[i] * pulse[i + half - middle];
+            }
+            if round.iter().all(|x| *x == zero) {
+                continue;
+            }
+            let mut back = [zero; ROUND];
+            for (k, &phase) in phases.iter().enumerate() {
+                let was = Complex::turn(f32::from(phase) / 8.0);
+                let mut by = zero;
+                for (sum, carrier) in round.iter().zip(&carriers[k]) {
+                    by += *sum * carrier.conj();
+                }
+                let by = by * was.conj() * (mean / energy);
+                let before = now[s][k];
+                let smaller = ((before.re + by.re).min(1.0) - before.re.min(1.0)).min(0.0);
+                let turned = before.im + by.im;
+                let turned = turned - turned.clamp(-before.im.abs(), before.im.abs());
+                let give = Complex { re: -smaller, im: -turned } * cutting.spared;
+                now[s][k] += by;
+                now[s][k] += give;
+                let give = give * was * mean.recip();
+                for (sum, carrier) in back.iter_mut().zip(&carriers[k]) {
+                    *sum += *carrier * give;
+                }
+            }
+            for i in span {
+                off[i] += back[i % ROUND] * pulse[i + half - middle];
+            }
+        }
+        out.iter_mut().zip(&off).for_each(|(x, e)| *x += *e);
     }
+    out.iter_mut().for_each(|x| *x = *x * (cutting.level * cutting.room).recip());
+    out
 }
 
 /// The samples through a filter, without its delay.

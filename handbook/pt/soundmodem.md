@@ -94,8 +94,8 @@ de transmissão: o Paxon mostra o que entrega à placa de som, não o sinal do e
 ::: since 4.0.4070
 O Robust Packet (RPR) da SCS transmite AX.25 em HF em pacotes com correção de erros própria: oito portadoras de 50 Bd cada uma entre 1290 e
 1710 Hz, código convolucional e entrelaçamento sobre todo o pacote. O Paxon descodifica os pacotes fracos de forma iterativa (turbo) e segue
-a fase de cada portadora ao longo de todos os símbolos. Assim, com ruído, basta uma relação sinal/ruído de cerca de −7,5 dB (em 3 kHz) para
-R300 e de −2,5 dB para R600. A camada 2 continua a ser AX.25.
+a fase de cada portadora ao longo de todos os símbolos. Assim, com ruído, basta uma relação sinal/ruído de cerca de −8,5 dB (em 3 kHz) para
+R300 e de −3 dB para R600. A camada 2 continua a ser AX.25.
 
 | **Modo** | Líquido | Beacons, APRS e outras tramas UI |
 |---|---|---|
@@ -109,7 +109,7 @@ R300 e de −2,5 dB para R600. A camada 2 continua a ser AX.25.
 - **Correção de erros** e **Realce 2200 Hz** não se aplicam aqui.
 - As duas estações usam a mesma banda lateral, habitualmente USB. O centro do sinal fica 1500 Hz acima da frequência da portadora indicada
   no mostrador; o recetor compensa uma diferença de frequência até 180 Hz. O [waterfall](page:soundmodem#waterfall) ajuda a sintonizar.
-- A potência média fica 4 dB abaixo da potência de pico (PEP): 100 W PEP são em média 40 W. Escolha um nível em que o ALC não atue.
+- A potência média fica 3,5 dB abaixo da potência de pico (PEP): 100 W PEP são em média 45 W. Escolha um nível em que o ALC não atue.
 
 Com R300, um pacote dura até 13 segundos. Reduza **Maxframe (1-7)** para 2 ou 3 na página [**AX.25**](page:ax25#page).
 

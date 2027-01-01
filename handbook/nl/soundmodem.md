@@ -95,7 +95,7 @@ de opname door.
 ::: since 4.0.4070
 Robust Packet (RPR) van SCS verzendt AX.25 op HF in pakketten met eigen foutcorrectie: acht draaggolven van elk 50 Bd tussen 1290 en
 1710 Hz, convolutiecode en interleaver over het hele pakket. Paxon decodeert zwakke pakketten iteratief (turbo) en volgt daarbij de fase van
-elke draaggolf over alle symbolen. Bij ruis is zo een signaal-ruisverhouding van ongeveer −7,5 dB (in 3 kHz) genoeg voor R300 en −2,5 dB voor
+elke draaggolf over alle symbolen. Bij ruis is zo een signaal-ruisverhouding van ongeveer −8,5 dB (in 3 kHz) genoeg voor R300 en −3 dB voor
 R600. Laag 2 blijft AX.25.
 
 | **Modus** | Netto | Bakens, APRS en andere UI-frames |
@@ -110,7 +110,7 @@ R600. Laag 2 blijft AX.25.
 - **Foutcorrectie** en **2200 Hz versterken** gelden hier niet.
 - Beide stations gebruiken dezelfde zijband, gebruikelijk is USB. Het midden van het signaal ligt 1500 Hz boven de draaggolffrequentie op het
   display; de ontvanger compenseert een afwijking tot 180 Hz. Bij het afstemmen helpt de [waterval](page:soundmodem#waterfall).
-- Het gemiddelde vermogen ligt 4 dB onder het piekvermogen (PEP): 100 W PEP is gemiddeld 40 W. Kies een niveau waarbij de ALC niet
+- Het gemiddelde vermogen ligt 3,5 dB onder het piekvermogen (PEP): 100 W PEP is gemiddeld 45 W. Kies een niveau waarbij de ALC niet
   regelt.
 
 Een pakket duurt bij R300 tot 13 seconden. Verlaag op de pagina [**AX.25**](page:ax25#page) **Maxframe (1-7)** naar 2 of 3.

@@ -4,14 +4,17 @@
 //! the matched filter of the pulses is computed at every frequency a carrier can have, as far as
 //! the transceivers may be apart. The preamble is looked for there: its bits fit the phase steps
 //! of the eight carriers best at the right time and frequency, and the angle by which all steps
-//! are turned gives the frequency exactly. From then on each symbol is taken once, at that time
-//! and frequency, which follows the signal. What looks like a preamble without a header after it
-//! is forgotten; several receptions may go on at once, so that a false one hides nothing.
+//! are turned gives the frequency roughly. What is found so is looked at closely: without their
+//! bits the symbols of the preamble stay the same on each carrier, which tells noise from a
+//! signal, and the frequency and the time, far better than the steps do; the symbols of the
+//! header join them. From then on each symbol is taken once, at that time and frequency, which
+//! follow the signal. What looks like a preamble without a header after it is forgotten;
+//! several receptions may go on at once, so that a false one hides nothing.
 //! A packet that is damaged when it is decoded by its phase steps goes to the iterative decoder.
 
 use super::code::{
     Decoded, Header, WORD_BITS, best_word, coded_bits, decode, encode, first_header, preamble,
-    second_header,
+    second_header, word_bit,
 };
 use super::iterate;
 use super::packet::unpack;
@@ -45,16 +48,31 @@ const ROUND: usize = (RATE as f32 / GRID) as usize;
 /// turns: half a step of the grid for a symbol, and some more for the noise.
 const MOST_TURNED: f32 = 0.18;
 
-/// How well the steps must fit the preamble (1: all of them; noise alone comes to about 0.1).
-const PREAMBLE_FIT: f32 = 0.38;
+/// How well the steps must fit the preamble for a closer look (1: all of them; noise alone
+/// comes to about 0.1, and to this eight times a second).
+const PREAMBLE_FIT: f32 = 0.30;
 /// The steps of each carrier must not be all alike, as with an unmodulated carrier: with the
 /// preamble they come to 0.3.
 const MOST_STEADY: f32 = 0.65;
-/// How well the best word must fit the header, and both together.
-const HEADER_FIT: f32 = 0.40;
-const BOTH_FIT: f32 = 0.92;
-/// A preamble that fits so well is a signal before its header has come.
-const SURE: f32 = 0.6;
+/// How much of the power of the symbols whose bits are known must be what stays the same on
+/// each carrier: of the preamble's nine, and of those with a header's. Noise that the search
+/// lets pass comes to 0.23 and 0.15, and in an hour of it to 0.43 and 0.24 at most; a signal as
+/// weak as can be read (-9.5 dB) to 0.5 and 0.4.
+const PREAMBLE_PART: f32 = 0.30;
+const HEADER_PART: f32 = 0.27;
+/// The steps of a header fit a word so well only with a signal that is strong enough to read
+/// the word from them alone.
+const STEPS_SURE: f32 = 0.6;
+/// A preamble of which so much stays is a signal before its header has come.
+const SURE: f32 = 0.50;
+/// How far those symbols may turn from one to the next when the search found them, and after
+/// the preamble has told it; and the distances of the frequencies tried. In turns.
+const PREAMBLE_OFF: (f32, f32) = (0.1, 0.01);
+const HEADER_OFF: (f32, f32) = (0.03, 0.005);
+/// A preamble that was taken at the wrong time is taken anew so often, and so many samples
+/// earlier or later at most.
+const RETAKES: u8 = 2;
+const MOST_EARLY: f32 = 6.0;
 /// So many receptions go on at once.
 const RECEPTIONS: usize = 3;
 /// The channel is taken for busy so many symbols after a packet: another one of the same
@@ -66,12 +84,28 @@ const HOLD: usize = 20;
 const TRACK_KEEP: f32 = 0.9;
 const TRACK_GAIN: f32 = 0.02;
 
+/// How the time follows the signal, whose clock is not that of the sound card: what the symbols
+/// of the data tell is averaged over so many of them, and a symbol is taken a sample earlier or
+/// later once they are so many samples off. The data's symbols show only about a quarter of
+/// what the time is off: with pulses as narrow in frequency as these, those before and after
+/// hide the rest.
+const TIMING_OVER: f32 = 100.0;
+const TIMING_OFF: f32 = 1.0;
+const TIMING_SEEN: f32 = 0.25;
+
 /// A packet is given up when its steps, averaged over so many symbols, are hardly nearer to the
 /// phases of the bits than those of noise (0.64 at the slow speed, 0.90 at the fast one): the
 /// signal has gone, or it never was a packet. A fade does not last so long. A higher limit gives
 /// up long packets that the iterative decoder reads (`rpr.md`).
 const LOST_AFTER: f32 = 64.0;
 const LOST: [f32; 2] = [0.65, 0.90];
+
+/// With steps so regular (at the slow speed and at the fast one) the decoder of the steps makes
+/// no mistakes, and what it reads is taken. Below that the iterative decoder must read the
+/// same packet in one of its passes, or another one beyond doubt: the first decoder only has
+/// the FCS, which fits one wrong packet in 65536, and where it fails most of the time such a
+/// packet came now and then.
+const TRUSTED: [f32; 2] = [0.90, 0.95];
 
 /// How regular the steps are with a signal that is hardly decoded, and with a clean one.
 const POOR: f32 = 0.50;
@@ -181,8 +215,12 @@ struct Candidate {
 /// Looks for preambles.
 #[derive(Debug, Clone)]
 struct Search {
-    /// The matched filter.
+    /// The matched filter; and the one whose output is how the first one's changes from a
+    /// sample to the next, with how much less a pulse becomes there for the square of the time
+    /// it is off.
     pulse: Vec<f32>,
+    slope: Vec<f32>,
+    bend: f32,
     /// The frequencies of the grid over a round, and how far each turns in a symbol, with the 45
     /// degrees that every step has.
     waves: Vec<[Complex; ROUND]>,
@@ -202,8 +240,15 @@ impl Search {
     fn new() -> Search {
         let wave = |m: usize| m as f32 - GRID_MIDDLE as f32;
         let word = preamble();
+        let pulse = root_raised_cosine(ROLL_OFF, PER_SYMBOL as f32, 2 * HALF + 1);
+        let at = |i: usize| pulse.get(i).copied().unwrap_or(0.0);
+        let slope: Vec<f32> =
+            (0..pulse.len()).map(|i| 0.5 * (at(i.wrapping_sub(1)) - at(i + 1))).collect();
+        let square = |x: &[f32]| x.iter().map(|x| x * x).sum::<f32>();
         Search {
-            pulse: root_raised_cosine(ROLL_OFF, PER_SYMBOL as f32, 2 * HALF + 1),
+            bend: square(&slope) / square(&pulse),
+            slope,
+            pulse,
             waves: (0..FREQUENCIES)
                 .map(|m| {
                     std::array::from_fn(|i| Complex::turn(-(wave(m) * i as f32) / ROUND as f32))
@@ -305,6 +350,41 @@ impl Search {
     }
 }
 
+/// How far the symbols `known`, which have no data, turn from one to the next (in turns; `most`
+/// at most, the distance of those tried is `tried`), and how much of their power is in what then
+/// stays the same on each carrier, 0..1: with noise alone one symbol's part.
+fn steady_part(known: &[[Complex; CARRIERS]], most: f32, tried: f32) -> (f32, f32) {
+    let n = known.len();
+    // the sums of the products of two symbols by their distance
+    let sums: Vec<Complex> = (0..n)
+        .map(|lag| {
+            let mut sum = Complex::default();
+            for (a, b) in known.iter().zip(&known[lag..]) {
+                a.iter().zip(b).for_each(|(&a, &b)| sum += b * a.conj());
+            }
+            sum
+        })
+        .collect();
+    let power = sums[0].re.max(f32::MIN_POSITIVE);
+    // the power of each carrier's sum with the symbols turned back
+    let fit = |off: f32| -> f32 {
+        let lags = sums.iter().enumerate().skip(1);
+        power
+            + 2.0
+                * lags.map(|(l, &s)| (s * Complex::turn(-(off * l as f32).fract())).re).sum::<f32>()
+    };
+    let steps = (most / tried).round() as i32;
+    let best = (-steps..=steps)
+        .max_by(|&a, &b| fit(a as f32 * tried).total_cmp(&fit(b as f32 * tried)))
+        .unwrap_or_default();
+    // between those tried: the parabola through three
+    let [before, at, after] = [-1, 0, 1].map(|i| fit((best + i) as f32 * tried));
+    let bend = before - 2.0 * at + after;
+    let part = if bend < 0.0 { (0.5 * (before - after) / bend).clamp(-0.5, 0.5) } else { 0.0 };
+    let off = (best as f32 + part) * tried;
+    (off, fit(off) / (n as f32 * power))
+}
+
 /// A number with the root of its length, which limits what strong ones do, and that root.
 fn compressed(z: Complex) -> (Complex, f32) {
     let length = z.abs();
@@ -315,6 +395,8 @@ fn compressed(z: Complex) -> (Complex, f32) {
 /// Which part of a packet comes.
 #[derive(Debug, Clone)]
 enum Part {
+    /// The symbol before the preamble, and the preamble.
+    Preamble,
     /// The header, and with None the one that has the length.
     Header(Option<Speed>),
     Data {
@@ -329,18 +411,22 @@ struct Reception {
     /// The samples at which it began and in the middle of the symbol to come.
     start: u64,
     next: u64,
-    /// The frequency off the middle in Hz.
+    /// The frequency off the middle in Hz, and the one to which `symbols` refer.
     frequency: f32,
+    reference: f32,
     /// The filter's outputs of the last symbol; None: that symbol is still to be taken.
     last: Option<[Complex; CARRIERS]>,
     track: Complex,
     /// How near the steps are to the phases of the bits, averaged.
     near: f32,
     part: Part,
-    /// How well the preamble fitted.
+    /// How much of the power of the symbols whose bits are known is the signal's.
     fit: f32,
-    /// The steps of the header.
-    steps: Vec<Complex>,
+    /// Those symbols' bits, each carrier's multiplied up: 1 or -1; how those symbols change
+    /// with the time at which they are taken; and how often that time was set anew.
+    signs: Vec<[f32; CARRIERS]>,
+    slopes: Vec<[Complex; CARRIERS]>,
+    timed: u8,
     /// The bits of the data (positive: 0), and how long their steps were in all.
     bits: Vec<f32>,
     length: f32,
@@ -350,6 +436,9 @@ struct Reception {
     turned: [Complex; CARRIERS],
     /// The power of the noise in the header's.
     noise: f32,
+    /// How the symbols of the data rise with the time at which they are taken, and their
+    /// power: both summed up, the older ones counting less.
+    timing: (f32, f32),
 }
 
 /// What became of a reception with a symbol.
@@ -367,21 +456,26 @@ impl Reception {
         let bend = before - 2.0 * c.fit + after;
         let part = if bend < 0.0 { 0.5 * (before - after) / bend } else { 0.0 };
         let at = c.at.saturating_add_signed((part.clamp(-0.5, 0.5) * STEP as f32).round() as i64);
+        let frequency = (c.offset as f32 - AWAY as f32) * GRID + c.turned * BAUD as f32;
         Reception {
             start: at.saturating_sub(9 * PER_SYMBOL as u64),
-            next: at,
-            frequency: (c.offset as f32 - AWAY as f32) * GRID + c.turned * BAUD as f32,
+            next: at.saturating_sub(8 * PER_SYMBOL as u64),
+            frequency,
+            reference: frequency,
             last: None,
             track: Complex::default(),
             near: 1.0,
-            part: Part::Header(None),
-            fit: c.fit,
-            steps: Vec::new(),
+            part: Part::Preamble,
+            fit: 0.0,
+            signs: Vec::new(),
+            slopes: Vec::new(),
+            timed: 0,
             bits: Vec::new(),
             length: 0.0,
             symbols: Vec::new(),
             turned: [Complex::turn(0.0); CARRIERS],
             noise: 0.0,
+            timing: (0.0, 0.0),
         }
     }
 
@@ -391,26 +485,37 @@ impl Reception {
     }
 
     /// Takes the next symbol from the samples around it.
-    fn push(&mut self, window: &[Complex], pulse: &[f32]) -> Progress {
+    fn push(&mut self, window: &[Complex], search: &Search) -> Progress {
         self.next += PER_SYMBOL as u64;
         // the first carrier brought to 0 Hz, the others follow as in the search
         const ROUND: usize = (RATE as f32 / SPACING) as usize;
         let first = FIRST + self.frequency;
-        let mut round = [Complex::default(); ROUND];
-        for (i, (&z, &h)) in window.iter().zip(pulse).enumerate() {
-            let t = i as f32 - HALF as f32;
-            round[(i + ROUND - HALF % ROUND) % ROUND] +=
-                z * Complex::turn((-first * t / RATE as f32).fract()) * h;
+        let mut round = [[Complex::default(); ROUND]; 2];
+        // (turned on from sample to sample: sines for each take most of the time)
+        let mut turn = Complex::turn((first * HALF as f32 / RATE as f32).fract());
+        let on = Complex::turn(-(first / RATE as f32).fract());
+        for (i, &z) in window.iter().enumerate() {
+            let z = z * turn;
+            turn = turn * on;
+            let at = (i + ROUND - HALF % ROUND) % ROUND;
+            round[0][at] += z * search.pulse[i];
+            round[1][at] += z * search.slope[i];
         }
-        let outputs: [Complex; CARRIERS] = std::array::from_fn(|k| {
-            let mut sum = Complex::default();
-            for (i, &z) in round.iter().enumerate() {
-                sum += z * Complex::turn(-((k * i % ROUND) as f32) / ROUND as f32);
-            }
-            sum
-        });
+        let turns: [Complex; ROUND] =
+            std::array::from_fn(|i| Complex::turn(-(i as f32) / ROUND as f32));
+        let carriers = |round: &[Complex; ROUND]| -> [Complex; CARRIERS] {
+            std::array::from_fn(|k| {
+                let mut sum = Complex::default();
+                for (i, &z) in round.iter().enumerate() {
+                    sum += z * turns[k * i % ROUND];
+                }
+                sum
+            })
+        };
+        let (outputs, slopes) = (carriers(&round[0]), carriers(&round[1]));
         let Some(before) = self.last.replace(outputs) else {
             self.symbols.push(outputs);
+            self.slopes.push(slopes);
             return Progress::More;
         };
         // turned so that 0 points to the right
@@ -419,18 +524,28 @@ impl Reception {
         });
         let steps: [Complex; CARRIERS] =
             std::array::from_fn(|k| compressed(outputs[k] * before[k].conj() * turns[k]).0);
-        for (turned, turn) in self.turned.iter_mut().zip(turns) {
-            *turned = *turned * turn;
+        // the symbols themselves refer to one frequency, so that the decoder can find what it
+        // was off from all of them
+        let fixed = FIRST + self.reference;
+        for (k, turned) in self.turned.iter_mut().enumerate() {
+            *turned = *turned * Complex::turn(0.125 - (fixed + SPACING * k as f32) / BAUD as f32);
             *turned = *turned * turned.abs().recip();
         }
         self.symbols.push(std::array::from_fn(|k| outputs[k] * self.turned[k]));
         match self.part {
-            Part::Header(_) => {
-                self.steps.extend(steps);
-                if self.steps.len() == WORD_BITS { self.header() } else { Progress::More }
+            Part::Preamble | Part::Header(_) => {
+                self.slopes.push(std::array::from_fn(|k| slopes[k] * self.turned[k]));
+                match self.part {
+                    Part::Preamble if self.symbols.len() == 9 => self.preamble(search.bend),
+                    Part::Header(_) if self.symbols.len() == self.signs.len() + 8 => {
+                        self.header(search.bend)
+                    }
+                    _ => Progress::More,
+                }
             }
             Part::Data { speed, length } => {
                 self.data(speed, &steps);
+                self.follow(&outputs, &slopes, search.bend);
                 if self.bits.len() >= coded_bits(speed, length) {
                     Progress::Whole
                 } else if self.near < LOST[usize::from(speed == Speed::R600)] {
@@ -442,12 +557,146 @@ impl Reception {
         }
     }
 
+    /// The symbols whose bits are known, without them.
+    fn known(&self, signs: &[[f32; CARRIERS]]) -> Vec<[Complex; CARRIERS]> {
+        let known = self.symbols.iter().zip(signs);
+        known.map(|(symbol, signs)| std::array::from_fn(|k| symbol[k] * signs[k])).collect()
+    }
+
+    /// The signs of the symbols after `signs` with `word`.
+    fn word_signs(last: [f32; CARRIERS], bit: impl Fn(usize) -> bool) -> [[f32; CARRIERS]; 8] {
+        let mut sign = last;
+        std::array::from_fn(|s| {
+            for (k, sign) in sign.iter_mut().enumerate() {
+                if bit(8 * s + k) {
+                    *sign = -*sign;
+                }
+            }
+            sign
+        })
+    }
+
+    /// The frequency is off by `off` turns per symbol.
+    fn retune(&mut self, off: f32) {
+        self.frequency += off * BAUD as f32;
+        self.reference = self.frequency;
+        for (s, (symbol, slope)) in self.symbols.iter_mut().zip(&mut self.slopes).enumerate() {
+            let back = Complex::turn(-(off * s as f32).fract());
+            symbol.iter_mut().chain(slope).for_each(|z| *z = *z * back);
+        }
+        let back = Complex::turn(-(off * (self.symbols.len() - 1) as f32).fract());
+        self.turned.iter_mut().for_each(|z| *z = *z * back);
+    }
+
+    /// By how many samples the symbols whose bits are known were taken too early, when they
+    /// turn by `off` from one to the next: where the sum of each carrier's is the largest.
+    fn early(&self, off: f32, bend: f32) -> f32 {
+        let (mut rise, mut power) = (0.0, 0.0);
+        for k in 0..CARRIERS {
+            let (mut sum, mut slope) = (Complex::default(), Complex::default());
+            for (s, signs) in self.signs.iter().enumerate() {
+                let back = Complex::turn(-(off * s as f32).fract()) * signs[k];
+                sum += self.symbols[s][k] * back;
+                slope += self.slopes[s][k] * back;
+            }
+            rise += (slope * sum.conj()).re;
+            power += sum.power();
+        }
+        rise / (bend * power).max(f32::MIN_POSITIVE)
+    }
+
+    /// The symbols to come are taken `samples` later.
+    fn delay(&mut self, samples: i64) {
+        self.next = self.next.saturating_add_signed(samples);
+        let turns = |frequency: f32, k: usize| {
+            ((FIRST + frequency + SPACING * k as f32) * samples as f32 / RATE as f32).fract()
+        };
+        for (k, turned) in self.turned.iter_mut().enumerate() {
+            *turned = *turned * Complex::turn(-turns(self.reference, k));
+        }
+        if let Some(last) = &mut self.last {
+            for (k, last) in last.iter_mut().enumerate() {
+                *last = *last * Complex::turn(turns(self.frequency, k));
+            }
+        }
+    }
+
+    /// The preamble has come.
+    fn preamble(&mut self, bend: f32) -> Progress {
+        let word = preamble();
+        let mut signs = vec![[1.0; CARRIERS]];
+        signs.extend(Self::word_signs([1.0; CARRIERS], |i| word >> i & 1 == 1));
+        let (off, fit) = steady_part(&self.known(&signs), PREAMBLE_OFF.0, PREAMBLE_OFF.1);
+        if fit < PREAMBLE_PART {
+            return Progress::False;
+        }
+        self.fit = fit;
+        self.signs = signs;
+        // taken at the wrong time: once more from the samples
+        let early = self.early(off, bend).round().clamp(-MOST_EARLY, MOST_EARLY) as i64;
+        if early != 0 && self.timed < RETAKES {
+            self.timed += 1;
+            self.frequency += off * BAUD as f32;
+            self.reference = self.frequency;
+            self.next = (self.next - 9 * PER_SYMBOL as u64).saturating_add_signed(early);
+            self.start = self.start.saturating_add_signed(early);
+            self.last = None;
+            self.symbols.clear();
+            self.slopes.clear();
+            self.signs.clear();
+            self.turned = [Complex::turn(0.0); CARRIERS];
+            return Progress::More;
+        }
+        self.retune(off);
+        self.part = Part::Header(None);
+        Progress::More
+    }
+
     /// A header has come.
-    fn header(&mut self) -> Progress {
-        let steps = std::mem::take(&mut self.steps);
-        let soft: [f32; WORD_BITS] = std::array::from_fn(|i| steps[i].re);
-        let (word, fit) = best_word(&soft);
-        if fit < HEADER_FIT || fit + self.fit < BOTH_FIT {
+    fn header(&mut self, bend: f32) -> Progress {
+        let from = self.signs.len();
+        let last = self.signs[from - 1];
+        let signs = |word: usize| Self::word_signs(last, |i| word_bit(word, i));
+        // the word with which each carrier stays as it was best
+        let mut before = [Complex::default(); CARRIERS];
+        for symbol in self.known(&self.signs) {
+            before.iter_mut().zip(symbol).for_each(|(sum, z)| *sum += z);
+        }
+        let stays = |word: usize| -> f32 {
+            let mut sums = before;
+            for (symbol, signs) in self.symbols[from..].iter().zip(signs(word)) {
+                for k in 0..CARRIERS {
+                    sums[k] += symbol[k] * signs[k];
+                }
+            }
+            sums.iter().map(|z| z.power()).sum()
+        };
+        let staying =
+            (0..WORD_BITS).max_by(|&a, &b| stays(a).total_cmp(&stays(b))).unwrap_or_default();
+        // and the one that fits the steps best, each by itself: with fading the phase has
+        // turned since the preamble
+        let symbols = &self.symbols[from - 1..];
+        let steps: [f32; WORD_BITS] = std::array::from_fn(|i| {
+            let (s, k) = (i / CARRIERS, i % CARRIERS);
+            compressed(symbols[s + 1][k] * symbols[s][k].conj()).0.re
+        });
+        let (by_steps, steps_fit) = best_word(&steps);
+        // that one when the steps leave no doubt, else of the two the one with which more
+        // stays, when the frequency may be off
+        let with = |word: usize| -> Vec<[Complex; CARRIERS]> {
+            let mut all = self.signs.clone();
+            all.extend(signs(word));
+            self.known(&all)
+        };
+        let part = |word: usize| steady_part(&with(word), HEADER_OFF.0, HEADER_OFF.1).1;
+        let word = if steps_fit >= STEPS_SURE || part(by_steps) >= part(staying) {
+            by_steps
+        } else {
+            staying
+        };
+        let known = with(word);
+        let (off, fit) = steady_part(&known, HEADER_OFF.0, HEADER_OFF.1);
+        if fit < HEADER_PART {
             return Progress::False;
         }
         let part = match self.part {
@@ -461,22 +710,23 @@ impl Reception {
         };
         let Some(part) = part else { return Progress::False };
         self.part = part;
-        // its bits are known now: they say more about the frequency
-        let mut sum = Complex::default();
-        for (i, &s) in steps.iter().enumerate() {
-            sum += if super::code::word_bit(word, i) { s * -1.0 } else { s };
+        self.fit = fit;
+        self.signs.extend(signs(word));
+        // with twice the symbols the frequency and the time are told better again
+        let early = self.early(off, bend).round().clamp(-3.0, 3.0) as i64;
+        self.retune(off);
+        self.delay(early);
+        self.start = self.start.saturating_add_signed(early);
+        if matches!(self.part, Part::Data { .. }) {
+            // the noise is what does not stay of the symbols' power
+            let power = known.iter().flatten().map(|z| z.power()).sum::<f32>();
+            self.noise = power * (1.0 - fit) / ((known.len() - 1) * CARRIERS) as f32;
+            // the time is right now, as far as so many symbols tell
+            self.timing = (0.0, TIMING_OVER * power / known.len() as f32);
+            self.symbols.drain(..self.symbols.len() - 1);
+            self.signs.clear();
+            self.slopes.clear();
         }
-        self.frequency += 0.5 * sum.turns() * BAUD as f32;
-        // the noise is what the steps do not have of the symbols' power
-        let bit = |i: usize| if super::code::word_bit(word, i) { -1.0 } else { 1.0 };
-        let steps = self.symbols.windows(2).flat_map(|s| {
-            std::array::from_fn::<f32, CARRIERS, _>(|k| (s[1][k] * s[0][k].conj()).re)
-        });
-        let signal = steps.enumerate().map(|(i, x)| bit(i) * x).sum::<f32>() / WORD_BITS as f32;
-        let powers = self.symbols.iter().flatten().map(|z| z.power());
-        let power = powers.sum::<f32>() / (self.symbols.len() * CARRIERS) as f32;
-        self.noise = power - signal;
-        self.symbols.drain(..self.symbols.len() - 1);
         Progress::More
     }
 
@@ -509,6 +759,24 @@ impl Reception {
         self.frequency += TRACK_GAIN * self.track.turns() * BAUD as f32;
     }
 
+    /// The time follows the symbols of the data, slowly: each rises or falls (`slopes`) when it
+    /// is taken later.
+    fn follow(&mut self, outputs: &[Complex; CARRIERS], slopes: &[Complex; CARRIERS], bend: f32) {
+        let keep = 1.0 - 1.0 / TIMING_OVER;
+        let rise: f32 = slopes.iter().zip(outputs).map(|(d, c)| (*d * c.conj()).re).sum();
+        let power: f32 = outputs.iter().map(|c| c.power()).sum();
+        self.timing = (keep * self.timing.0 + rise, keep * self.timing.1 + power);
+        // without the noise's part of the power, which rises with nothing
+        let noise = TIMING_OVER * CARRIERS as f32 * self.noise;
+        let signal = TIMING_SEEN * (self.timing.1 - noise).max(0.25 * self.timing.1);
+        let sample = (bend * signal).max(f32::MIN_POSITIVE);
+        let early = self.timing.0 / sample;
+        if early.abs() > TIMING_OFF {
+            self.delay(early.signum() as i64);
+            self.timing.0 -= early.signum() * sample;
+        }
+    }
+
     /// How regular the steps were, 0..1: by the bits that were sent.
     fn regularity(&self, speed: Speed, data: &[u8]) -> f32 {
         let sent = encode(speed, data.to_vec());
@@ -532,9 +800,9 @@ pub(crate) struct Receiver {
     speeds: Option<Speeds>,
 }
 
-/// The samples kept: those of the matched filter around a symbol, and the symbols since a
-/// preamble until it is known to be the best one.
-const KEPT: usize = 2 * HALF + 4 * PER_SYMBOL;
+/// The samples kept: those of the matched filter around a symbol, and the symbols from the one
+/// before a preamble until it is known to be the best one.
+const KEPT: usize = 2 * HALF + 12 * PER_SYMBOL;
 
 impl Receiver {
     pub(crate) fn new(fs: u32) -> Receiver {
@@ -573,20 +841,13 @@ impl Receiver {
             && let Some(window) = around(middle)
             && let Some(c) = self.search.push(window, middle)
         {
-            if self.receptions.len() == RECEPTIONS {
-                let fit = |r: &Reception| r.fit + if r.sure() { 1.0 } else { 0.0 };
-                let worst = (0..RECEPTIONS)
-                    .min_by(|&a, &b| fit(&self.receptions[a]).total_cmp(&fit(&self.receptions[b])))
-                    .unwrap_or_default();
-                self.receptions.remove(worst);
-            }
             self.receptions.push(Reception::new(c));
         }
         let mut whole = Vec::new();
         self.receptions.retain_mut(|r| {
             while r.next <= middle {
                 let Some(window) = around(r.next) else { return false };
-                match r.push(window, &self.search.pulse) {
+                match r.push(window, &self.search) {
                     Progress::More => {}
                     Progress::False => return false,
                     Progress::Whole => {
@@ -597,6 +858,14 @@ impl Receiver {
             }
             true
         });
+        // (a new one has taken its preamble by now, and is here only if that is one)
+        if self.receptions.len() > RECEPTIONS {
+            let fit = |r: &Reception| r.fit + if r.sure() { 1.0 } else { 0.0 };
+            let worst = (0..self.receptions.len())
+                .min_by(|&a, &b| fit(&self.receptions[a]).total_cmp(&fit(&self.receptions[b])))
+                .unwrap_or_default();
+            self.receptions.remove(worst);
+        }
         for r in whole {
             self.finish(r, end, found);
         }
@@ -609,10 +878,15 @@ impl Receiver {
     fn finish(&mut self, r: Reception, now: u64, found: &mut Vec<Found>) {
         let Part::Data { speed, length } = r.part else { return };
         let mut decoded = decode(speed, length, &r.bits);
-        if unpack(&decoded.data).is_none()
-            && let Some(better) = iterate::decode(speed, length, &r.symbols, r.noise, unpack)
-        {
-            decoded = better;
+        // the decoder of the steps is taken at its word only where it does not err: the FCS
+        // fits one wrong packet in 65536
+        let trusted = TRUSTED[usize::from(speed == Speed::R600)];
+        let first = unpack(&decoded.data);
+        if first.is_none() || r.regularity(speed, &decoded.data) < trusted {
+            match iterate::decode(speed, length, &r.symbols, r.noise, first, unpack) {
+                Some(better) => decoded = better,
+                None => decoded.data.clear(),
+            }
         }
         let Decoded { data, corrected } = decoded;
         let last = r.next - PER_SYMBOL as u64;
@@ -654,5 +928,33 @@ impl Receiver {
         self.receptions.clear();
         self.search = Search::new();
         self.busy = 0;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tests::Random;
+
+    /// Symbols that are the same but for the frequency stay, and tell it; noise does not.
+    #[test]
+    fn what_stays_of_symbols() {
+        let mut rnd = Random(5);
+        let mut symbols = |signal: f32, off: f32| -> Vec<[Complex; CARRIERS]> {
+            let symbol = |s: usize| {
+                std::array::from_fn(|k| {
+                    let mut z = Complex::turn(0.1 * k as f32 + off * s as f32) * signal;
+                    z += Complex { re: 0.5 * rnd.gauss(), im: 0.5 * rnd.gauss() };
+                    z
+                })
+            };
+            (0..17).map(symbol).collect()
+        };
+        for off in [0.0, 0.013, -0.02] {
+            let (found, fit) = steady_part(&symbols(1.0, off), HEADER_OFF.0, HEADER_OFF.1);
+            assert!((found - off).abs() < 0.005 && fit > 0.5, "{off}: {found}, {fit}");
+        }
+        let (_, fit) = steady_part(&symbols(0.0, 0.0), HEADER_OFF.0, HEADER_OFF.1);
+        assert!(fit < HEADER_PART, "{fit}");
     }
 }

@@ -95,8 +95,8 @@ continue à la place.
 ::: since 4.0.4070
 Robust Packet (RPR) de SCS transmet l’AX.25 sur ondes courtes en paquets dotés de leur propre correction d’erreurs : huit porteuses à 50 Bd
 chacune entre 1290 et 1710 Hz, code convolutif et entrelaceur sur tout le paquet. Paxon décode les paquets faibles de façon itérative
-(turbo) et suit la phase de chaque porteuse sur tous les symboles. Dans le bruit, un rapport signal/bruit d’environ −7,5 dB (dans 3 kHz)
-suffit ainsi en R300, et de −2,5 dB en R600. La couche 2 reste AX.25.
+(turbo) et suit la phase de chaque porteuse sur tous les symboles. Dans le bruit, un rapport signal/bruit d’environ −8,5 dB (dans 3 kHz)
+suffit ainsi en R300, et de −3 dB en R600. La couche 2 reste AX.25.
 
 | **Mode** | Débit net | Balises, APRS et autres trames UI |
 |---|---|---|
@@ -110,7 +110,7 @@ suffit ainsi en R300, et de −2,5 dB en R600. La couche 2 reste AX.25.
 - **Correction d’erreurs** et **Accentuation 2200 Hz** ne s’appliquent pas ici.
 - Les deux stations emploient la même bande latérale, d’ordinaire l’USB. Le milieu du signal se trouve 1500 Hz au-dessus de la fréquence
   porteuse affichée ; le récepteur compense un décalage jusqu’à 180 Hz. La [cascade](page:soundmodem#waterfall) aide à s’accorder.
-- La puissance moyenne est inférieure de 4 dB à la puissance de crête (PEP) : 100 W PEP font 40 W en moyenne. Choisissez un niveau auquel
+- La puissance moyenne est inférieure de 3,5 dB à la puissance de crête (PEP) : 100 W PEP font 45 W en moyenne. Choisissez un niveau auquel
   l’ALC n’intervient pas.
 
 Un paquet dure jusqu’à 13 secondes en R300. Réduisez **Maxframe (1-7)** à 2 ou 3 sur la page [**AX.25**](page:ax25#page).

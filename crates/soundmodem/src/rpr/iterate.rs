@@ -6,7 +6,8 @@
 //! of their own. What it says about the bits goes to the decoder of the convolutional code, and
 //! what that one adds goes back to the first, until both agree (a turbo decoder). Both reckon
 //! with probabilities (BCJR). The level of each carrier and the noise are estimated anew in
-//! every pass.
+//! every pass, and in the first ones how fast the phase drifts: hardly at all in noise, fast
+//! with fading. What the frequency is still off is taken from the whole packet before.
 
 use super::code::{Decoded, GENERATORS, STATES, convolve, corrected, places, unscramble};
 use super::{CARRIERS, Complex, Speed};
@@ -15,9 +16,18 @@ use super::{CARRIERS, Complex, Speed};
 const PASSES: usize = 12;
 /// The phases on the circle.
 const PHASES: usize = 16;
-/// The probability that the phase drifts to the next one with a symbol, each way: enough for a
-/// frequency that is not quite right and for fading (with more R600 loses in noise).
-const DRIFT: f32 = 0.07;
+/// The probabilities tried for the phase drifting to the next one with a symbol, each way: the
+/// one with which the symbols are the most likely is taken, in each of the first [`CHOICES`]
+/// passes. In noise the phase stands almost still, and a decoder that lets it move loses there;
+/// with fading it moves, and one that holds it loses more.
+const DRIFTS: [f32; 6] = [0.005, 0.01, 0.02, 0.04, 0.08, 0.15];
+const CHOICES: usize = 4;
+/// A phase that moves ([`MOVING`] or more is the most likely) is let drift [`FASTER`] times as
+/// fast as that, but no faster than [`MOST_DRIFT`]: measured, fewer packets are lost with
+/// fading so, and none more in noise.
+const MOVING: f32 = 0.03;
+const FASTER: f32 = 3.0;
+const MOST_DRIFT: f32 = 0.3;
 /// Bytes with so few wrong bits to be expected are taken when they can be read.
 const DOUBT: f32 = 0.5;
 /// How much of the levels before and after a symbol counts for its own, per symbol.
@@ -37,12 +47,14 @@ const PAIRS: usize = STATES / 2;
 /// The bytes of a packet of `length` bytes before the coding, from the outputs of the matched
 /// filter: `symbols` begins with the one before the data, and is turned so that the phase stays
 /// with a bit 0 (R300) or two (R600). `noise` is its power in them, estimated. `read` takes the
-/// packet out of the bytes when they are whole; None: no pass had one that is beyond doubt.
+/// packet out of the bytes when they are whole, and `first` is the one that the decoder of the
+/// steps has read, which may be wrong; None: no pass had one that is beyond doubt.
 pub(super) fn decode<T: PartialEq>(
     speed: Speed,
     length: usize,
     symbols: &[[Complex; CARRIERS]],
     noise: f32,
+    first: Option<T>,
     read: impl Fn(&[u8]) -> Option<T>,
 ) -> Option<Decoded> {
     let places = places(speed, length);
@@ -50,11 +62,11 @@ pub(super) fn decode<T: PartialEq>(
     if symbols.len() != 1 + on_air / (CARRIERS * per_symbol(speed)) {
         return None;
     }
-    let mut carriers = Carriers::new(speed, symbols, noise);
+    let mut carriers = Carriers::new(speed, &straightened(speed, symbols), noise);
     let code = Code::new();
     // what the convolutional code says about the bits on the air
     let mut known = vec![0.0; on_air];
-    let mut seen = Vec::new();
+    let mut seen = Vec::from_iter(first);
     // the bits as they came, before the code says anything about them
     let mut came = Vec::new();
     for _ in 0..PASSES {
@@ -66,7 +78,7 @@ pub(super) fn decode<T: PartialEq>(
             came = soft;
         }
         // asked in every pass, an FCS fits wrong bytes now and then: the right ones leave no
-        // doubt, or come again
+        // doubt, or come again (or came from the other decoder before)
         let sent = convolve(&bytes);
         let data = unscramble(bytes);
         if let Some(packet) = read(&data) {
@@ -82,6 +94,78 @@ pub(super) fn decode<T: PartialEq>(
         }
     }
     None
+}
+
+/// The symbols without the turn from one to the next that all carriers share: what the frequency
+/// was off, and how that changed through the packet with a transmitter that drifts. The steps to
+/// the power of their phases have no data; their sums over several distances fit one frequency
+/// best. The whole packet tells it far better than its beginning.
+fn straightened(speed: Speed, symbols: &[[Complex; CARRIERS]]) -> Vec<[Complex; CARRIERS]> {
+    const LAGS: [usize; 5] = [1, 2, 4, 8, 16];
+    /// The most turns per symbol with two phases (with four half of it, where the sums over the
+    /// longer distances fit the next time), and the distance of those tried.
+    const MOST_OFF: f32 = 0.06;
+    const TRIED: f32 = 0.001;
+    /// The frequency is taken for the same over so many symbols, and from one symbol to the next
+    /// it changes by so many turns per symbol at most (0.1 Hz in a second); a packet shorter
+    /// than [`LEAST`] symbols does not tell that.
+    const PART: usize = 64;
+    const MOST_CHANGE: f32 = 4e-5;
+    const LEAST: usize = 4 * PART;
+    let phases = 2 * per_symbol(speed) as i32;
+    let mut sums = vec![[Complex::default(); LAGS.len()]; symbols.len() / PART + 1];
+    for (l, &lag) in LAGS.iter().enumerate() {
+        for (t, (a, b)) in symbols.iter().zip(symbols.iter().skip(lag)).enumerate() {
+            let sum = &mut sums[(t + lag / 2) / PART][l];
+            for (&a, &b) in a.iter().zip(b) {
+                let step = b * a.conj();
+                // its angle so many times over, its length squared
+                let length = step.abs();
+                if length > 0.0 {
+                    let turns = step.turns() * phases as f32;
+                    *sum += Complex::turn(turns - turns.round()) * (length * length);
+                }
+            }
+        }
+    }
+    let middle = symbols.len() as f32 / 2.0;
+    // how well a frequency fits that is `off` in the middle and changes by `change` a symbol
+    let fit = |off: f32, change: f32| -> f32 {
+        let part = |(p, sums): (usize, &[Complex; LAGS.len()])| -> f32 {
+            let here = off + change * ((p * PART + PART / 2) as f32 - middle);
+            let turned = |(lag, sum): (&usize, &Complex)| {
+                (*sum * Complex::turn(-(here * (phases as usize * lag) as f32).fract())).re
+            };
+            LAGS.iter().zip(sums).map(turned).sum()
+        };
+        sums.iter().enumerate().map(part).sum()
+    };
+    let steps = (MOST_OFF / TRIED) as i32 * 2 / phases;
+    let mut off = best(steps, TRIED, |off| fit(off, 0.0));
+    let mut change = 0.0;
+    if symbols.len() >= LEAST {
+        // by the change from the first symbol to the last
+        let whole = symbols.len() as f32;
+        let steps = (MOST_CHANGE * whole / TRIED).ceil() as i32;
+        change = best(steps, TRIED, |change| fit(off, change / whole)) / whole;
+        off += best(3, TRIED, |more| fit(off + more, change));
+    }
+    let turn = |t: usize| {
+        let t = t as f64 - f64::from(middle);
+        Complex::turn(-((f64::from(off) + 0.5 * f64::from(change) * t) * t).fract() as f32)
+    };
+    symbols.iter().enumerate().map(|(t, s)| s.map(|z| z * turn(t))).collect()
+}
+
+/// Where `fit` is the largest: of `steps` values each way, `tried` apart, and between those by
+/// the parabola through three.
+fn best(steps: i32, tried: f32, fit: impl Fn(f32) -> f32) -> f32 {
+    let at = |i: i32| fit(i as f32 * tried);
+    let best = (-steps..=steps).max_by(|&a, &b| at(a).total_cmp(&at(b))).unwrap_or_default();
+    let [before, here, after] = [-1, 0, 1].map(|i| at(best + i));
+    let bend = before - 2.0 * here + after;
+    let part = if bend < 0.0 { (0.5 * (before - after) / bend).clamp(-0.5, 0.5) } else { 0.0 };
+    (best as f32 + part) * tried
 }
 
 /// The bits of a carrier in a symbol.
@@ -139,6 +223,10 @@ struct Carriers {
     noise: f32,
     /// Turns each phase back to 0.
     back: [Complex; PHASES],
+    /// The probability that the phase drifts to the next one with a symbol, each way, and in
+    /// how many passes it was chosen.
+    drift: f32,
+    chosen: usize,
 }
 
 impl Carriers {
@@ -161,15 +249,30 @@ impl Carriers {
             power,
             noise,
             back: std::array::from_fn(|i| Complex::turn(-(i as f32) / PHASES as f32)),
+            drift: DRIFTS[0],
+            chosen: 0,
         }
     }
 
     /// What the phases say about the bits on the air beyond what is `known` about each.
     fn pass(&mut self, known: &[f32]) -> Vec<f32> {
+        let alone: Vec<Vec<Phases>> = (0..CARRIERS).map(|k| self.alone(k)).collect();
+        if self.chosen < CHOICES {
+            self.chosen += 1;
+            // the drift with which the symbols are the most likely
+            let likely = |drift: f32| -> f32 {
+                (0..CARRIERS).map(|k| self.forth(k, known, &alone[k], drift).1).sum()
+            };
+            let tried = DRIFTS.map(|d| (d, likely(d)));
+            let best = tried.into_iter().max_by(|a, b| a.1.total_cmp(&b.1));
+            let best = best.map_or(DRIFTS[0], |(d, _)| d);
+            self.drift = if best < MOVING { best } else { (FASTER * best).min(MOST_DRIFT) };
+        }
         let mut air = vec![0.0; known.len()];
         let mut noise = 0.0;
         for k in 0..CARRIERS {
-            let near = self.carrier(k, known, &mut air);
+            let forth = self.forth(k, known, &alone[k], self.drift).0;
+            let near = self.back(k, known, &alone[k], &forth, &mut air);
             let levels = smoothed(&near);
             for ((level, near), z) in levels.iter().zip(near).zip(&self.symbols[k]) {
                 noise += z.power() - 2.0 * level * near + level * level;
@@ -182,47 +285,80 @@ impl Carriers {
         air
     }
 
-    /// The bits of one carrier; returns the part of each symbol in the direction of its phase.
-    fn carrier(&self, k: usize, known: &[f32], air: &mut [f32]) -> Vec<f32> {
-        let symbols = &self.symbols[k];
-        let per = per_symbol(self.speed);
-        // where the bits of the step to symbol `t` are
-        let place = |t: usize| ((t - 1) * CARRIERS + k) * per;
-        let bits = |t: usize| match self.speed {
-            Speed::R300 => [odds(known[place(t)]), [1.0, 0.0]],
-            Speed::R600 => [odds(known[place(t)]), odds(known[place(t) + 1])],
-        };
-        // how likely each step is by them, in quarters of a turn
-        let quarters = |t: usize| match (self.speed, bits(t)) {
+    /// Where the bits of the step to the symbol `t` of the carrier `k` are.
+    fn place(&self, k: usize, t: usize) -> usize {
+        ((t - 1) * CARRIERS + k) * per_symbol(self.speed)
+    }
+
+    /// What is `known` about the bits of that step: the probabilities of a 0 and a 1.
+    fn bits(&self, k: usize, t: usize, known: &[f32]) -> [[f32; 2]; 2] {
+        let at = self.place(k, t);
+        match self.speed {
+            Speed::R300 => [odds(known[at]), [1.0, 0.0]],
+            Speed::R600 => [odds(known[at]), odds(known[at + 1])],
+        }
+    }
+
+    /// How likely each step is by them, in quarters of a turn.
+    fn quarters(&self, k: usize, t: usize, known: &[f32]) -> [f32; 4] {
+        match (self.speed, self.bits(k, t, known)) {
             (Speed::R300, [a, _]) => [a[0], 0.0, a[1], 0.0],
             (Speed::R600, [a, b]) => [a[0] * b[0], a[0] * b[1], a[1] * b[1], a[1] * b[0]],
-        };
-        // how likely each phase is by the symbol alone
-        let alone: Vec<Phases> = symbols
-            .iter()
-            .zip(&self.levels[k])
+        }
+    }
+
+    /// How likely each phase of the carrier `k` is by each symbol alone.
+    fn alone(&self, k: usize) -> Vec<Phases> {
+        let symbols = self.symbols[k].iter().zip(&self.levels[k]);
+        symbols
             .map(|(&z, level)| {
                 let fit = self.back.map(|b| 2.0 * level / self.noise * (z * b).re);
                 let best = fit.iter().copied().fold(f32::MIN, f32::max);
                 fit.map(|f| (f - best).exp())
             })
-            .collect();
-        // forth: by all symbols up to this one, and by those before it without the step to it
-        let mut forth = Vec::with_capacity(symbols.len());
+            .collect()
+    }
+
+    /// Forth: how likely each phase is by all symbols up to each one, and by those before it
+    /// without the step to it; and the logarithm of how likely the symbols are with this
+    /// `drift`.
+    fn forth(
+        &self,
+        k: usize,
+        known: &[f32],
+        alone: &[Phases],
+        drift: f32,
+    ) -> (Vec<(Phases, Phases)>, f32) {
+        let mut forth = Vec::with_capacity(alone.len());
         let mut first = alone[0];
         normalize(&mut first);
         forth.push((first, first));
+        let mut likely = 0.0;
         for (t, alone) in alone.iter().enumerate().skip(1) {
-            let before = drifted(&forth[t - 1].0);
-            let quarters = quarters(t);
+            let before = drifted(&forth[t - 1].0, drift);
+            let quarters = self.quarters(k, t, known);
             let mut now: Phases = std::array::from_fn(|i| {
                 let from = |(q, p): (usize, &f32)| p * before[turned_back(i, q)];
                 alone[i] * quarters.iter().enumerate().map(from).sum::<f32>()
             });
+            likely += now.iter().sum::<f32>().max(f32::MIN_POSITIVE).ln();
             normalize(&mut now);
             forth.push((now, before));
         }
-        // and back
+        (forth, likely)
+    }
+
+    /// And back: the bits of one carrier; returns the part of each symbol in the direction of
+    /// its phase.
+    fn back(
+        &self,
+        k: usize,
+        known: &[f32],
+        alone: &[Phases],
+        forth: &[(Phases, Phases)],
+        air: &mut [f32],
+    ) -> Vec<f32> {
+        let symbols = &self.symbols[k];
         let mut later: Phases = [1.0; PHASES];
         let mut near = vec![0.0; symbols.len()];
         for t in (0..symbols.len()).rev() {
@@ -239,20 +375,20 @@ impl Carriers {
             let s: [f32; 4] = std::array::from_fn(|q| {
                 here.iter().enumerate().map(|(i, p)| p * before[turned_back(i, q)]).sum()
             });
-            let at = place(t);
-            match (self.speed, bits(t)) {
+            let at = self.place(k, t);
+            match (self.speed, self.bits(k, t, known)) {
                 (Speed::R300, _) => air[at] = log_odds(s[0], s[2]),
                 (Speed::R600, [a, b]) => {
                     air[at] = log_odds(s[0] * b[0] + s[1] * b[1], s[3] * b[0] + s[2] * b[1]);
                     air[at + 1] = log_odds(s[0] * a[0] + s[3] * a[1], s[1] * a[0] + s[2] * a[1]);
                 }
             }
-            let quarters = quarters(t);
+            let quarters = self.quarters(k, t, known);
             let from: Phases = std::array::from_fn(|i| {
                 let to = |(q, p): (usize, &f32)| p * here[(i + q * PHASES / 4) % PHASES];
                 quarters.iter().enumerate().map(to).sum()
             });
-            later = drifted(&from);
+            later = drifted(&from, self.drift);
             normalize(&mut later);
         }
         near
@@ -264,10 +400,10 @@ fn turned_back(phase: usize, quarters: usize) -> usize {
     (phase + PHASES - quarters * PHASES / 4) % PHASES
 }
 
-fn drifted(p: &Phases) -> Phases {
+fn drifted(p: &Phases, drift: f32) -> Phases {
     std::array::from_fn(|i| {
         let beside = p[(i + 1) % PHASES] + p[(i + PHASES - 1) % PHASES];
-        (1.0 - 2.0 * DRIFT) * p[i] + DRIFT * beside
+        (1.0 - 2.0 * drift) * p[i] + drift * beside
     })
 }
 
@@ -423,7 +559,8 @@ mod tests {
             for n in [1, 40, 170, 312, 500, 825] {
                 let data = bytes(fitting_length(n).expect("length"));
                 let symbols = symbols(speed, &data, 0.0, 0.02);
-                let got = decode(speed, data.len(), &symbols, 0.02, |d| (d == data).then_some(()));
+                let got =
+                    decode(speed, data.len(), &symbols, 0.02, None, |d| (d == data).then_some(()));
                 assert_eq!(got, Some(Decoded { data, corrected: 0 }), "{speed:?} {n}");
             }
         }
@@ -437,11 +574,29 @@ mod tests {
             for (drift, estimated) in [(0.0, 1.0), (0.003, 0.6), (-0.003, 1.5)] {
                 let data = bytes(168);
                 let symbols = symbols(speed, &data, drift, noise);
-                let got =
-                    decode(speed, 168, &symbols, estimated * noise, |d| (d == data).then_some(()));
+                let got = decode(speed, 168, &symbols, estimated * noise, None, |d| {
+                    (d == data).then_some(())
+                });
                 let got = got.unwrap_or_else(|| panic!("{speed:?} {drift}"));
                 assert_eq!(got.data, data);
                 assert!(got.corrected > 20, "{speed:?} {drift}: {}", got.corrected);
+            }
+        }
+    }
+
+    /// What the frequency is off is found from all symbols of a packet, whatever its bits.
+    #[test]
+    fn the_frequency_of_a_packet() {
+        for (speed, noise) in [(Speed::R300, 0.8), (Speed::R600, 0.25)] {
+            for off in [0.0, 0.004, -0.011] {
+                let symbols = symbols(speed, &bytes(168), off, noise);
+                let straight = straightened(speed, &symbols);
+                // by how much the symbols around the middle were turned back, one more than
+                // the one before it
+                let back = |t: usize| straight[t][0] * symbols[t][0].conj();
+                let middle = symbols.len() / 2;
+                let found = -(back(middle + 5) * back(middle - 5).conj()).turns() / 10.0;
+                assert!((found - off).abs() < 0.001, "{speed:?} {off}: {found}");
             }
         }
     }
@@ -455,12 +610,20 @@ mod tests {
             asked.set(asked.get() + 1);
             Some(asked.get())
         };
-        assert_eq!(decode(Speed::R300, 168, &nothing(168), 1e4, another), None);
+        assert_eq!(decode(Speed::R300, 168, &nothing(168), 1e4, None, another), None);
         assert_eq!(asked.get(), PASSES);
+        // what the other decoder has read before needs to come once only
+        asked.set(0);
+        let same = |_: &[u8]| {
+            asked.set(asked.get() + 1);
+            Some(0)
+        };
+        assert!(decode(Speed::R300, 168, &nothing(168), 1e4, Some(0), same).is_some());
+        assert_eq!(asked.get(), 1);
         // not as many symbols as the length says, and none at all
-        assert_eq!(decode(Speed::R300, 189, &nothing(168), 1.0, |_| Some(())), None);
-        assert_eq!(decode(Speed::R300, 168, &[], 1.0, |_| Some(())), None);
+        assert_eq!(decode(Speed::R300, 189, &nothing(168), 1.0, None, |_| Some(())), None);
+        assert_eq!(decode(Speed::R300, 168, &[], 1.0, None, |_| Some(())), None);
         let silence = vec![[Complex::default(); CARRIERS]; 337];
-        assert_eq!(decode(Speed::R300, 168, &silence, 0.0, |_| None::<()>), None);
+        assert_eq!(decode(Speed::R300, 168, &silence, 0.0, None, |_| None::<()>), None);
     }
 }

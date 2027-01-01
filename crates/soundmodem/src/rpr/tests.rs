@@ -48,8 +48,14 @@ fn analytic(x: &[f32]) -> Vec<Complex> {
 
 /// A gain that fades with a spread of 1 Hz, mean power 1: many weak ways, each a little off.
 fn fading(rnd: &mut Random) -> impl Fn(f64) -> Complex + use<> {
+    fading_by(1.0, rnd)
+}
+
+/// The same with a spread of `spread` Hz: twice the deviation of the ways' frequencies, as
+/// ITU-R F.520 and F.1487 give it.
+fn fading_by(spread: f64, rnd: &mut Random) -> impl Fn(f64) -> Complex + use<> {
     let ways: Vec<(f64, f64)> =
-        (0..24).map(|_| (0.5 * f64::from(rnd.gauss()), rnd.uniform())).collect();
+        (0..24).map(|_| (0.5 * spread * f64::from(rnd.gauss()), rnd.uniform())).collect();
     move |t| {
         let mut sum = Complex::default();
         for (f, phase) in &ways {
@@ -207,12 +213,13 @@ fn several_packets_in_a_transmission() {
     }
 }
 
-/// With the iterative decoder R300 comes through at -7.5 dB, R600 at -3 dB; without it hardly a
-/// packet did.
+/// With the iterative decoder, and time and frequency taken from the symbols of preamble and
+/// header, R300 comes through at -8.5 dB, R600 at -3 dB; without the decoder hardly a packet
+/// did at -7.5 and -2.5 dB.
 #[test]
 fn through_noise() {
     let n = |mode, snr| count(mode, 20, Channel { snr, off: 100.0, ..CLEAN }, 1).len();
-    let got = [n(Mode::Rpr300, -7.5), n(Mode::Rpr600, -2.5)];
+    let got = [n(Mode::Rpr300, -8.5), n(Mode::Rpr600, -3.0)];
     println!("{got:?}");
     assert!(got[0] >= 18 && got[1] >= 18, "{got:?}");
 }
@@ -223,9 +230,49 @@ fn long_packets_through_noise() {
     let n = |mode, count, snr| {
         count_with(mode, count, 540, Channel { snr, off: 50.0, ..CLEAN }, 4).len()
     };
-    let got = [n(Mode::Rpr300, 10, -7.5), n(Mode::Rpr600, 20, -2.5)];
+    let got = [n(Mode::Rpr300, 10, -8.5), n(Mode::Rpr600, 20, -3.0)];
     println!("{got:?}");
     assert!(got[0] >= 9 && got[1] >= 18, "{got:?}");
+}
+
+/// The samples of a sender whose clock is fast by `ppm`.
+fn resampled(x: &[f32], ppm: f64) -> Vec<f32> {
+    const HALF: isize = 12;
+    let ratio = 1.0 + ppm * 1e-6;
+    let n = (x.len() as f64 / ratio) as usize;
+    let sample = |i: usize| {
+        let at = i as f64 * ratio;
+        let (whole, part) = (at.floor() as isize, at.fract());
+        let mut sum = 0.0;
+        for j in -HALF + 1..=HALF {
+            let t = std::f64::consts::PI * (j as f64 - part);
+            let sinc = if t.abs() < 1e-9 { 1.0 } else { t.sin() / t };
+            let window = 0.5 + 0.5 * (t / HALF as f64).cos();
+            let s = usize::try_from(whole + j).ok().and_then(|k| x.get(k)).copied();
+            sum += sinc * window * f64::from(s.unwrap_or(0.0));
+        }
+        sum as f32
+    };
+    (0..n).map(sample).collect()
+}
+
+/// The clock of the other station's sound card is not this one's: through a long packet the
+/// time follows the symbols. Without that R300 lost a third of these packets.
+#[test]
+fn a_clock_that_is_off() {
+    for ppm in [-200.0, 200.0] {
+        let mut rnd = Random(77);
+        let m = Modulator::new(Mode::Rpr300, FS);
+        let mut d = Demodulator::new(Mode::Rpr300, FS);
+        let ch = Channel { snr: -8.5, off: 30.0, ..CLEAN };
+        let mut came = |i: usize| {
+            let f = frame(i, 540);
+            let sent = resampled(&m.transmission(std::slice::from_ref(&f), DELAY, TAIL), ppm);
+            frames_of(&heard(&mut d, &through(&sent, FS, ch, &mut rnd))) == [f]
+        };
+        let got = (0..6).filter(|&i| came(i)).count();
+        assert_eq!(got, 6, "{ppm} ppm");
+    }
 }
 
 #[test]
@@ -481,3 +528,5 @@ fn figures() {
         );
     }
 }
+
+mod bench;

@@ -95,7 +95,7 @@ invece la registrazione.
 ::: since 4.0.4070
 Robust Packet (RPR) di SCS trasmette AX.25 sulle HF in pacchetti con correzione errori propria: otto portanti da 50 Bd ciascuna tra 1290 e
 1710 Hz, codice convoluzionale e interleaver sull’intero pacchetto. Paxon decodifica i pacchetti deboli in modo iterativo (turbo) e segue la
-fase di ogni portante su tutti i simboli. Nel rumore basta così un rapporto segnale/rumore di circa −7,5 dB (in 3 kHz) per R300 e di −2,5 dB
+fase di ogni portante su tutti i simboli. Nel rumore basta così un rapporto segnale/rumore di circa −8,5 dB (in 3 kHz) per R300 e di −3 dB
 per R600. Il layer 2 resta AX.25.
 
 | **Modalità** | Netto | Beacon, APRS e altri frame UI |
@@ -110,7 +110,7 @@ per R600. Il layer 2 resta AX.25.
 - **Correzione errori** ed **Enfasi 2200 Hz** qui non valgono.
 - Entrambe le stazioni usano la stessa banda laterale, di solito USB. Il centro del segnale è 1500 Hz sopra la frequenza portante indicata
   dal display; il ricevitore compensa uno scostamento fino a 180 Hz. Per la sintonia aiuta il [waterfall](page:soundmodem#waterfall).
-- La potenza media è di 4 dB sotto la potenza di picco (PEP): 100 W PEP sono in media 40 W. Scegli un livello al quale l’ALC non
+- La potenza media è di 3,5 dB sotto la potenza di picco (PEP): 100 W PEP sono in media 45 W. Scegli un livello al quale l’ALC non
   interviene.
 
 Con R300 un pacchetto dura fino a 13 secondi. Riduci **Maxframe (1-7)** a 2 o 3 nella pagina [**AX.25**](page:ax25#page).

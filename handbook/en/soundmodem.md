@@ -94,7 +94,7 @@ shows what it hands to the sound card, not the signal of the transmitter. With *
 ::: since 4.0.4070
 Robust Packet (RPR) by SCS carries AX.25 on HF in packets with an error correction of their own: eight carriers of 50 Bd each between 1290
 and 1710 Hz, with a convolutional code and an interleaver over the whole packet. Paxon decodes weak packets iteratively (turbo) and follows
-the phase of each carrier over all symbols. In noise, a signal-to-noise ratio of about −7.5 dB (in 3 kHz) is thus enough for R300 and −2.5 dB
+the phase of each carrier over all symbols. In noise, a signal-to-noise ratio of about −8.5 dB (in 3 kHz) is thus enough for R300 and −3 dB
 for R600. Layer 2 remains AX.25.
 
 | **Mode** | Net | Beacons, APRS and other UI frames |
@@ -109,7 +109,7 @@ for R600. Layer 2 remains AX.25.
 - **Error correction** and **2200 Hz boost** do not apply here.
 - Both stations use the same sideband, usually USB. The middle of the signal is 1500 Hz above the carrier frequency in the display; the
   receiver makes up for an offset of up to 180 Hz. The [waterfall](page:soundmodem#waterfall) helps with tuning.
-- The mean power is 4 dB below the peak power (PEP): 100 W PEP are 40 W on average. Choose a level at which the ALC does not act.
+- The mean power is 3.5 dB below the peak power (PEP): 100 W PEP are 45 W on average. Choose a level at which the ALC does not act.
 
 With R300 a packet takes up to 13 seconds. On the page [**AX.25**](page:ax25#page), reduce **Maxframe (1-7)** to 2 or 3.
 
