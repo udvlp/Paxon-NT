@@ -2,7 +2,7 @@
 ; NSIS's German texts, addressing the user with "du" (nsis\German.nlf, nsis\German.nsh)
 !insertmacro MUI_LANGUAGEEX "${__FILEDIR__}\nsis" "German"
 LangString CAPTION ${LANG_GERMAN} "Paxon Setup"
-LangString BRANDINGTEXT ${LANG_GERMAN} "© 1996-2026 Ulf Haueisen"
+LangString BRANDINGTEXT ${LANG_GERMAN} "© 1996-2027 Ulf Haueisen"
 LicenseLangString LICENSE ${LANG_GERMAN} "${LicenseDir}\License-de.txt"
 LangString CLOSING ${LANG_GERMAN} "Paxon wird beendet ..."
 LangString CLOSEPAXON ${LANG_GERMAN} "Paxon oder Paxon Core läuft noch und ließ sich nicht beenden.$\r$\nBeende Paxon und klicke auf OK, um es noch einmal zu versuchen, oder auf Abbrechen, um aufzuhören."

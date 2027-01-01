@@ -1,7 +1,7 @@
 ; Dutch texts of the setup (UTF-8)
 !insertmacro MUI_LANGUAGE "Dutch"
 LangString CAPTION ${LANG_DUTCH} "Installatie van Paxon"
-LangString BRANDINGTEXT ${LANG_DUTCH} "© 1996-2026 Ulf Haueisen"
+LangString BRANDINGTEXT ${LANG_DUTCH} "© 1996-2027 Ulf Haueisen"
 LicenseLangString LICENSE ${LANG_DUTCH} "${LicenseDir}\License-nl.txt"
 LangString CLOSING ${LANG_DUTCH} "Paxon wordt afgesloten ..."
 LangString CLOSEPAXON ${LANG_DUTCH} "Paxon of Paxon Core is nog actief en kon niet worden afgesloten.$\r$\nSluit Paxon en klik op OK om het opnieuw te proberen, of op Annuleren om te stoppen."

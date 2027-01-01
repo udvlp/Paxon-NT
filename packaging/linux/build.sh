@@ -184,7 +184,7 @@ if [ $deb = 1 ]; then
             echo "Source: https://www.paxon.app/"
             echo
             echo "Files: *"
-            echo "Copyright: 1996-2026 Ulf Haueisen"
+            echo "Copyright: 1996-2027 Ulf Haueisen"
             echo "License: MIT"
             sed -e 's/^$/./' -e 's/^/ /' "$root/LICENSE.md"
             if [ "$1" = paxon ]; then

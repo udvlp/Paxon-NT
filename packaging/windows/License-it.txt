@@ -1,6 +1,6 @@
 PAXON Packet Radio Terminal
 
-Copyright (c) 1996-2026 Ulf Haueisen <ulf@paxon.app>, Frankfurt am Main, Germania
+Copyright (c) 1996-2027 Ulf Haueisen <ulf@paxon.app>, Frankfurt am Main, Germania
 
 PAXON è software libero distribuito con la licenza MIT. Fa fede solo il testo inglese che segue.
 

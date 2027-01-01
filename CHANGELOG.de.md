@@ -7,6 +7,27 @@ Paxon, läuft jetzt aber unter Linux, macOS und Windows. Jede Version mit ihren 
 neueste zuerst, wie in den (englischen) Release-Notizen auf GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Paxon NT 4.0.4073 (Build 4073, 2027-01-01)
+
+Änderungen seit 4.0.4072.
+
+- Robust Packet: Paxon liest schwächere Pakete. Bei Rauschen gewinnt der Empfänger mit R300 0,5 dB und
+  mit R600 0,3 dB: Für R300 genügen etwa -8,5 dB (in 3 kHz), für R600 -3 dB. Im Kanal „poor“ von
+  ITU-R F.520 verliert R300 bei -6 dB halb so viele Pakete, R600 bei 3 dB ein Fünftel
+  weniger.
+- Robust Packet: Ein Sender, der driftet, oder eine Soundkarte mit ungenauem Takt kostet viel weniger
+  Pakete, vor allem lange.
+- Robust Packet: Bei gleicher Spitzenleistung (PEP) ist dein Signal noch einmal 0,3 dB besser, soweit
+  eine Simulation das sagen kann auch für andere Programme und Modems, und es ist schmaler. Die
+  mittlere Leistung steigt auf 3,5 dB unter PEP (45 W bei 100 W PEP): Achte darauf, dass die ALC nicht
+  regelt und der Sender das verträgt.
+- Robust Packet: Rauschen allein belegt den Kanal kaum noch, und ein Paket wird strenger geprüft, bevor
+  Paxon es weitergibt: In seltenen Fällen konnte 4.0.4072 ein falsches liefern.
+- Die Werte stammen aus einer Simulation; mit WinRPR und Modems von SCS ist es noch nicht erprobt,
+  Rückmeldungen sind willkommen.
+- PaxNet: Mit einem eigenen Befehl `M` bleibt die eingebaute Mailbox erreichbar, als `MA`. Der Hinweis
+  in den Einstellungen und das Handbuch sagen das jetzt.
+
 ## Paxon NT 4.0.4072 (Build 4072, 2026-12-31)
 
 Änderungen seit 4.0.4071.

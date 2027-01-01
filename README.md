@@ -16,7 +16,7 @@ and explains every part of the program. What is new in each version is in the
 <img src="resources/screenshots/main-en.png" width="700"
   alt="The main window of Paxon NT: a connection to a node, the input area, the channel bar and the monitor">
 
-* **Version:** 4.0.4072 (continues Paxon 3.20)
+* **Version:** 4.0.4073 (continues Paxon 3.20)
 * **Platforms:** Windows (x64; Windows 7 SP1 and later as a 32-bit build), macOS (universal),
   Linux (x64, arm64, 32-bit x86 and 32-bit ARM); no administrator rights needed
 * **Language:** Rust, own widget layer drawn in software (same pixels on every system)
@@ -223,7 +223,7 @@ where the system has it, in Segoe UI. `PAXON_FONTS` names a font directory searc
 `PAXON_FONTS_ONLY=1` leaves out the system's fonts (CI renders with the built-in ones only).
 
 The product version is set only in the root `Cargo.toml` (`version` of `[workspace.package]`,
-MAJOR.MINOR.BUILD, now 4.0.4072); `crates/paxon-base/src/version.rs` and the packaging scripts
+MAJOR.MINOR.BUILD, now 4.0.4073); `crates/paxon-base/src/version.rs` and the packaging scripts
 (`packaging/version.sh`, `version.ps1`) read it from there. A version bump also changes
 `Cargo.lock` (`cargo metadata` or any build without `--locked` writes it).
 
@@ -274,8 +274,8 @@ kernel), but it cannot load the DLL. Setting `PAXON_FLEXNET_TEST_HELPER` to the 
 
 Scripts in `packaging/` (one directory per system), output in `out/` (staged files in
 `out/stage`). `<version>` and `<release>` are the release version VERSION.BUILD from
-the root `Cargo.toml` (4.0.4072); only the Windows programs carry the four-part file
-version (4.0.0.4072).
+the root `Cargo.toml` (4.0.4073); only the Windows programs carry the four-part file
+version (4.0.0.4073).
 
 | System | Command | Result |
 |---|---|---|
@@ -358,7 +358,7 @@ its architecture), tar.gz and the .debs for i686 (cross-built on x64 Ubuntu 22.0
 `relay-v<version>`).
 `.github/workflows/arch.yml` builds the PKGBUILD from the checkout in an Arch container when the
 packaging or the dependencies change. Pushing a tag `vVERSION.BUILD`
-(the version in `Cargo.toml`, now `v4.0.4072`) waits for the CI run of the same commit on `main`
+(the version in `Cargo.toml`, now `v4.0.4073`) waits for the CI run of the same commit on `main`
 (without one it runs the checks itself), signs (Certum
 SimplySign on Windows, Developer ID and notarization on macOS) and creates a draft release with
 the packages, `SHA256SUMS.txt` (every file listed in it attested with its build provenance,
@@ -399,4 +399,4 @@ layer 2 behavior of TheFirmware 2.7b (NORD><LINK) without taking over its code.
 
 ## Author
 
-Copyright 1996–2026 Ulf Haueisen, DG1FAZ, <ulf@paxon.app>
+Copyright 1996–2027 Ulf Haueisen, DG1FAZ, <ulf@paxon.app>

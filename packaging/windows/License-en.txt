@@ -1,6 +1,6 @@
 PAXON Packet Radio Terminal
 
-Copyright (c) 1996-2026 Ulf Haueisen <ulf@paxon.app>, Frankfurt am Main, Germany
+Copyright (c) 1996-2027 Ulf Haueisen <ulf@paxon.app>, Frankfurt am Main, Germany
 
 MIT License
 

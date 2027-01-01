@@ -107,7 +107,7 @@ VIAddVersionKey /LANG=0 "ProductVersion" "${Version}.0"
 VIAddVersionKey /LANG=0 "FileDescription" "Paxon Setup"
 VIAddVersionKey /LANG=0 "FileVersion" "${FullVersion}"
 VIAddVersionKey /LANG=0 "CompanyName" "Ulf Haueisen, Frankfurt am Main, Germany"
-VIAddVersionKey /LANG=0 "LegalCopyright" "1996-2026 Ulf Haueisen, Frankfurt, Germany. MIT License."
+VIAddVersionKey /LANG=0 "LegalCopyright" "1996-2027 Ulf Haueisen, Frankfurt, Germany. MIT License."
 
 !include "MUI2.nsh"
 !include "nsDialogs.nsh"

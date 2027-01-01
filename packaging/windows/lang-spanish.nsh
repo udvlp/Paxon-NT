@@ -1,7 +1,7 @@
 ; Spanish texts of the setup (UTF-8)
 !insertmacro MUI_LANGUAGE "Spanish"
 LangString CAPTION ${LANG_SPANISH} "Instalación de Paxon"
-LangString BRANDINGTEXT ${LANG_SPANISH} "© 1996-2026 Ulf Haueisen"
+LangString BRANDINGTEXT ${LANG_SPANISH} "© 1996-2027 Ulf Haueisen"
 LicenseLangString LICENSE ${LANG_SPANISH} "${LicenseDir}\License-es.txt"
 LangString CLOSING ${LANG_SPANISH} "Cerrando Paxon ..."
 LangString CLOSEPAXON ${LANG_SPANISH} "Paxon o Paxon Core todavía se está ejecutando y no se ha podido cerrar.$\r$\nCierra Paxon y haz clic en Aceptar para intentarlo de nuevo, o en Cancelar para salir."

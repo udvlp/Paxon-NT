@@ -40,7 +40,7 @@ pub const ARCH: &str = match std::env::consts::ARCH.as_bytes() {
 /// year fails there until it is raised.
 macro_rules! copyright_year {
     () => {
-        "2026"
+        "2027"
     };
 }
 /// The last year of the copyright (`copyright_year!`).

@@ -32,7 +32,7 @@ of the display settings).
 
 License
 -------
-MIT License, see LICENSE.md. Copyright (c) 1996-2026 Ulf Haueisen.
+MIT License, see LICENSE.md. Copyright (c) 1996-2027 Ulf Haueisen.
 Paxon Modern (IBM Plex Mono): SIL Open Font License 1.1, see
 IBMPlexMono-LICENSE.txt.
 Copyright (c) 2017 IBM Corp.
