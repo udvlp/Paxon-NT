@@ -62,7 +62,7 @@ Die Seite **Befehle** enthält Befehle, die am Prompt zu einer bestimmten Statio
 | `BOX 2:DB0MBX-8 DB0DIG` | auf Port 2 über den Digipeater DB0DIG |
 
 - Der Name besteht aus höchstens 12 Buchstaben und Ziffern und lässt sich abkürzen.
-- Er geht den Abkürzungen der eingebauten Befehle vor: Belegt `M` eine Mailbox, bleibt `MYCALL` als `MY` erreichbar.
+- Er geht den Abkürzungen der eingebauten Befehle vor: Belegt `M` eine andere Mailbox, bleibt die eingebaute als `MA` erreichbar.
 - Ausgeschriebene Befehle sowie `C`, `H`, `Q` und `SY` sind nicht möglich.
 - `HELP` führt die eigenen Befehle auf, solange **Antwort auf HELP** leer ist.
 - Über Funk bearbeitet sie der Sysop mit `READ M` und `WRITE M`.

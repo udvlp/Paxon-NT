@@ -62,7 +62,7 @@ per regel, `naam [poort:]roepnaam [digipeaters]`:
 | `BOX 2:DB0MBX-8 DB0DIG` | op poort 2 via de digipeater DB0DIG |
 
 - De naam heeft hoogstens 12 letters en cijfers en kan worden afgekort.
-- Hij gaat voor de afkortingen van de ingebouwde commando’s: leidt `M` naar een mailbox, dan blijft `MYCALL` bereikbaar als `MY`.
+- Hij gaat voor de afkortingen van de ingebouwde commando’s: leidt `M` naar een andere mailbox, dan blijft de ingebouwde bereikbaar als `MA`.
 - Voluit geschreven ingebouwde commando’s en `C`, `H`, `Q` en `SY` zijn niet mogelijk.
 - `HELP` noemt de eigen commando’s zolang **Antwoord op HELP** leeg is.
 - Via de radio bewerkt de sysop ze met `READ M` en `WRITE M`.

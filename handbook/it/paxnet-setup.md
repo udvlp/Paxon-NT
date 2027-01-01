@@ -62,7 +62,7 @@ riga, `nome [porta:]nominativo [digipeater]`:
 | `BOX 2:DB0MBX-8 DB0DIG` | sulla porta 2 tramite il digipeater DB0DIG |
 
 - Il nome ha al massimo 12 lettere e cifre e si può abbreviare.
-- Precede le abbreviazioni dei comandi integrati: se `M` porta a una BBS, `MYCALL` resta raggiungibile come `MY`.
+- Precede le abbreviazioni dei comandi integrati: se `M` porta a un’altra BBS, quella integrata resta raggiungibile come `MA`.
 - Non sono possibili i comandi integrati per esteso né `C`, `H`, `Q` e `SY`.
 - `HELP` elenca i comandi propri finché **Risposta a HELP** è vuoto.
 - Via radio il sysop li modifica con `READ M` e `WRITE M`.

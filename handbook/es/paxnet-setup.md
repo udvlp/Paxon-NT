@@ -62,7 +62,7 @@ línea, `nombre [puerto:]indicativo [digipeaters]`:
 | `BOX 2:DB0MBX-8 DB0DIG` | en el puerto 2 a través del digipeater DB0DIG |
 
 - El nombre tiene como máximo 12 letras y cifras y se puede abreviar.
-- Va antes que las abreviaturas de los comandos integrados: si `M` lleva a una BBS, `MYCALL` sigue disponible como `MY`.
+- Va antes que las abreviaturas de los comandos integrados: si `M` lleva a otra BBS, la integrada sigue disponible como `MA`.
 - No valen los comandos integrados completos ni `C`, `H`, `Q` y `SY`.
 - `HELP` enumera los comandos propios mientras **Respuesta a HELP** esté vacío.
 - Por radio, el sysop los edita con `READ M` y `WRITE M`.

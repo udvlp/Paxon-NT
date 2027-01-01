@@ -62,7 +62,7 @@ line, `name [port:]callsign [digipeaters]`:
 | `BOX 2:DB0MBX-8 DB0DIG` | on port 2 over the digipeater DB0DIG |
 
 - The name has at most 12 letters and digits and can be shortened.
-- It goes before the shortened built-in commands: if `M` leads to a mailbox, `MYCALL` can still be reached as `MY`.
+- It goes before the shortened built-in commands: if `M` leads to another mailbox, the built-in one can still be reached as `MA`.
 - Built-in commands written in full and `C`, `H`, `Q` and `SY` are not possible.
 - `HELP` lists the own commands as long as **Answer to HELP** is empty.
 - Over the air the sysop edits them with `READ M` and `WRITE M`.

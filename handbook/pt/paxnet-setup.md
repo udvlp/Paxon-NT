@@ -62,7 +62,7 @@ A página **Comandos** contém comandos do prompt que ligam a uma determinada es
 | `BOX 2:DB0MBX-8 DB0DIG` | na porta 2 através do digipeater DB0DIG |
 
 - O nome tem no máximo 12 letras e algarismos e pode ser abreviado.
-- Tem prioridade sobre as abreviaturas dos comandos integrados: se `M` leva a uma BBS, `MYCALL` continua acessível como `MY`.
+- Tem prioridade sobre as abreviaturas dos comandos integrados: se `M` leva a outra BBS, a integrada continua acessível como `MA`.
 - Não são possíveis os comandos integrados por extenso nem `C`, `H`, `Q` e `SY`.
 - `HELP` enumera os comandos próprios enquanto **Resposta a HELP** estiver vazio.
 - Por rádio, o sysop edita-os com `READ M` e `WRITE M`.

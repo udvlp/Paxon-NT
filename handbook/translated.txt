@@ -42,7 +42,7 @@ es/paxnet-neighbours 7e23393e041f6c67
 es/paxnet-operation 93061573f2340b43
 es/paxnet-overview 41ed73874f779c58
 es/paxnet-ports b04d7831cd9aaa60
-es/paxnet-setup 79378db2b2a43fda
+es/paxnet-setup 87ce8a6c5e53edfc
 es/paxnet-sysop 78f8f91baa85853a
 es/paxnet-visitor d1fb0075738644d9
 es/pgp 78e2880e051e2c43
@@ -111,7 +111,7 @@ fr/paxnet-neighbours 7e23393e041f6c67
 fr/paxnet-operation 93061573f2340b43
 fr/paxnet-overview 41ed73874f779c58
 fr/paxnet-ports b04d7831cd9aaa60
-fr/paxnet-setup 79378db2b2a43fda
+fr/paxnet-setup 87ce8a6c5e53edfc
 fr/paxnet-sysop 78f8f91baa85853a
 fr/paxnet-visitor d1fb0075738644d9
 fr/pgp 78e2880e051e2c43
@@ -180,7 +180,7 @@ it/paxnet-neighbours 7e23393e041f6c67
 it/paxnet-operation 93061573f2340b43
 it/paxnet-overview 41ed73874f779c58
 it/paxnet-ports b04d7831cd9aaa60
-it/paxnet-setup 79378db2b2a43fda
+it/paxnet-setup 87ce8a6c5e53edfc
 it/paxnet-sysop 78f8f91baa85853a
 it/paxnet-visitor d1fb0075738644d9
 it/pgp 78e2880e051e2c43
@@ -249,7 +249,7 @@ nl/paxnet-neighbours 7e23393e041f6c67
 nl/paxnet-operation 93061573f2340b43
 nl/paxnet-overview 41ed73874f779c58
 nl/paxnet-ports b04d7831cd9aaa60
-nl/paxnet-setup 79378db2b2a43fda
+nl/paxnet-setup 87ce8a6c5e53edfc
 nl/paxnet-sysop 78f8f91baa85853a
 nl/paxnet-visitor d1fb0075738644d9
 nl/pgp 78e2880e051e2c43
@@ -318,7 +318,7 @@ pt/paxnet-neighbours 7e23393e041f6c67
 pt/paxnet-operation 93061573f2340b43
 pt/paxnet-overview 41ed73874f779c58
 pt/paxnet-ports b04d7831cd9aaa60
-pt/paxnet-setup 79378db2b2a43fda
+pt/paxnet-setup 87ce8a6c5e53edfc
 pt/paxnet-sysop 78f8f91baa85853a
 pt/paxnet-visitor d1fb0075738644d9
 pt/pgp 78e2880e051e2c43
