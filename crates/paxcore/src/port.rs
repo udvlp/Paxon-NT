@@ -9,7 +9,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use crate::api::{
-    Calibration, HeardFrame, RadioSetting, RadioState, SignalStats, TestSignal, Waterfall,
+    Calibration, ChannelAccess, HeardFrame, RadioSetting, RadioState, SignalStats, TestSignal,
+    Waterfall,
 };
 use crate::core::Input;
 use crate::ids::PortId;
@@ -158,6 +159,10 @@ pub trait Port: Send {
     /// What is set on the transceiver of the open transport from now on
     /// ([`config::DeviceKind::radio`]). Others ignore it.
     fn set_radio(&mut self, _radio: RadioSetting) {}
+
+    /// The channel access of the open transport from now on
+    /// ([`config::DeviceKind::channel_access`]). Others ignore it.
+    fn set_access(&mut self, _access: ChannelAccess) {}
 }
 
 /// Where a port puts what it receives. Cloneable and usable from any thread.

@@ -12,6 +12,11 @@ under [Choosing a device](page:choose-device).
 
 **Properties** opens the settings again. Without its check mark a device stays in the list but is switched off.
 
+::: since 4.0.4074
+With KISS, 6PACK, SRP and Direwolf, TXDELAY, persistence, slot time, TXTAIL and full duplex apply from **Apply** on; existing connections are
+kept.
+:::
+
 ## Status {#status}
 
 | Status | Meaning |

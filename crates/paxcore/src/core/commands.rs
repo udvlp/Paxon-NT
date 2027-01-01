@@ -35,6 +35,7 @@ impl Core {
             | Command::SetKeepalive { port, .. }
             | Command::Calibrate { port, .. }
             | Command::SetRadio { port, .. }
+            | Command::SetChannelAccess { port, .. }
             | Command::Ping { port, .. }
             | Command::TestSignal { port, .. } => {
                 self.ports.iter().any(|p| p.no == *port && opening(p))
@@ -236,6 +237,12 @@ impl Core {
                 self.set_radio(port, radio, disconnect)
             }
             Command::RadioState { request, port } => self.radio_state(request, port),
+            Command::SetChannelAccess { port, access } => {
+                // (what a sysop has on trial for the device is over)
+                self.reopen.retain(|r| r.1 != port);
+                self.trial.devices.remove(&port);
+                self.set_channel_access(port, &access);
+            }
             Command::Ping { request, port, my_call, path } => {
                 self.ping(request, port, &my_call, &path)
             }

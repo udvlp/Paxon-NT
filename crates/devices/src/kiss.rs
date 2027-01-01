@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use crate::line::Peers;
 use crate::tnc::{Output, Pending, Protocol, TncParams};
-use crate::{Detail, DeviceStatus, FramesOut, KissChecksum};
+use crate::{ChannelAccess, Detail, DeviceStatus, FramesOut, KissChecksum};
 
 pub mod checksum;
 pub mod mode;
@@ -378,16 +378,21 @@ impl Kiss {
         self.answer = Answer::default();
     }
 
-    /// The TNC is in KISS: its parameters, and the frames that waited.
-    fn begin(&mut self, now: Instant, out: &mut Output) {
-        self.phase = Phase::Running;
-        self.decoder = Decoder::with_checksum(self.params.kiss_port, self.params.checksum);
+    /// Tells the TNC its parameters, if the settings say so.
+    fn send_params(&self, out: &mut Output) {
         if self.params.send_params {
             out.write.extend(init_sequence(&self.params));
             if self.dama {
                 out.write.extend(dama_sequence(&self.params, true));
             }
         }
+    }
+
+    /// The TNC is in KISS: its parameters, and the frames that waited.
+    fn begin(&mut self, now: Instant, out: &mut Output) {
+        self.phase = Phase::Running;
+        self.decoder = Decoder::with_checksum(self.params.kiss_port, self.params.checksum);
+        self.send_params(out);
         if let Some(a) = &mut self.acks {
             // (what a TNC had that has started afresh is lost)
             out.frames_out.push(match self.running {
@@ -587,6 +592,20 @@ impl Protocol for Kiss {
             out.write.extend(dama_sequence(&self.params, on));
         }
     }
+
+    /// A TNC takes its parameters at any time; one not in KISS now gets them once it is
+    /// (`begin`).
+    fn set_access(&mut self, access: ChannelAccess, out: &mut Output) {
+        let in_kiss = self.running && matches!(self.phase, Phase::Running);
+        if in_kiss && self.dama && self.params.send_params && !access.send_params {
+            // (nothing takes the values for DAMA back later)
+            out.write.extend(dama_sequence(&self.params, false));
+        }
+        self.params.set_access(access);
+        if in_kiss {
+            self.send_params(out);
+        }
+    }
 }
 
 /// The channel access for DAMA (`on`: persistence 255, slot time 0) or as set.
@@ -761,6 +780,46 @@ mod tests {
         k.start(now, &mut out);
         k.set_dama(true, &mut out);
         assert!(out.write.is_empty());
+    }
+
+    /// The TNC gets another channel access at once, under DAMA without losing that of DAMA; one
+    /// that keeps its own is told nothing, and before the start nothing goes out.
+    #[test]
+    fn another_channel_access_while_it_runs() {
+        let now = Instant::now();
+        let access = |tx_tail, send_params| ChannelAccess {
+            tx_delay: 30,
+            persistence: 100,
+            slot_time: 5,
+            tx_tail,
+            full_duplex: false,
+            send_params,
+        };
+        let sent = |k: &mut Kiss, a| {
+            let mut out = Output::default();
+            k.set_access(a, &mut out);
+            out.write
+        };
+        let all = |tail: u8| {
+            [[0xC0, 1, 30, 0xC0], [0xC0, 2, 100, 0xC0], [0xC0, 3, 5, 0xC0], [0xC0, 4, tail, 0xC0]]
+                .into_iter()
+                .chain([[0xC0, 5, 0, 0xC0]])
+                .flatten()
+                .collect::<Vec<u8>>()
+        };
+        let mut k = Kiss::new(&TncParams::default());
+        assert!(sent(&mut k, access(2, true)).is_empty());
+        let mut out = Output::default();
+        k.start(now, &mut out);
+        assert_eq!(out.write, all(2));
+        assert_eq!(sent(&mut k, access(1, true)), all(1));
+        k.set_dama(true, &mut out);
+        let dama = [0xC0, 2, 0xFF, 0xC0, 0xC0, 3, 0, 0xC0];
+        assert_eq!(sent(&mut k, access(2, true)), [&all(2)[..], &dama].concat());
+        // the values for DAMA go back before the TNC is on its own
+        let as_set = [0xC0, 2, 100, 0xC0, 0xC0, 3, 5, 0xC0];
+        assert_eq!(sent(&mut k, access(9, false)), as_set);
+        assert!(sent(&mut k, access(1, false)).is_empty());
     }
 
     /// A UI frame DJ0PN0 > DE0NT0 "Hi" with both checksums, computed with the table of

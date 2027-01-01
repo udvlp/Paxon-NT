@@ -319,6 +319,9 @@ pub struct DeviceContext {
     pub checks_ports: bool,
     /// It tunes a transceiver while its port runs ([`paxcore::CoreLink::tunes_radios`]).
     pub tunes_radios: bool,
+    /// A TNC takes another channel access while its port runs
+    /// ([`paxcore::CoreLink::sets_channel_access`]).
+    pub sets_access: bool,
     /// Until when each port calibrates that this window has started a calibration on.
     pub calibrations: BTreeMap<PortId, Instant>,
 }
@@ -367,6 +370,7 @@ impl DeviceContext {
             test_signals: true,
             checks_ports: true,
             tunes_radios: true,
+            sets_access: true,
             calibrations: BTreeMap::new(),
         }
     }
@@ -389,6 +393,8 @@ pub enum DeviceOp {
     SetKeepalive { port: PortId, seconds: u32 },
     /// The transceiver of the running port is tuned anew.
     SetRadio { port: PortId, radio: config::RadioSetting },
+    /// A new channel access of the running TNC of the port.
+    SetAccess { port: PortId, access: config::ChannelAccess },
 }
 
 #[derive(Clone, Debug)]
@@ -499,6 +505,7 @@ pub struct DevicePage {
     /// It checks its ports.
     checks_ports: bool,
     tunes_radios: bool,
+    sets_access: bool,
     /// The channels that got another name when the page was last applied: the names before and
     /// now ([`paxcore::PortInfo::node_id`]).
     renamed: Vec<(String, String)>,
@@ -917,6 +924,7 @@ impl DevicePage {
             test_signals: ctx.test_signals,
             checks_ports: ctx.checks_ports,
             tunes_radios: ctx.tunes_radios,
+            sets_access: ctx.sets_access,
             renamed: Vec::new(),
             calibrations: ctx.calibrations,
             taken_over: None,
@@ -1940,7 +1948,7 @@ impl DevicePage {
     /// Device `i` takes its settings ([`DevicePage::apply`]): what ends for it goes into `ends`,
     /// the rest into `ops`.
     fn apply_device(&mut self, i: usize, ends: &mut Vec<DeviceOp>, ops: &mut Vec<DeviceOp>) {
-        let tunes_radios = self.tunes_radios;
+        let (tunes_radios, sets_access) = (self.tunes_radios, self.sets_access);
         let status = self.status(&self.entries[i]);
         let e = &mut self.entries[i];
         let port = match e.port {
@@ -1974,6 +1982,12 @@ impl DevicePage {
         if let Some(r) = &radio {
             tuned.set_radio(r);
         }
+        let access = new
+            .channel_access()
+            .filter(|a| sets_access && old.channel_access().is_some_and(|o| o != *a));
+        if let Some(a) = &access {
+            tuned.set_channel_access(a);
+        }
         let restart = match status {
             Some(DeviceStatus::Ready) => e.changed && needs_restart(&tuned, new),
             Some(_) => true,
@@ -2006,6 +2020,9 @@ impl DevicePage {
                     }
                     if let Some(radio) = radio {
                         ops.push(DeviceOp::SetRadio { port, radio });
+                    }
+                    if let Some(access) = access {
+                        ops.push(DeviceOp::SetAccess { port, access });
                     }
                     if let (Some(a), Some(b)) = (ax25_text(&old), ax25_text(new))
                         && a != b

@@ -93,6 +93,7 @@ impl Ports {
             test_signals: core.sends_test_signals(),
             checks_ports: core.checks_ports(),
             tunes_radios: core.tunes_radios(),
+            sets_access: core.sets_channel_access(),
             calibrations: self.calibrations.clone(),
         }
     }

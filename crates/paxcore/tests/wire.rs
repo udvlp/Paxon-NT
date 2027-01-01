@@ -7,14 +7,14 @@ use paxcore::testing::ch;
 
 use paxcore::RadioId;
 use paxcore::{
-    Beacon, BeaconInfo, BeaconState, BinaryProtocol, Calibration, ChannelInfo, ChannelSnapshot,
-    Charset, Command, ConnStatus, ConnectError, DeviceStatus, DisconnectReason, Event,
-    ExtensionSettings, Hardware, HeardFrame, IncomingConnect, Interface, JournalLine, JournalRun,
-    L2Stats, LentPort, LineMark, LinkFlags, LinkPhase, LinkStats, LinkStatus, LoanCommand, LoanEnd,
-    LoanEvent, LoanRefusal, MyCall, OutputKind, PortInfo, PortRadio, PortSnapshot, RadioPort,
-    RadioPorts, RadioSetting, RadioState, RawFrame, RequestId, SavedLink, SendFile, SendProtocol,
-    SendSource, Settings, SignalStats, Snapshot, SoundEvent, Station, StationType, TestSignal,
-    TransferProgress,
+    Beacon, BeaconInfo, BeaconState, BinaryProtocol, Calibration, ChannelAccess, ChannelInfo,
+    ChannelSnapshot, Charset, Command, ConnStatus, ConnectError, DeviceStatus, DisconnectReason,
+    Event, ExtensionSettings, Hardware, HeardFrame, IncomingConnect, Interface, JournalLine,
+    JournalRun, L2Stats, LentPort, LineMark, LinkFlags, LinkPhase, LinkStats, LinkStatus,
+    LoanCommand, LoanEnd, LoanEvent, LoanRefusal, MyCall, OutputKind, PortInfo, PortRadio,
+    PortSnapshot, RadioPort, RadioPorts, RadioSetting, RadioState, RawFrame, RequestId, SavedLink,
+    SendFile, SendProtocol, SendSource, Settings, SignalStats, Snapshot, SoundEvent, Station,
+    StationType, TestSignal, TransferProgress,
 };
 use paxcore::{LinkHandle, PortId};
 use serde::Serialize;
@@ -136,9 +136,10 @@ fn command_kind(c: &Command) -> usize {
         Command::CheckPort { .. } => 70,
         Command::ModemView { .. } => 71,
         Command::Waterfall { .. } => 72,
+        Command::SetChannelAccess { .. } => 73,
     }
 }
-const COMMANDS: usize = 73;
+const COMMANDS: usize = 74;
 
 /// Every finding of a check, with each verdict.
 fn port_points() -> Vec<paxcore::PortPoint> {
@@ -768,6 +769,17 @@ fn commands() -> Vec<Command> {
         Command::CheckPort { request, port: PortId(2) },
         Command::ModemView { request, port: PortId(2) },
         Command::Waterfall { request, port: PortId(2), from: 1200 },
+        Command::SetChannelAccess {
+            port: PortId(2),
+            access: ChannelAccess {
+                tx_delay: 25,
+                persistence: 63,
+                slot_time: 10,
+                tx_tail: 1,
+                full_duplex: false,
+                send_params: true,
+            },
+        },
         Command::Heard { request, revision: 7 },
         Command::Frames { request, after: Some(41) },
         Command::Frames { request, after: None },

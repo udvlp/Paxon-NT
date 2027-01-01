@@ -1347,6 +1347,37 @@ fn kiss_port_gone_is_reopened() {
     t.closed();
 }
 
+/// Another channel access goes out while the port stays open, and again after the port was gone.
+#[test]
+fn another_channel_access_outlasts_a_reopen() {
+    let p = com9();
+    let mut t = Reopening::start(TncKind::Kiss, &p, Duration::from_millis(50));
+    t.status(DeviceStatus::Ready);
+    let init = kiss::init_sequence(&p);
+    assert_eq!(t.written(init.len()), init);
+    let access = ChannelAccess {
+        tx_delay: 40,
+        persistence: 127,
+        slot_time: 8,
+        tx_tail: 1,
+        full_duplex: false,
+        send_params: true,
+    };
+    t.device.set_access(access);
+    let mut new = p.clone();
+    new.set_access(access);
+    let init = kiss::init_sequence(&new);
+    assert_eq!(t.written(init.len()), init);
+    assert_eq!(t.serial().opened, 1);
+    t.serial().gone = true;
+    t.status(DeviceStatus::Error);
+    t.serial().gone = false;
+    t.status(DeviceStatus::Ready);
+    assert_eq!(t.written(init.len()), init);
+    t.device.close();
+    t.closed();
+}
+
 /// A TNC that takes nothing for the time of a write (it hangs, or holds the handshake) does not
 /// end the device: the port is opened again until it takes the parameters.
 #[test]

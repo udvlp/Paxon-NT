@@ -13,7 +13,7 @@ use std::io::{self, ErrorKind, Read, Write};
 use std::mem::ManuallyDrop;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -30,8 +30,8 @@ use crate::sixpack::Sixpack;
 use crate::srp::Srp;
 use crate::tnc7multi::{self, Tnc7multi};
 use crate::{
-    DEFAULT_AX25_PARAMS, Detail, Device, DeviceEvent, DeviceStatus, EventSink, KissChecksum,
-    OpenError, REOPEN_INTERVAL, RadioSetting, StreamError, is_gone,
+    ChannelAccess, DEFAULT_AX25_PARAMS, Detail, Device, DeviceEvent, DeviceStatus, EventSink,
+    KissChecksum, OpenError, REOPEN_INTERVAL, RadioSetting, StreamError, is_gone,
 };
 
 #[cfg(windows)]
@@ -252,6 +252,14 @@ impl TncParams {
             )
         }
         transport(self) != transport(new)
+    }
+
+    /// Takes another channel access ([`Device::set_access`]).
+    pub fn set_access(&mut self, access: ChannelAccess) {
+        let ChannelAccess { tx_delay, persistence, slot_time, tx_tail, full_duplex, send_params } =
+            access;
+        (self.tx_delay, self.persistence, self.slot_time) = (tx_delay, persistence, slot_time);
+        (self.tx_tail, self.full_duplex, self.send_params) = (tx_tail, full_duplex, send_params);
     }
 }
 
@@ -612,26 +620,41 @@ enum Command {
     Send(Vec<Vec<u8>>),
     Calibrate(u32),
     TestSignal(TestSignal, u32),
-    /// The DAMA state has changed (it is in [`Names::dama`]).
+    /// The DAMA state has changed ([`Changed::dama`]).
     Dama,
-    /// What is set on the transceiver has changed (it is in [`Names::radio`]).
+    /// What is set on the transceiver has changed ([`Changed::radio`]).
     Radio,
+    /// The channel access has changed ([`Changed::access`]).
+    Access,
     /// From [`Device::close`], after the stop flag: the commands before it are done.
     Close,
 }
 
 /// A running KISS, 6PACK or SRP device.
-pub struct TncDevice(Handle<Command>, Arc<AtomicBool>, Arc<Mutex<Option<RadioSetting>>>);
+pub struct TncDevice(Handle<Command>, Arc<Changed>);
+
+/// What has been changed on the running device; outlasts a reopen of the port.
+#[derive(Default)]
+struct Changed {
+    /// DAMA on (see [`Device::set_dama`]).
+    dama: AtomicBool,
+    /// What is set on the transceiver ([`Device::set_radio`]).
+    radio: Mutex<Option<RadioSetting>>,
+    /// The channel access ([`Device::set_access`]).
+    access: Mutex<Option<ChannelAccess>>,
+}
+
+/// What a lock of [`Changed`] holds.
+fn held<T>(m: &Mutex<Option<T>>) -> MutexGuard<'_, Option<T>> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 /// What the device thread needs besides the protocol and the link.
 struct Names {
     radio_name: String,
     radio_id: String,
     ready_text: String,
-    /// DAMA on (see [`Device::set_dama`]); outlasts a reopen of the port.
-    dama: Arc<AtomicBool>,
-    /// What is set on the transceiver, once changed ([`Device::set_radio`]); outlasts a reopen of the port.
-    radio: Arc<Mutex<Option<RadioSetting>>>,
+    changed: Arc<Changed>,
 }
 
 /// A new protocol object for `kind`: each run on a port (also after the port has been opened
@@ -810,8 +833,7 @@ impl TncDevice {
             radio_name: params.radio_name(kind),
             radio_id: params.radio_id(kind),
             ready_text,
-            dama: Arc::default(),
-            radio: Arc::default(),
+            changed: Arc::default(),
         };
         let protocols = move || new_protocol(kind, &params);
         Self::spawn(names, protocols, events, open, init_text, Some(reopen))
@@ -827,13 +849,8 @@ impl TncDevice {
         link: Link,
         events: EventSink,
     ) -> Self {
-        let names = Names {
-            radio_name,
-            radio_id,
-            ready_text: ready_text.clone(),
-            dama: Arc::default(),
-            radio: Arc::default(),
-        };
+        let names =
+            Names { radio_name, radio_id, ready_text: ready_text.clone(), changed: Arc::default() };
         let mut protocol = Some(protocol);
         // without reopening each is taken once
         let protocols = move || protocol.take().expect("one run");
@@ -853,8 +870,7 @@ impl TncDevice {
         let (tx, rx) = mpsc::channel();
         let reader_tx = tx.clone();
         let name = format!("tnc-{}", names.radio_id);
-        let dama = Arc::clone(&names.dama);
-        let radio = Arc::clone(&names.radio);
+        let changed = Arc::clone(&names.changed);
         let thread = name.clone();
         let run = move |events: EventSink, rx: Receiver<Command>, flags: Arc<StopFlags>| {
             let init = || {
@@ -903,7 +919,7 @@ impl TncDevice {
         let handle = Handle::spawn_on(tx, rx, name, events, run, |events, e| {
             events.not_started(&thread, &e)
         });
-        TncDevice(handle, dama, radio)
+        TncDevice(handle, changed)
     }
 
     /// How long [`Device::close`] waits for the device thread.
@@ -926,14 +942,19 @@ impl Device for TncDevice {
     }
 
     fn set_dama(&self, on: bool) {
-        if self.1.swap(on, Ordering::Relaxed) != on {
+        if self.1.dama.swap(on, Ordering::Relaxed) != on {
             self.0.send(Command::Dama);
         }
     }
 
     fn set_radio(&self, radio: RadioSetting) {
-        *self.2.lock().unwrap_or_else(PoisonError::into_inner) = Some(radio);
+        *held(&self.1.radio) = Some(radio);
         self.0.send(Command::Radio);
+    }
+
+    fn set_access(&self, access: ChannelAccess) {
+        *held(&self.1.access) = Some(access);
+        self.0.send(Command::Access);
     }
 
     /// The frames handed over before still go out while the TNC takes them; a TNC that holds
@@ -1058,9 +1079,12 @@ fn drive(
     rx: &Receiver<Command>,
     flags: &StopFlags,
 ) -> Option<StreamError> {
-    let dama = &names.dama;
-    let radio = || *names.radio.lock().unwrap_or_else(PoisonError::into_inner);
+    let Changed { dama, radio, access } = &*names.changed;
+    let (radio, access) = (|| *held(radio), || *held(access));
     let mut out = Output::default();
+    if let Some(a) = access() {
+        protocol.set_access(a, &mut out);
+    }
     let started_at = Instant::now();
     protocol.start(started_at, &mut out);
     if dama.load(Ordering::Relaxed) {
@@ -1155,6 +1179,11 @@ fn drive(
             Ok(Command::Radio) => {
                 if let Some(r) = radio() {
                     protocol.set_radio(r);
+                }
+            }
+            Ok(Command::Access) => {
+                if let Some(a) = access() {
+                    protocol.set_access(a, &mut out);
                 }
             }
             Ok(Command::Failed(e)) => return Some(e),

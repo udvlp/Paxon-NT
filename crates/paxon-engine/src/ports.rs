@@ -407,6 +407,15 @@ impl Port for DevicePort {
         }
     }
 
+    fn set_access(&mut self, access: paxcore::ChannelAccess) {
+        if let DeviceSpec::Tnc(_, p) = &mut self.spec {
+            p.set_access(access);
+        }
+        if let Some(d) = &self.device {
+            d.set_access(access);
+        }
+    }
+
     fn set_dama(&mut self, on: bool) {
         if let Some(d) = &self.device {
             d.set_dama(on);

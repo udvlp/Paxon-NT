@@ -522,6 +522,9 @@ impl App {
                 DeviceOp::SetKeepalive { port, seconds } => {
                     self.core.send(Command::SetKeepalive { port, seconds });
                 }
+                DeviceOp::SetAccess { port, access } => {
+                    self.core.send(Command::SetChannelAccess { port, access });
+                }
                 DeviceOp::SetRadio { port, radio } => {
                     self.core.send(Command::SetRadio { port, radio, disconnect: true });
                 }

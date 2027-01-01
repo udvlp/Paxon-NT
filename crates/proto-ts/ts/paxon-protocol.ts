@@ -201,6 +201,12 @@ export type Command =
 	/** Asks how the transceiver of `port` stands (`Event::RadioState`). */
 	| { t: 'RadioState'; request: RequestId; port: PortId }
 	/**
+	 * The channel access of the TNC of `port` from now on
+	 * (`config::DeviceKind::channel_access`); the port goes on running and its links stay (from
+	 * 4.0.4074, beyond protocol version 2).
+	 */
+	| { t: 'SetChannelAccess'; port: PortId; access: ChannelAccess }
+	/**
 	 * Sends one TEST frame from `my_call` to `path` ("CALL DIGI DIGI") on the frame port `port`,
 	 * which the station sends back (from 4.0.4065, beyond protocol version 2); on that of an
 	 * extension its ping. Answered with `Event::PingResult`.
@@ -719,6 +725,20 @@ export interface RadioSetting {
 	mode?: number;
 	/** 0 unchanged, 1 low, 2 medium, 3 high. */
 	power?: number;
+}
+
+/** The channel access of a TNC, as far as it takes another one while it runs. */
+export interface ChannelAccess {
+	/** 10 ms */
+	tx_delay?: number;
+	persistence?: number;
+	/** 10 ms */
+	slot_time?: number;
+	/** 10 ms */
+	tx_tail?: number;
+	full_duplex?: boolean;
+	/** The TNC is told these values (KISS); otherwise it keeps its own. */
+	send_params?: boolean;
 }
 
 /** A beacon (`Command::Beacon`): a text sent as UI frame. */

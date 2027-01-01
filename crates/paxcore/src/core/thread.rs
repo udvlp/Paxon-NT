@@ -252,6 +252,11 @@ pub trait CoreLink {
     fn tunes_radios(&self) -> bool {
         true
     }
+    /// Whether a TNC takes another channel access while its port runs: with a core of before the
+    /// port starts again ([`Command::SetChannelAccess`]).
+    fn sets_channel_access(&self) -> bool {
+        true
+    }
     /// Whether the core sends TEST frames: one of before does not ([`Command::Ping`]).
     fn pings(&self) -> bool {
         true

@@ -2385,9 +2385,9 @@ mod tests {
     fn a_port_starts_anew_with_another_tx_delay() {
         let (line, changes) = with_sysop();
         let say = |text: &str| typed(&line, &line.caller, text);
-        // port 2 as a KISS TNC
+        // port 2 as a TNC on the network
         let kiss = |tx_delay| {
-            config::DeviceKind::Kiss(config::TncSettings { tx_delay, ..Default::default() })
+            config::DeviceKind::Ipkiss(config::IpkissSettings { tx_delay, ..Default::default() })
         };
         let delay = || line.node.with_core(|c| c.kinds.get(&PortId(2)).cloned());
         let port = |name| {
@@ -2417,8 +2417,8 @@ mod tests {
         line.net.advance(SEC * 30);
         // a window changes something else of the device meanwhile, with the delay of the file
         let other = |tx_delay| {
-            let tnc = config::TncSettings { tx_delay, persistence: 99, ..Default::default() };
-            config::DeviceKind::Kiss(tnc)
+            let tnc = config::IpkissSettings { tx_delay, persistence: 99, ..Default::default() };
+            config::DeviceKind::Ipkiss(tnc)
         };
         line.node.with_core(|c| c.devices_written(vec![(PortId(2), other(25))]));
         assert_eq!(delay(), Some(other(40)));
@@ -2435,7 +2435,7 @@ mod tests {
     fn a_tx_delay_kept_before_the_port_starts_anew() {
         let (line, changes) = with_sysop();
         let kiss = |tx_delay| {
-            config::DeviceKind::Kiss(config::TncSettings { tx_delay, ..Default::default() })
+            config::DeviceKind::Ipkiss(config::IpkissSettings { tx_delay, ..Default::default() })
         };
         let built = || {
             let (a, _, _) = LoopbackPort::pair("far", "x");
@@ -2462,8 +2462,9 @@ mod tests {
         let (line, changes) = with_sysop();
         let say = |text: &str| typed(&line, &line.caller, text);
         let tnc = |tx_delay, persistence, slot_time| {
-            let t = config::TncSettings { tx_delay, persistence, slot_time, ..Default::default() };
-            config::DeviceKind::Kiss(t)
+            let t =
+                config::IpkissSettings { tx_delay, persistence, slot_time, ..Default::default() };
+            config::DeviceKind::Ipkiss(t)
         };
         let built = || {
             let (a, _, _) = LoopbackPort::pair("far", "x");
@@ -2548,6 +2549,65 @@ mod tests {
         fn test_signal(&mut self, signal: TestSignal, seconds: u32) {
             self.1.lock().unwrap().push(format!("{signal:?} {seconds} s"));
         }
+
+        fn set_access(&mut self, access: crate::ChannelAccess) {
+            self.1.lock().unwrap().push(format!("{} {}", access.tx_delay, access.tx_tail));
+        }
+    }
+
+    /// A KISS TNC takes another channel access while its port runs, from the sysop on trial and
+    /// from a window, which ends the trial.
+    #[test]
+    fn a_tnc_takes_another_tx_delay_at_once() {
+        let (line, changes) = with_sysop();
+        let say = |text: &str| typed(&line, &line.caller, text);
+        let port = PortId(2);
+        let kiss = |tx_delay, tx_tail| {
+            let t = config::TncSettings { tx_delay, tx_tail, ..Default::default() };
+            config::DeviceKind::Kiss(t)
+        };
+        let told = Arc::new(Mutex::new(Vec::new()));
+        let taken = || std::mem::take(&mut *told.lock().unwrap());
+        line.node.with_core(|c| {
+            c.kinds.insert(port, kiss(25, 3));
+            let f = c.ports.iter_mut().find(|p| p.no == port).unwrap().frame().unwrap();
+            f.transport = f.transport.take().map(|t| Box::new(Tuned(t, told.clone())) as _);
+        });
+        let now_is = || {
+            line.node.with_core(|c| {
+                let p = c.ports.iter().find(|p| p.no == port).unwrap();
+                (c.kinds.get(&port).cloned().unwrap(), p.generation)
+            })
+        };
+        let generation = now_is().1;
+        log_in(&line, "DB0NOD");
+        let a = say("p t 30 2\n");
+        assert!(a.contains("on trial") && !a.contains("starts anew"), "{a}");
+        assert_eq!((taken(), now_is()), (vec!["30 3".to_string()], (kiss(30, 3), generation)));
+        // not kept
+        line.net.advance(SEC * 60 * 11);
+        assert_eq!((taken(), now_is()), (vec!["25 3".to_string()], (kiss(25, 3), generation)));
+        // kept over a new connection
+        say("p t 40 2\n");
+        line.net.advance(SEC);
+        assert!(say("ok\n").contains("connect anew"));
+        leave(&line);
+        log_in(&line, "DB0NOD");
+        assert!(say("ok\n").contains("*** kept"));
+        let all = std::mem::take(&mut *changes.0.lock().unwrap());
+        assert_eq!(all, [("DG1FAZ".to_string(), vec![(port, kiss(40, 3))])]);
+        // a window
+        say("p t 50 2\n");
+        taken();
+        let access = kiss(20, 1).channel_access().unwrap();
+        line.node.send(Command::SetChannelAccess { port, access });
+        line.net.advance(SEC * 60 * 11);
+        assert_eq!((taken(), now_is()), (vec!["20 1".to_string()], (kiss(20, 1), generation)));
+        // one that does not run starts anew, as RESET does
+        line.node.with_core(|c| {
+            c.ports.iter_mut().find(|p| p.no == port).unwrap().running = false;
+        });
+        assert!(say("p t 30 2\n").contains("starts anew"));
     }
 
     /// PARMS * has what the links on a port had to repeat, and those that failed.

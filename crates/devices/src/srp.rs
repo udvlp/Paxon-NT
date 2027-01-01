@@ -33,7 +33,7 @@ use crate::kiss::mode::{self, Answer, Steps};
 use crate::kiss::{Deframer, SWITCH_AGAIN, escape};
 use crate::line::Peers;
 use crate::tnc::{Output, Pending, Protocol, TncParams};
-use crate::{Detail, DeviceStatus};
+use crate::{ChannelAccess, Detail, DeviceStatus};
 
 /// Ports in a ring at most, numbered from 0.
 pub const MAX_PORTS: u8 = 16;
@@ -427,6 +427,13 @@ impl Protocol for Srp {
         }
     }
 
+    fn set_access(&mut self, access: ChannelAccess, out: &mut Output) {
+        self.params.set_access(access);
+        if self.in_ring() && !self.parameters_due {
+            out.write.extend(parameters(&self.params, self.dama));
+        }
+    }
+
     fn set_peers(&mut self, peers: Peers) {
         self.peers = Some(peers);
     }
@@ -521,6 +528,26 @@ mod tests {
         // without a CRC
         let out = input(&mut s, &encode(1, DATA, xnet_frame()), now);
         assert_eq!(out.frames, [xnet_frame()]);
+    }
+
+    /// Another channel access goes out at once, or with the first answer of the ring.
+    #[test]
+    fn another_channel_access_while_it_runs() {
+        let now = Instant::now();
+        let mut s = Srp::new(&on_port(1));
+        let mut out = Output::default();
+        s.start(now, &mut out);
+        out.write.clear();
+        let access = |tx_delay| ChannelAccess { tx_delay, tx_tail: 1, ..Default::default() };
+        let all = |delay| -> Vec<u8> {
+            let codes = [[1, delay], [2, 0], [3, 0], [4, 1], [5, 0], [6, 0]];
+            codes.iter().flat_map(|c| encode(1, c[0], &c[1..])).collect()
+        };
+        s.set_access(access(30), &mut out);
+        assert!(out.write.is_empty());
+        assert_eq!(input(&mut s, &encode_state(2), now).write, all(30));
+        s.set_access(access(40), &mut out);
+        assert_eq!(out.write, all(40));
     }
 
     /// The parameters go out with the first answer, and again when a TNC was reset, the ring

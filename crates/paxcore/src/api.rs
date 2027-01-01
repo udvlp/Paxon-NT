@@ -19,9 +19,9 @@ pub use paxtypes::SoundEvent;
 /// The other station's kind, protocol for files and what happens when it connects; the
 /// character set for it.
 pub use paxtypes::{
-    BinaryProtocol, BitErrors, Calibration, Charset, HeardFrame, IncomingConnect, ModemLevel,
-    ModemStage, ModemView, RadioSetting, RadioState, SignalStats, StationType, TestSignal,
-    TextKind, Waterfall,
+    BinaryProtocol, BitErrors, Calibration, ChannelAccess, Charset, HeardFrame, IncomingConnect,
+    ModemLevel, ModemStage, ModemView, RadioSetting, RadioState, SignalStats, StationType,
+    TestSignal, TextKind, Waterfall,
 };
 /// A station of the station database.
 pub use stationdb::Entry as Station;
@@ -752,6 +752,13 @@ pub enum Command {
     RadioState {
         request: RequestId,
         port: PortId,
+    },
+    /// The channel access of the TNC of `port` from now on
+    /// ([`config::DeviceKind::channel_access`]); the port goes on running and its links stay (from
+    /// 4.0.4074, beyond protocol version 2).
+    SetChannelAccess {
+        port: PortId,
+        access: ChannelAccess,
     },
     /// Sends one TEST frame from `my_call` to `path` ("CALL DIGI DIGI") on the frame port `port`,
     /// which the station sends back (from 4.0.4065, beyond protocol version 2); on that of an

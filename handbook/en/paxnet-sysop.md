@@ -94,6 +94,10 @@ What is said of `P T` applies to `P P` and `P W` too. With `RESET 2` as well, a 
 down at once. If the port is your only way to the node, a restart that fails shuts you out.
 :::
 
+::: since 4.0.4074
+With KISS, 6PACK, SRP and Direwolf, `P T`, `P P` and `P W` take effect at once and without a restart; the connections are kept.
+:::
+
 ## Texts and lists {#texts}
 
 | Letter | Content |

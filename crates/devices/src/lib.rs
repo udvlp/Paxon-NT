@@ -70,8 +70,8 @@ pub const DEFAULT_AX25_PARAMS: &str =
     "O 7\r\nF 300\r\nN 10\r\n@T2 10\r\n@T3 18000\r\n@I 60\r\nR 0\r\nY 10\r\n@U 0\r\n@L 9000";
 
 pub use paxtypes::{
-    HeardFrame, KissChecksum, ModemLevel, ModemStage, ModemView, RadioSetting, RadioState,
-    SignalStats, TestSignal, Waterfall,
+    ChannelAccess, HeardFrame, KissChecksum, ModemLevel, ModemStage, ModemView, RadioSetting,
+    RadioState, SignalStats, TestSignal, Waterfall,
 };
 
 /// What a device thread reports.
@@ -204,4 +204,7 @@ pub trait Device: Send {
     /// What is set on the transceiver of the running device from now on, also after its port has
     /// been opened again (PR430); others ignore it.
     fn set_radio(&self, _radio: RadioSetting) {}
+    /// The channel access of the running device from now on, also after its port has been opened
+    /// again (KISS, 6PACK, SRP, Direwolf); others ignore it.
+    fn set_access(&self, _access: ChannelAccess) {}
 }

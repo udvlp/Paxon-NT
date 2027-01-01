@@ -178,6 +178,7 @@ impl Command {
         "CheckPort",
         "ModemView",
         "Waterfall",
+        "SetChannelAccess",
     ];
 
     /// The command's tag, as it goes over the wire (`t`).
@@ -256,6 +257,7 @@ impl Command {
             Command::CheckPort { .. } => "CheckPort",
             Command::ModemView { .. } => "ModemView",
             Command::Waterfall { .. } => "Waterfall",
+            Command::SetChannelAccess { .. } => "SetChannelAccess",
         }
     }
 

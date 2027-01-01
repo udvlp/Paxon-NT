@@ -15,6 +15,7 @@ use node::{
     Access, Change, ConversLink, Input, Item, LinkConfig, LinkId, LinkKind, Mode, OwnCommand,
 };
 use node::{Rule, Text, Way};
+use paxtypes::ChannelAccess;
 
 use super::Core;
 use super::node_ports::Numbered;
@@ -170,6 +171,18 @@ impl Core {
         }
         let number = self.device_number(port);
         self.log_change(who, &Change::Access { port: number, item, value }, !who.own);
+        let waits = self.reopen.iter().any(|r| r.1 == port);
+        if let Some(access) = new.channel_access().filter(|_| !waits && self.runs(port)) {
+            if who.own {
+                self.trial.devices.remove(&port);
+                self.ext.devices_changed(&who.peer.to_string(), vec![(port, new)]);
+            } else {
+                self.trial.devices.entry(port).or_insert(old);
+                self.trial.start(self.time().ms);
+            }
+            self.set_channel_access(port, &access);
+            return Ok(answer(!who.own));
+        }
         let due = self.time().ms + REOPEN;
         if who.own {
             self.trial.devices.remove(&port);
@@ -183,6 +196,34 @@ impl Core {
         self.reopen.push((due, port, new));
         let secs = REOPEN / 1000;
         Ok(format!("{}\r*** the port starts anew in {secs} s, its links end", answer(!who.own)))
+    }
+
+    fn runs(&self, port: PortId) -> bool {
+        self.ports.iter().any(|p| p.no == port && p.running)
+    }
+
+    /// The TNC of `port` has another channel access from now on; its links stay.
+    pub(super) fn set_channel_access(&mut self, port: PortId, access: &ChannelAccess) {
+        if !self.kinds.get_mut(&port).is_some_and(|k| k.set_channel_access(access)) {
+            return;
+        }
+        if let Some(f) = self.port_index(port).and_then(|i| self.ports[i].frame())
+            && let Some(t) = &mut f.transport
+        {
+            t.set_access(*access);
+        }
+    }
+
+    /// The device of `port` has the settings `kind` again, without starting anew if only its
+    /// channel access differs.
+    fn put_back(&mut self, port: PortId, kind: DeviceKind) {
+        let Some(mut now) = self.kinds.get(&port).filter(|k| **k != kind).cloned() else { return };
+        match kind.channel_access() {
+            Some(a) if self.runs(port) && now.set_channel_access(&a) && now == kind => {
+                self.set_channel_access(port, &a);
+            }
+            _ => self.open_device(port, kind, Vec::new()),
+        }
     }
 
     /// RESET port: the device is closed and opened anew, with what has been set meanwhile.
@@ -200,8 +241,7 @@ impl Core {
         };
         self.log_change(who, change, false);
         // (nobody comes over one that does not work)
-        let runs = self.ports.iter().any(|p| p.no == port && p.running);
-        let wait = if runs { REOPEN } else { 0 };
+        let wait = if self.runs(port) { REOPEN } else { 0 };
         self.reopen.push((self.time().ms + wait, port, kind));
         Ok(match wait / 1000 {
             0 => "*** ok, the port starts anew".into(),
@@ -293,9 +333,7 @@ impl Core {
         }
         for (port, kind) in trial.devices {
             self.reopen.retain(|r| r.1 != port);
-            if self.kinds.get(&port).is_some_and(|k| *k != kind) {
-                self.open_device(port, kind, Vec::new());
-            }
+            self.put_back(port, kind);
         }
     }
 

@@ -12,6 +12,11 @@ Wahl der Geräteart steht unter [Geräteauswahl](page:choose-device).
 
 **Eigenschaften** öffnet die Einstellungen erneut. Ohne Häkchen bleibt ein Gerät eingetragen, ist aber abgeschaltet.
 
+::: since 4.0.4074
+Bei KISS, 6PACK, SRP und Direwolf gelten TXDELAY, Persistenz, Slottime, TXTAIL und Vollduplex ab **Übernehmen**, bestehende Verbindungen
+bleiben erhalten.
+:::
+
 ## Status {#status}
 
 | Status | Bedeutung |

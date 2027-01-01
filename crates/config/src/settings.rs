@@ -7,8 +7,8 @@ use std::net::{IpAddr, Ipv4Addr};
 use serde::{Deserialize, Serialize};
 
 pub use paxtypes::{
-    Announcement, BinaryProtocol, Charset, DEFAULT_SOUNDS, IncomingConnect, KissChecksum,
-    RadioSetting, Signal, SoundEvent, StationType, TextKind,
+    Announcement, BinaryProtocol, ChannelAccess, Charset, DEFAULT_SOUNDS, IncomingConnect,
+    KissChecksum, RadioSetting, Signal, SoundEvent, StationType, TextKind,
 };
 
 use crate::color::Color;
@@ -1022,6 +1022,49 @@ impl DeviceKind {
         let RadioSetting { frequency, shift, mode, power } = *radio;
         (p.frequency, p.shift, p.mode, p.power) = (frequency, shift, mode, power);
         self.normalize();
+        true
+    }
+
+    /// The channel access of a TNC that takes another one while it runs; None: the others, which
+    /// have to be opened again for it.
+    pub fn channel_access(&self) -> Option<ChannelAccess> {
+        let byte = |v: u32| v.min(255) as u8;
+        macro_rules! access {
+            ($of:expr) => {
+                Some(ChannelAccess {
+                    tx_delay: byte($of.tx_delay),
+                    persistence: byte($of.persistence),
+                    slot_time: byte($of.slot_time),
+                    tx_tail: byte($of.tx_tail),
+                    full_duplex: $of.full_duplex,
+                    send_params: $of.send_params,
+                })
+            };
+        }
+        match self {
+            DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) | DeviceKind::Srp(t) => access!(t),
+            DeviceKind::Direwolf(d) => access!(d),
+            _ => None,
+        }
+    }
+
+    /// Sets what [`DeviceKind::channel_access`] gives; false: the device takes none while it runs.
+    pub fn set_channel_access(&mut self, access: &ChannelAccess) -> bool {
+        macro_rules! set {
+            ($of:expr) => {{
+                $of.tx_delay = access.tx_delay.into();
+                $of.persistence = access.persistence.into();
+                $of.slot_time = access.slot_time.into();
+                $of.tx_tail = access.tx_tail.into();
+                $of.full_duplex = access.full_duplex;
+                $of.send_params = access.send_params;
+            }};
+        }
+        match self {
+            DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) | DeviceKind::Srp(t) => set!(t),
+            DeviceKind::Direwolf(d) => set!(d),
+            _ => return false,
+        }
         true
     }
 

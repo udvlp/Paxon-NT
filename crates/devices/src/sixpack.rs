@@ -30,7 +30,7 @@ use std::time::{Duration, Instant};
 use crate::line::Peers;
 use crate::queue::{Queue, expired_note};
 use crate::tnc::{Output, Protocol, TncParams};
-use crate::{Detail, DeviceStatus};
+use crate::{ChannelAccess, Detail, DeviceStatus};
 
 /// To the TNCs: count yourselves. The answer is `RESYNC + number of TNCs`.
 pub const RESYNC: u8 = 0xE8;
@@ -532,6 +532,10 @@ impl Protocol for Sixpack {
         self.dama = on;
     }
 
+    fn set_access(&mut self, access: ChannelAccess, _out: &mut Output) {
+        self.params.set_access(access);
+    }
+
     fn set_peers(&mut self, peers: Peers) {
         self.peers = Some(peers);
     }
@@ -910,6 +914,20 @@ mod tests {
             t += Duration::from_millis(110);
         }
         panic!("never sent");
+    }
+
+    #[test]
+    fn another_channel_access_while_it_runs() {
+        let now = Instant::now();
+        let (mut s, mut out) = ready(&params(), now);
+        let access = ChannelAccess { tx_delay: 33, full_duplex: true, ..Default::default() };
+        s.set_access(access, &mut out);
+        assert!(out.write.is_empty());
+        s.input(&[0x88], now, &mut out); // DCD: full duplex does not wait for it
+        out.write.clear();
+        s.send(&[frame()], now, &mut out);
+        let wire = encode(0, 33, &frame());
+        assert!(out.write.windows(wire.len()).any(|w| w == wire), "{:x?}", out.write);
     }
 
     #[test]

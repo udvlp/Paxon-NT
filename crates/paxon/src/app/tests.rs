@@ -1143,6 +1143,39 @@ fn a_transceiver_is_tuned_without_a_restart() {
     }
 }
 
+/// A KISS TNC takes another channel access while its port runs; another baud rate opens it again.
+/// A core of before opens it again for every change.
+#[test]
+fn a_tnc_takes_another_channel_access_without_a_restart() {
+    use crate::forms::tnc_device::id as tnc;
+    let fonts = crate::resources::fonts();
+    let settings = config::TncSettings { port: "COM3".into(), ..Default::default() };
+    let device = config::Device::new(config::DeviceKind::Kiss(settings));
+    let restart =
+        [DeviceOp::Remove { port: PortId(0) }, DeviceOp::Start { port: PortId(0), index: 0 }];
+    for sets_access in [true, false] {
+        let mut config = Config { devices: vec![device.clone()], ..Config::default() };
+        let ctx = DeviceContext { sets_access, ..running(&config, DeviceStatus::Ready) };
+        let (mut dialog, mut d) = settings_dialog(&FORMS, &fonts, &config, ctx).unwrap();
+        select_device(&mut dialog, 0);
+        let mut enter = |d: &mut SettingsDialog, config: &mut Config, name: &str, text: &str| {
+            let mut props = shown(click(d, &mut dialog, dev::PROPERTIES, &fonts));
+            crate::controls::set_text(&mut props, name, text);
+            close(d, &mut dialog, &props, DialogResult::Ok);
+            d.apply(&mut dialog, config)
+        };
+        let ops = enter(&mut d, &mut config, tnc::TX_TAIL, "1");
+        let access = config.devices[0].kind.channel_access().unwrap();
+        assert_eq!((access.tx_delay, access.tx_tail), (25, 1));
+        if sets_access {
+            assert_eq!(ops, [DeviceOp::SetAccess { port: PortId(0), access }]);
+        } else {
+            assert_eq!(ops, restart);
+        }
+        assert_eq!(enter(&mut d, &mut config, tnc::PORT, "COM4"), restart);
+    }
+}
+
 /// A TNC with IPKISS: over AXIP the ports are not to be set; every change but one of AX.25
 /// restarts the device, which has its parameters from the start.
 #[test]

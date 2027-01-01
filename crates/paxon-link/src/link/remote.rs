@@ -629,6 +629,12 @@ impl CoreLink for RemoteLink {
         conn.as_ref().is_some_and(|c| command.known_by(&c.knows))
     }
 
+    fn sets_channel_access(&self) -> bool {
+        let access = Default::default();
+        let command = Command::SetChannelAccess { port: paxcore::PortId(0), access };
+        self.shared.conn().as_ref().is_some_and(|c| command.known_by(&c.knows))
+    }
+
     fn pings(&self) -> bool {
         let command = Command::Ping {
             request: Default::default(),

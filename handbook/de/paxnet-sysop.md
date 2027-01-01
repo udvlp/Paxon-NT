@@ -94,6 +94,10 @@ Für `P P` und `P W` gilt dasselbe wie für `P T`. Auch bei `RESET 2` startet ei
 ausgefallener sofort. Ist der Port dein einziger Weg zum Knoten, sperrt dich ein gescheiterter Neustart aus.
 :::
 
+::: since 4.0.4074
+Bei KISS, 6PACK, SRP und Direwolf wirken `P T`, `P P` und `P W` sofort und ohne Neustart; die Verbindungen bleiben erhalten.
+:::
+
 ## Texte und Listen {#texts}
 
 | Kennung | Inhalt |

@@ -6,6 +6,7 @@
 //! those of [`Charset`], which the protocol had first as they are in Rust); the
 //! numbers the earlier Paxon (Delphi) stored are read and written by `number`/`from_number`.
 
+mod access;
 mod binary;
 mod call;
 mod charset;
@@ -18,6 +19,7 @@ mod station;
 mod text;
 mod waterfall;
 
+pub use access::ChannelAccess;
 pub use binary::BinaryProtocol;
 pub use call::{Callsign, NoCallsign, parse_ssid, strip_ssid};
 pub use charset::Charset;
