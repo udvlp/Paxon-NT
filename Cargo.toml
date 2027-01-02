@@ -117,10 +117,11 @@ softbuffer = "0.4"
 x11-dl = "2.21"
 
 # alsa 0.11.0 (cpal 0.18) with one change (third_party/alsa/src/pcm.rs, `time64`): on 32-bit
-# ARM it reads the status timestamps of alsa-lib as 16-byte timespecs, as libasound2t64 of
-# Debian 13 armhf and later writes them (64-bit time_t; the program keeps the 32-bit time_t of
-# the libc crate). alsa 0.12 with alsa-sys 0.6 does that itself: the copy goes once cpal brings
-# it from crates.io.
+# ARM it reads the status timestamps of alsa-lib as the 16-byte timespecs of libasound2t64
+# (Debian 13 armhf and later, 64-bit time_t) or the 8-byte ones of libasound2 (Debian 12),
+# whichever the library writes (the program keeps the 32-bit time_t of the libc crate). alsa 0.12
+# with alsa-sys 0.6 takes those of the headers it is built with: the patch moves there once cpal
+# brings it, as long as one package serves Debian 12 and 13.
 #
 # winit-appkit 0.31.0-beta.5 (winit's macOS part) with one change (third_party/winit-appkit/
 # src/app_state.rs, "Paxon NT"): an event that a nested run loop (the file panel that rfd runs

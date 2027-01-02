@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sets up an x64 Ubuntu (24.04, GitHub's runner) to cross-build for armhf
+# Sets up an x64 Ubuntu (22.04, GitHub's runner) to cross-build for armhf
 # (armv7-unknown-linux-gnueabihf, release.yml and ci.yml): the cross gcc and binutils, the
 # armhf ALSA library and headers from Ubuntu's ports archive (the main archive has no armhf),
 # dpkg-dev for dpkg-shlibdeps. With `qemu`: qemu-user and binfmt as well, to run armhf

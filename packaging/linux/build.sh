@@ -30,10 +30,10 @@
 # <arch> is that of the machine (uname -m): x86_64, aarch64, i686 (Debian i386, 32-bit PC) or
 # armv7 (Debian armhf, 32-bit ARM: Raspberry Pi OS 32-bit), or that of the --target:
 # i686-unknown-linux-gnu and armv7-unknown-linux-gnueabihf cross-build the tar.gz and .debs on
-# an x86_64 machine (the programs from target/<target>/dist; armv7 with arm-linux-gnueabihf-gcc
-# against the libasound2t64 of Debian 13 armhf and later, whose timestamps have 64-bit time_t:
-# third_party/alsa). i686 and armv7 have the tar.gz and the .debs only, no AppImage, Arch
-# package or rpm.
+# an x86_64 machine (the programs from target/<target>/dist; armv7 with arm-linux-gnueabihf-gcc,
+# for the libasound2 of Debian 12 armhf and the libasound2t64 of Debian 13 and later, whose
+# timestamps have 64-bit time_t: third_party/alsa). i686 and armv7 have the tar.gz and the .debs
+# only, no AppImage, Arch package or rpm.
 #
 #   packaging/linux/build.sh [--no-build] [--no-audio] [--no-deb] [--appimage] [--arch] [--rpm]
 #                            [--target i686-unknown-linux-gnu|armv7-unknown-linux-gnueabihf]
@@ -229,13 +229,11 @@ if [ $deb = 1 ]; then
         fi
         if [ -z "$depends" ]; then
             depends="libc6, libgcc-s1"
-            # (armhf: only the library with 64-bit time_t, Debian 13 on, fits the program:
-            # third_party/alsa)
-            if [ $audio = 1 ] && [ $arch = armv7 ]; then
-                depends="$depends, libasound2t64"
-            elif [ $audio = 1 ]; then
-                depends="$depends, libasound2t64 | libasound2"
-            fi
+            [ $audio = 1 ] && depends="$depends, libasound2t64 | libasound2"
+        elif [ $arch = armv7 ]; then
+            # On armhf libasound2t64 (Debian 13 on) does not provide libasound2, as its time_t is
+            # another; the program runs with either (third_party/alsa), whichever it was built with.
+            depends=$(sed -E 's/libasound2(t64)?( \([^)]*\))?/libasound2t64 | libasound2\2/' <<< "$depends")
         fi
         echo "$depends"
     }

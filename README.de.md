@@ -26,8 +26,8 @@ Die Benutzeroberfläche gibt es auf Deutsch, Englisch, Französisch, Spanisch, I
 
 Releases für Windows (x64 und Windows 7 32-Bit-x86: Installer und `.zip`), macOS
 (Universal-`.dmg`) und Linux (x64 und arm64: `.deb`, `.rpm`, Arch-Paket, AppImage und
-`.tar.gz`; 32-Bit-x86 (i686, Debian i386) und 32-Bit-ARM (armv7, Debian armhf ab Debian 13 /
-Raspberry Pi OS trixie): `.deb` und `.tar.gz`) stehen auf der
+`.tar.gz`; 32-Bit-x86 (i686, Debian i386) und 32-Bit-ARM (armv7, Debian armhf ab Debian 12 /
+Raspberry Pi OS bookworm): `.deb` und `.tar.gz`) stehen auf der
 [Release-Seite](https://github.com/udvlp/Paxon-NT/releases). Unter macOS installiert Homebrew
 es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
 
@@ -362,10 +362,9 @@ Core als Dienst ein (Windows- und Linux-Systemdienst, macOS-LaunchAgent) und spr
 `.github/workflows/release.yml` baut die Pakete mit den obigen Skripten: Windows-Installer und
 -Zip (x64 und Windows 7 x86), macOS-Universal-dmg, Linux-tar.gz und AppImage sowie die .deb-,
 .rpm- und Arch-Pakete von `paxon` und `paxon-core` für x86_64 und aarch64 (jeweils auf einem
-Runner dieser Architektur), tar.gz und die .debs für i686 (über Kreuz auf x64-Ubuntu 22.04
-gebaut) und armv7 (über Kreuz auf x64-Ubuntu 24.04 gebaut, für die Prüfungen unter qemu
-gestartet): 27 Dateien und `SHA256SUMS.txt`. Das Relay erscheint getrennt davon über
-`.github/workflows/relay.yml` (Tags `relay-v<Version>`).
+Runner dieser Architektur), tar.gz und die .debs für i686 und armv7 (über Kreuz auf x64-Ubuntu
+22.04 gebaut, armv7 für die Prüfungen unter qemu gestartet): 27 Dateien und
+`SHA256SUMS.txt`. Das Relay erscheint getrennt davon über `.github/workflows/relay.yml` (Tags `relay-v<Version>`).
 `.github/workflows/arch.yml` baut das PKGBUILD aus dem Checkout in einem Arch-Container, wenn
 sich die Paketierung oder die Abhängigkeiten ändern. Das Pushen eines Tags `vVERSION.BUILD`
 (die Version in `Cargo.toml`, derzeit `v4.0.4073`) wartet auf den CI-Lauf desselben Commits auf

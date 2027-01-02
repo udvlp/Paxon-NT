@@ -768,13 +768,14 @@ jobs:
           if-no-files-found: error
 
   # 32-bit ARM (Debian armhf, Raspberry Pi OS 32-bit on Pi 2 to 5): the tar.gz and the .debs
-  # only, cross-built on x64 Ubuntu 24.04 against the ALSA library with 64-bit time_t
-  # (libasound2t64, third_party/alsa), as Debian 13 armhf has it, so for Debian 13 / Raspberry Pi
-  # OS trixie and later (glibc 2.39). The checks run the programs under qemu.
+  # only, cross-built on x64 Ubuntu 22.04 (the glibc requirement of the x86_64 build), so for
+  # Debian 12 / Raspberry Pi OS bookworm and later. The program runs with the ALSA library of
+  # 32-bit time_t (Debian 12) and that of 64-bit time_t (libasound2t64, Debian 13):
+  # third_party/alsa. The checks run the programs under qemu.
   build-linux-armv7:
     name: Package (Linux armv7)
     needs: [version]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-22.04
     env:
       RELEASE: ${{ needs.version.outputs.release }}
       TARGET: armv7-unknown-linux-gnueabihf
@@ -800,15 +801,14 @@ jobs:
       - name: Package for Linux
         run: packaging/linux/build.sh --no-build --target "$TARGET"
 
-      # The .debs install with their armhf dependencies (libasound2t64); each package's
-      # programs run (qemu).
+      # The .debs install with their armhf dependencies; each package's programs run (qemu).
       - name: Check the packages
         run: |
           dpkg-deb -I out/paxon_*_armhf.deb
           dpkg-deb -I out/paxon-core_*_armhf.deb
           dpkg-deb -f out/paxon_*_armhf.deb Architecture | grep -qx armhf
           dpkg-deb -f out/paxon-core_*_armhf.deb Architecture | grep -qx armhf
-          dpkg-deb -f out/paxon-core_*_armhf.deb Depends | grep -q libasound2t64
+          dpkg-deb -f out/paxon-core_*_armhf.deb Depends | grep -q 'libasound2t64 | libasound2'
           file "out/stage/linux/Paxon-$RELEASE-linux-armv7/paxon" | grep -q 'ELF 32-bit LSB .* ARM, EABI5'
           file "out/stage/linux/Paxon-$RELEASE-linux-armv7/paxon-core" | grep -q 'ELF 32-bit LSB .* ARM, EABI5'
           sudo apt-get install -y ./out/paxon_*_armhf.deb ./out/paxon-core_*_armhf.deb
@@ -822,6 +822,18 @@ jobs:
           test -x "$RUNNER_TEMP/Paxon-$RELEASE-linux-armv7/install.sh"
           # the developer tool is not shipped
           if tar -tzf "out/Paxon-$RELEASE-linux-armv7.tar.gz" | grep paxon-dev; then exit 1; fi
+
+      # The core alone installs on both kinds of Debian armhf: with libasound2 and with
+      # libasound2t64.
+      - name: Try the core alone
+        run: |
+          for suite in bookworm trixie; do
+            docker run --rm --platform linux/arm/v7 -v "$PWD/out:/out:ro" debian:$suite-slim bash -euc "
+              apt-get update
+              apt-get install -y --no-install-recommends /out/paxon-core_*_armhf.deb
+              paxon-core --version
+            "
+          done
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

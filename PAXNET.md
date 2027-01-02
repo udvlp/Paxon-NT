@@ -20,7 +20,7 @@ systemd. Only the core is needed, the package `paxon-core`; everything is set in
 Take the package `paxon-core` for your system from the
 [releases](https://github.com/udvlp/Paxon-NT/releases/latest); `paxon`, the window, is not
 needed. `dpkg --print-architecture` names the architecture: `arm64` for a 64-bit Raspberry Pi
-OS, `armhf` for the 32-bit one (from Debian 13 on), `amd64` for a PC.
+OS, `armhf` for the 32-bit one, `amd64` for a PC.
 
 | System | Command |
 |---|---|

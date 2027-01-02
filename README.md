@@ -26,8 +26,8 @@ The user interface is available in German, English, French, Spanish, Italian, Po
 
 Releases for Windows (x64, and Windows 7 32-bit x86: installer and `.zip`), macOS (universal
 `.dmg`) and Linux (x64 and arm64: `.deb`, `.rpm`, Arch package, AppImage and `.tar.gz`; 32-bit
-x86 (i686, Debian i386) and 32-bit ARM (armv7, Debian armhf from Debian 13 / Raspberry Pi OS
-trixie on): `.deb` and `.tar.gz`) are on the [releases page](https://github.com/udvlp/Paxon-NT/releases). On macOS, Homebrew installs it
+x86 (i686, Debian i386) and 32-bit ARM (armv7, Debian armhf from Debian 12 / Raspberry Pi OS
+bookworm on): `.deb` and `.tar.gz`) are on the [releases page](https://github.com/udvlp/Paxon-NT/releases). On macOS, Homebrew installs it
 from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
 
 ---
@@ -352,8 +352,8 @@ system service, macOS LaunchAgent) and talks to it.
 `.github/workflows/release.yml` builds the packages with the scripts above: Windows installer
 and zip (x64, and Windows 7 x86), macOS universal dmg, Linux tar.gz and AppImage and the .deb,
 .rpm and Arch packages of `paxon` and `paxon-core` for x86_64 and aarch64 (each on a runner of
-its architecture), tar.gz and the .debs for i686 (cross-built on x64 Ubuntu 22.04) and armv7
-(cross-built on x64 Ubuntu 24.04, run under qemu for the checks): 27 files and
+its architecture), tar.gz and the .debs for i686 and armv7 (cross-built on x64 Ubuntu 22.04,
+armv7 run under qemu for the checks): 27 files and
 `SHA256SUMS.txt`. The relay is released apart by `.github/workflows/relay.yml` (tags
 `relay-v<version>`).
 `.github/workflows/arch.yml` builds the PKGBUILD from the checkout in an Arch container when the

@@ -4,7 +4,7 @@ configurazione su Linux, per esempio su un Raspberry Pi accanto alla radio.
 ## Requisiti {#needs}
 
 - Linux con systemd, 64 bit (`amd64`, `arm64`) o 32 bit (`i386`, `armhf`).
-- Debian da 12 (`armhf` da 13), Raspberry Pi OS da «bookworm» (32 bit da «trixie»), Ubuntu da 22.04 o un’altra distribuzione con glibc
+- Debian da 12, Raspberry Pi OS da «bookworm», Ubuntu da 22.04 o un’altra distribuzione con glibc
   da 2.35.
 - Accesso via SSH o console con diritti di amministratore.
 - Paxon con finestra su un secondo computer.

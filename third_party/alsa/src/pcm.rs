@@ -1250,26 +1250,34 @@ impl<'a> fmt::Debug for SwParams<'a> {
     }
 }
 
-/// Paxon NT: Debian 13 (trixie) and later build alsa-lib on armhf with 64-bit time_t
-/// (libasound2t64), the program stays at the 32-bit time_t of the libc crate. A timestamp of
-/// alsa-lib there is glibc's 16-byte timespec, not the 8-byte `libc::timespec` that alsa-sys
-/// 0.4 declares, so the three status timestamps are read into this one and converted (whole
-/// seconds fit until 2038). alsa 0.12 with alsa-sys 0.6 does the same itself.
+/// Paxon NT: a timestamp of alsa-lib on armhf is the 16-byte timespec of 64-bit time_t from Debian
+/// 13 (trixie) on (libasound2t64) and the 8-byte one before (libasound2 of Debian 12), under the
+/// same names and the same soname; the program stays at the 32-bit time_t of the libc crate and
+/// runs with both. So the three status timestamps are read into room for the longer one, and what
+/// the library has written tells which it was (whole seconds fit until 2038). alsa 0.12 with
+/// alsa-sys 0.6 takes the one of the headers it is built with, so it would still need this.
 #[cfg(all(target_os = "linux", target_arch = "arm"))]
 mod time64 {
     use super::alsa::snd_pcm_status_t;
 
-    #[repr(C)]
-    #[derive(Debug, Default)]
-    pub struct Timespec {
-        tv_sec: i64,
-        tv_nsec: i32,
-        _pad: i32,
+    /// The words of either timespec: seconds, nanoseconds; or seconds (low, high), nanoseconds,
+    /// padding.
+    #[repr(C, align(8))]
+    #[derive(Debug)]
+    pub struct Timespec([u32; 4]);
+
+    /// No nanoseconds of a timespec (they are below 10^9).
+    const UNWRITTEN: u32 = u32::MAX;
+
+    impl Timespec {
+        pub fn unwritten() -> Timespec { Timespec([UNWRITTEN; 4]) }
     }
 
     impl From<Timespec> for libc::timespec {
         fn from(t: Timespec) -> libc::timespec {
-            libc::timespec { tv_sec: t.tv_sec as libc::time_t, tv_nsec: t.tv_nsec as libc::c_long }
+            let [sec, second, third, _] = t.0;
+            let nsec = if third == UNWRITTEN { second } else { third };
+            libc::timespec { tv_sec: sec as libc::time_t, tv_nsec: nsec as libc::c_long }
         }
     }
 
@@ -1317,25 +1325,24 @@ impl Status {
         h
     }
 
-    // Paxon NT: 32-bit ARM with alsa-lib of 64-bit time_t (libasound2t64, Debian 13 armhf and
-    // later), see time64 below.
+    // Paxon NT: 32-bit ARM, where alsa-lib has a 32-bit or a 64-bit time_t, see time64 above.
     #[cfg(all(target_os = "linux", target_arch = "arm"))]
     pub fn get_htstamp(&self) -> timespec {
-        let mut h = time64::Timespec::default();
+        let mut h = time64::Timespec::unwritten();
         unsafe { time64::snd_pcm_status_get_htstamp(self.ptr(), &mut h) };
         h.into()
     }
 
     #[cfg(all(target_os = "linux", target_arch = "arm"))]
     pub fn get_trigger_htstamp(&self) -> timespec {
-        let mut h = time64::Timespec::default();
+        let mut h = time64::Timespec::unwritten();
         unsafe { time64::snd_pcm_status_get_trigger_htstamp(self.ptr(), &mut h) };
         h.into()
     }
 
     #[cfg(all(target_os = "linux", target_arch = "arm"))]
     pub fn get_audio_htstamp(&self) -> timespec {
-        let mut h = time64::Timespec::default();
+        let mut h = time64::Timespec::unwritten();
         unsafe { time64::snd_pcm_status_get_audio_htstamp(self.ptr(), &mut h) };
         h.into()
     }

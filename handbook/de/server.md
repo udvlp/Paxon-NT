@@ -4,7 +4,7 @@ beschreibt die Einrichtung unter Linux, zum Beispiel auf einem Raspberry Pi am F
 ## Voraussetzungen {#needs}
 
 - Linux mit systemd, 64 Bit (`amd64`, `arm64`) oder 32 Bit (`i386`, `armhf`).
-- Debian ab 12 (`armhf` ab 13), Raspberry Pi OS ab »bookworm« (32 Bit ab »trixie«), Ubuntu ab 22.04 oder eine andere Distribution
+- Debian ab 12, Raspberry Pi OS ab »bookworm«, Ubuntu ab 22.04 oder eine andere Distribution
   mit glibc ab 2.35.
 - Zugang per SSH oder Konsole mit Administratorrechten.
 - Paxon mit Fenster auf einem zweiten Rechner.

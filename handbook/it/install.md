@@ -8,7 +8,7 @@ Il nome del file contiene la versione, qui `4.0.4057`.
 |---|---|
 | Debian da 12, Ubuntu da 22.04, Linux Mint da 21 | `paxon` e `paxon-core` come `.deb` per `amd64` |
 | Raspberry Pi OS, 64 bit | entrambi i `.deb` per `arm64`, da «bookworm» |
-| Raspberry Pi OS, 32 bit | entrambi i `.deb` per `armhf`, da «trixie» |
+| Raspberry Pi OS, 32 bit | entrambi i `.deb` per `armhf`, da «bookworm» |
 | Fedora, openSUSE | entrambi i `.rpm` |
 | Arch Linux | entrambi i `.pkg.tar.zst` |
 | altre distribuzioni Linux | `.AppImage` o `.tar.gz`, da glibc 2.35 |
