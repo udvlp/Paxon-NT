@@ -34,7 +34,7 @@ Um TNC isolado liga-se como habitualmente. No *anel*, o TXD do computador vai pa
 | Definição | Significado |
 |---|---|
 | **Número do TNC** | posição no anel, 0 a 6 |
-| **TXDELAY** | tempo após a comutação, em unidades de 10 ms; 25 são 250 ms |
+| **TXDELAY** | tempo após a comutação, em unidades de 10 ms; 15 são 150 ms |
 | **Persistência**, **Slottime** | acesso ao canal por p-persistência, habitualmente 63 e 10 (100 ms) |
 | **Full duplex** | emite sem atender à DCD; só com frequências de emissão e receção separadas |
 

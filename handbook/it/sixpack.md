@@ -34,7 +34,7 @@ torna al computer; i dettagli sono nel manuale dei TNC.
 | Impostazione | Significato |
 |---|---|
 | **Numero TNC** | posizione nell’anello, da 0 a 6 |
-| **TXDELAY** | ritardo dopo il comando del PTT in unità di 10 ms; 25 equivale a 250 ms |
+| **TXDELAY** | ritardo dopo il comando del PTT in unità di 10 ms; 15 equivale a 150 ms |
 | **Persistenza**, **Slottime** | accesso al canale con p-persistence, di solito 63 e 10 (100 ms) |
 | **Full duplex** | trasmette senza tener conto della DCD; solo con frequenze di trasmissione e ricezione separate |
 

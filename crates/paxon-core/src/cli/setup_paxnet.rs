@@ -231,8 +231,8 @@ fn add_port(
     let mut neighbour = None;
     let kind = match ask.number(ask.t("New port", "Neuer Port"), 1..=7, 1)? {
         1 => DeviceKind::Axudp(axudp(ask, &mut neighbour)?),
-        2 => DeviceKind::Kiss(tnc(ask, found)?),
-        3 => DeviceKind::Sixpack(tnc(ask, found)?),
+        2 => DeviceKind::Kiss(tnc(ask, found, TncSettings::default())?),
+        3 => DeviceKind::Sixpack(tnc(ask, found, TncSettings::sixpack())?),
         4 => DeviceKind::Soundmodem(soundmodem(ask, found)?),
         5 => DeviceKind::Aatis(aatis(ask, found)?),
         6 => DeviceKind::Direwolf(direwolf(ask)?),
@@ -339,8 +339,8 @@ fn serial_port(ask: &mut Ask<'_>, found: &Found) -> Result<String, String> {
     pick(ask, q, &found.serial, false)
 }
 
-fn tnc(ask: &mut Ask<'_>, found: &Found) -> Result<TncSettings, String> {
-    let d = TncSettings::default();
+/// `d`: what a new one begins with.
+fn tnc(ask: &mut Ask<'_>, found: &Found, d: TncSettings) -> Result<TncSettings, String> {
     let port = serial_port(ask, found)?;
     let q = ask.t(
         "Baud rate between computer and TNC, not on the air",

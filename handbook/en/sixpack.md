@@ -34,7 +34,7 @@ one back to the computer; the manual of the TNCs has the details.
 | Setting | Meaning |
 |---|---|
 | **TNC number** | position in the ring, 0 to 6 |
-| **TXDELAY** | time after keying in units of 10 ms; 25 is 250 ms |
+| **TXDELAY** | time after keying in units of 10 ms; 15 is 150 ms |
 | **Persistence**, **Slottime** | p-persistent channel access, usually 63 and 10 (100 ms) |
 | **Full duplex** | transmits regardless of the DCD; only with separate transmit and receive frequencies |
 

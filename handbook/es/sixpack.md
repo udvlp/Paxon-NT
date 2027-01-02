@@ -34,7 +34,7 @@ vuelve al ordenador; los detalles están en el manual de los TNC.
 | Ajuste | Significado |
 |---|---|
 | **Número de TNC** | posición en el anillo, de 0 a 6 |
-| **TXDELAY** | tiempo tras activar el transmisor, en unidades de 10 ms; 25 son 250 ms |
+| **TXDELAY** | tiempo tras activar el transmisor, en unidades de 10 ms; 15 son 150 ms |
 | **Persistencia**, **Slottime** | acceso al canal por p-persistencia, lo habitual es 63 y 10 (100 ms) |
 | **Dúplex completo** | transmite sin tener en cuenta la DCD; solo con frecuencias de transmisión y recepción separadas |
 

@@ -444,7 +444,7 @@ Sendezustand in Echtzeit, und der Core erkennt, ob es antwortet.
 | `baudrate` | zwischen Rechner und TNC; Vorgabe 9600 |
 | `rts_cts` | Hardware-Handshake; Vorgabe `false` |
 | `kiss_port` | Port eines TNC mit mehreren, 0 bis 15 (6PACK: das TNC im Ring, SRP: der Port des Rings); Vorgabe 0 |
-| `tx_delay` | vom Tasten bis zu den Daten; Vorgabe 25 |
+| `tx_delay` | vom Tasten bis zu den Daten; Vorgabe 25, `--setup-paxnet` schlägt bei 6PACK 15 vor |
 | `persistence` | Chance, auf freiem Kanal zu senden, 0 bis 255; Vorgabe 63 |
 | `slot_time` | Pause zwischen zwei Blicken auf den Kanal; Vorgabe 10 |
 | `tx_tail` | Nachlauf des Senders; Vorgabe 3 |

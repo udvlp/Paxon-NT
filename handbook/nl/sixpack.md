@@ -34,7 +34,7 @@ naar de volgende en de laatste terug naar de computer; bijzonderheden staan in h
 | Instelling | Betekenis |
 |---|---|
 | **TNC-nummer** | plaats in de ring, 0 tot 6 |
-| **TXDELAY** | tijd na het opkomen van de zender in eenheden van 10 ms; 25 is 250 ms |
+| **TXDELAY** | tijd na het opkomen van de zender in eenheden van 10 ms; 15 is 150 ms |
 | **Persistentie**, **Slottime** | kanaaltoegang volgens p-persistentie, gebruikelijk 63 en 10 (100 ms) |
 | **Volledig duplex** | zendt zonder op de DCD te letten; alleen bij gescheiden zend- en ontvangstfrequentie |
 

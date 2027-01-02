@@ -57,7 +57,7 @@ es/scripts 767de167a2adf017
 es/send-files 2efe029968be03f9
 es/server ddabac1882bae768
 es/seven-plus b08c6ecab9426937
-es/sixpack 50c424a35d90b61c
+es/sixpack a0d3b605e1ec6b94
 es/soundmodem 916bade0b70886e7
 es/srp b92879fd198068b5
 es/stations f0fc00b1e2cbb646
@@ -126,7 +126,7 @@ fr/scripts 767de167a2adf017
 fr/send-files 2efe029968be03f9
 fr/server ddabac1882bae768
 fr/seven-plus b08c6ecab9426937
-fr/sixpack 50c424a35d90b61c
+fr/sixpack a0d3b605e1ec6b94
 fr/soundmodem 916bade0b70886e7
 fr/srp b92879fd198068b5
 fr/stations f0fc00b1e2cbb646
@@ -195,7 +195,7 @@ it/scripts 767de167a2adf017
 it/send-files 2efe029968be03f9
 it/server ddabac1882bae768
 it/seven-plus b08c6ecab9426937
-it/sixpack 50c424a35d90b61c
+it/sixpack a0d3b605e1ec6b94
 it/soundmodem 916bade0b70886e7
 it/srp b92879fd198068b5
 it/stations f0fc00b1e2cbb646
@@ -264,7 +264,7 @@ nl/scripts 767de167a2adf017
 nl/send-files 2efe029968be03f9
 nl/server ddabac1882bae768
 nl/seven-plus b08c6ecab9426937
-nl/sixpack 50c424a35d90b61c
+nl/sixpack a0d3b605e1ec6b94
 nl/soundmodem 916bade0b70886e7
 nl/srp b92879fd198068b5
 nl/stations f0fc00b1e2cbb646
@@ -333,7 +333,7 @@ pt/scripts 767de167a2adf017
 pt/send-files 2efe029968be03f9
 pt/server ddabac1882bae768
 pt/seven-plus b08c6ecab9426937
-pt/sixpack 50c424a35d90b61c
+pt/sixpack a0d3b605e1ec6b94
 pt/soundmodem 916bade0b70886e7
 pt/srp b92879fd198068b5
 pt/stations f0fc00b1e2cbb646

@@ -35,7 +35,7 @@ der letzte zurück zum Rechner; Einzelheiten nennt das Handbuch der TNCs.
 | Einstellung | Bedeutung |
 |---|---|
 | **TNC-Nummer** | Position im Ring, 0 bis 6 |
-| **TXDELAY** | Vorlauf nach dem Tasten in Einheiten von 10 ms; 25 sind 250 ms |
+| **TXDELAY** | Vorlauf nach dem Tasten in Einheiten von 10 ms; 15 sind 150 ms |
 | **Persistenz**, **Slottime** | Kanalzugriff nach p-Persistenz, üblich 63 und 10 (100 ms) |
 | **Vollduplex** | sendet ohne Rücksicht auf die DCD; nur bei getrennter Sende- und Empfangsfrequenz |
 

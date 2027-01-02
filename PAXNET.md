@@ -437,7 +437,7 @@ and transmit state in real time, and the core notices whether it answers.
 | `baudrate` | between computer and TNC; default 9600 |
 | `rts_cts` | hardware handshake; default `false` |
 | `kiss_port` | port of a TNC with several, 0 to 15 (6PACK: the TNC in the ring, SRP: the port of the ring); default 0 |
-| `tx_delay` | from keying to the data; default 25 |
+| `tx_delay` | from keying to the data; default 25, `--setup-paxnet` suggests 15 for 6PACK |
 | `persistence` | chance of sending on a free channel, 0 to 255; default 63 |
 | `slot_time` | wait between looks at the channel; default 10 |
 | `tx_tail` | hold of the transmitter after the data; default 3 |

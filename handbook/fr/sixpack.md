@@ -34,7 +34,7 @@ et celui du dernier revient à l’ordinateur ; les détails figurent dans le m
 | Réglage | Signification |
 |---|---|
 | **Numéro du TNC** | position dans l’anneau, 0 à 6 |
-| **TXDELAY** | délai après le passage en émission, en unités de 10 ms ; 25 correspond à 250 ms |
+| **TXDELAY** | délai après le passage en émission, en unités de 10 ms ; 15 correspond à 150 ms |
 | **Persistance**, **Slottime** | accès au canal selon la p-persistance, d’ordinaire 63 et 10 (100 ms) |
 | **Duplex intégral** | émet sans tenir compte de la DCD ; seulement si les fréquences d’émission et de réception sont distinctes |
 

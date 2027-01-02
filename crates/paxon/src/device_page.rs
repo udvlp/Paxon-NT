@@ -223,7 +223,7 @@ impl DeviceClass {
     /// A new device of the kind with its default settings.
     pub fn new_device(self) -> DeviceKind {
         match self {
-            DeviceClass::Sixpack => DeviceKind::Sixpack(TncSettings::default()),
+            DeviceClass::Sixpack => DeviceKind::Sixpack(TncSettings::sixpack()),
             DeviceClass::Aatis => DeviceKind::Aatis(TncSettings::default()),
             DeviceClass::Agwpe => DeviceKind::Agwpe(AgwpeSettings::default()),
             DeviceClass::Axip => DeviceKind::Axip(AxipSettings::default()),
@@ -3551,6 +3551,8 @@ mod device_class_tests {
             assert_eq!(DeviceClass::of(&c.new_device()), c);
             assert!(crate::forms::by_name(c.form()).is_some(), "{c:?}: no form {}", c.form());
         }
+        let tx_delay = |c: DeviceClass| tnc_on_line(&c.new_device()).map(|t| t.tx_delay);
+        assert_eq!([DeviceClass::Sixpack, DeviceClass::Kiss].map(tx_delay), [Some(15), Some(25)]);
         // KISS, 6PACK, SRP, AATiS and Direwolf share a dialog, the others have their own
         assert_eq!(DeviceClass::Kiss.form(), DeviceClass::Sixpack.form());
         assert_eq!(DeviceClass::Kiss.form(), DeviceClass::Srp.form());

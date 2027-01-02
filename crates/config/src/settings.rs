@@ -1379,6 +1379,13 @@ pub struct TncSettings {
     pub parameters: String,
 }
 
+impl TncSettings {
+    /// A new 6PACK TNC: with a shorter TX delay, 150 ms. A file without the key keeps the default.
+    pub fn sixpack() -> TncSettings {
+        TncSettings { tx_delay: 15, ..TncSettings::default() }
+    }
+}
+
 /// The lines of [`TncSettings::kiss_init`] and [`TncSettings::kiss_exit`] at most, and their
 /// characters.
 const MAX_KISS_LINES: usize = 32;
