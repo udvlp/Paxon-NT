@@ -184,6 +184,17 @@ pub struct LinkInfo {
     pub rejects: u32,
 }
 
+/// What a received frame means to an engine ([`Engine::concern`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Concern {
+    /// It only monitors it.
+    Nothing,
+    /// It has no link for it but answers it, passes it on or takes a connect.
+    Answers,
+    /// It belongs to one of its links.
+    Link,
+}
+
 /// What the links of a port have carried ([`Engine::take_counts`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Counts {

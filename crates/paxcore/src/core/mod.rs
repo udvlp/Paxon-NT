@@ -46,6 +46,7 @@ mod ports;
 mod program_links;
 mod programs;
 mod radio;
+mod same_channel;
 mod thread;
 mod transmitter;
 
@@ -473,6 +474,8 @@ pub(crate) struct Core {
     old_stations: old_stations::OldStations,
     /// The TEST frames that wait for their answers.
     pings: ping::Pings,
+    /// The ports that hear the same channel.
+    same_channel: same_channel::SameChannel,
 }
 
 impl Core {
@@ -537,6 +540,7 @@ impl Core {
             lending: lend::Lending::default(),
             radios: radio::Radios::default(),
             pings: ping::Pings::default(),
+            same_channel: Default::default(),
             old_stations,
         }
     }
@@ -923,12 +927,15 @@ impl Core {
             Input::Frame { port, generation: _, frame } if !self.lets_in(port, &frame) => {}
             Input::Frame { port, generation, frame } => {
                 let now = self.time();
-                if let Some(f) = self
-                    .port_of(port, generation)
-                    .filter(|&pi| self.ports[pi].running)
-                    .and_then(|pi| self.ports[pi].frame())
-                {
-                    f.input(&frame, now);
+                let running = |pi: &usize| self.ports[*pi].running;
+                let Some(pi) = self.port_of(port, generation).filter(running) else { return };
+                let takes = self.takes_frame(pi, &frame);
+                if let Some(f) = self.ports[pi].frame() {
+                    if takes {
+                        f.input(&frame, now);
+                    } else {
+                        f.overhear(&frame, now);
+                    }
                     self.tell_borrower(port, || LoanEvent::Frame {
                         frame: RawFrame { data: frame },
                     });

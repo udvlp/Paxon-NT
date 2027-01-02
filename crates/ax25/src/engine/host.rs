@@ -473,6 +473,56 @@ impl Engine {
         }
     }
 
+    /// What the received frame `raw` means to this engine, which does nothing with it.
+    pub fn concern(&self, raw: &[u8]) -> Concern {
+        if self.is_short(raw) {
+            return Concern::Link;
+        }
+        let Some(f) = Frame::decode(raw) else { return Concern::Nothing };
+        let turn = f.via.iter().find(|d| !d.repeated).map(|d| d.call);
+        let link = self.find_link(&f.dest, &f.src, turn).is_some();
+        let c = &self.core;
+        let answers = match turn {
+            Some(t) if c.node.contains(&t) => {
+                // (they belong to no link)
+                if matches!(f.kind(), FrameKind::UI | FrameKind::TEST) {
+                    return Concern::Answers;
+                }
+                true
+            }
+            Some(t) => {
+                return if c.params.digipeat && c.is_own(&t) {
+                    Concern::Answers
+                } else {
+                    Concern::Nothing
+                };
+            }
+            None => {
+                let refused = || self.links.iter().any(|l| !l.node && l.my == f.dest);
+                c.is_for_host(&f.dest) || c.is_own(&f.dest) || f.pf && f.cmd && refused()
+            }
+        };
+        match (link, answers) {
+            (true, _) => Concern::Link,
+            (false, true) => Concern::Answers,
+            (false, false) => Concern::Nothing,
+        }
+    }
+
+    /// A received frame another engine on the same channel deals with: for the monitor only.
+    pub fn overhear(&mut self, raw: &[u8]) {
+        let c = &mut self.core;
+        if c.monitoring
+            && let Some(f) = Frame::decode(raw)
+        {
+            c.event_monitor(f, false);
+        }
+        let now = c.now;
+        if let Some(m) = &mut c.master {
+            m.heard_other(now);
+        }
+    }
+
     /// A received frame with full header; `len`: its length on the air. Returns the link it
     /// belongs to and whether it answers a poll.
     fn receive(&mut self, raw: &[u8], len: usize) -> Option<(u32, bool)> {

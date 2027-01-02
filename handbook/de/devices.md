@@ -84,6 +84,13 @@ Möglich sind bis zu 32 Geräte. Gemeinsam nutzen können
 Andere Programme können eine von Paxon geöffnete serielle Schnittstelle nicht gleichzeitig benutzen. Für sie stellt Paxon einen
 [KISS- und einen AGWPE-Server](page:other-programs) bereit.
 
+::: since 4.0.4074
+Hören zwei Geräte denselben Funkkanal, etwa ein Soundmodem und der TNC eines Handfunkgeräts, antwortet nur eines davon. Eine Verbindung
+bleibt bei dem Gerät, das den Connect angenommen hat; das andere hört mit. Hört das erste die Gegenstation nicht mehr, nimmt das andere deren
+dritten Connect an. Paxon erkennt den gemeinsamen Kanal daran, dass beide dieselben Frames empfangen; einzustellen ist nichts. Ausgenommen sind
+Geräte mit eigenem Layer 2 (Hostmode, FlexNet), da sie selbst antworten.
+:::
+
 ## Serielle Schnittstellen {#serial-ports}
 
 Die Eigenschaften listen die vorhandenen Schnittstellen auf. Einen USB-Adapter findest du, indem du die Liste vor und nach dem

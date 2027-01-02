@@ -81,6 +81,7 @@ impl Core {
         let Some(kind) = self.kinds.get_mut(&port) else { return };
         let Some(before) = kind.radio() else { return };
         kind.set_radio(&radio);
+        self.same_channel.forget(port);
         let params = self.devices.params(kind);
         // (what a sysop has on trial is about other settings of the device)
         if let Some(Some(kept)) = self.trial.devices.get_mut(&port) {

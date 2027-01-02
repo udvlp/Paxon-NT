@@ -83,6 +83,13 @@ Up to 32 devices are possible. The following can be shared:
 Other programs cannot use a serial port at the same time that Paxon has opened. For them Paxon provides a
 [KISS and an AGWPE server](page:other-programs).
 
+::: since 4.0.4074
+If two devices hear the same radio channel, for example a soundmodem and the TNC of a handheld, only one of them answers. A connection stays
+with the device that has accepted the connect; the other one listens. If the first no longer hears the remote station, the other accepts its
+third connect. Paxon recognises the shared channel by both receiving the same frames; there is nothing to set. Devices with a layer 2 of their
+own (host mode, FlexNet) are excepted, as they answer by themselves.
+:::
+
 ## Serial ports {#serial-ports}
 
 The properties list the ports present. To find a USB adapter, compare the list before and after plugging it in.

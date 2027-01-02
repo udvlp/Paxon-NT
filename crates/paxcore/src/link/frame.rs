@@ -247,6 +247,17 @@ impl FrameLayer {
         }
     }
 
+    /// A frame another port on the channel deals with.
+    pub fn overhear(&mut self, frame: &[u8], now: Time) {
+        self.engine.tick(now.ms);
+        self.engine.overhear(frame);
+    }
+
+    /// The port is lent: layer 2 is the borrower's.
+    pub fn is_lent(&self) -> bool {
+        self.lent.is_some()
+    }
+
     /// The events of the engine as events of the layer.
     fn take_events(&mut self, out: &mut Vec<LayerEvent>) {
         for e in self.engine.take_events() {

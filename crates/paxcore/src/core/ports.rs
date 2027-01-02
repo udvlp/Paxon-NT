@@ -55,6 +55,7 @@ impl Core {
         if let Some(i) = self.port_index(no) {
             self.remove_port(i);
         }
+        self.same_channel.forget(no);
         self.generation += 1;
         self.port_status(no, DeviceStatus::Init, String::new(), None);
         self.generation
