@@ -350,7 +350,7 @@ fn long_text_and_a_place_that_is_gone() {
     assert_eq!((&v["text"][0]["text"], &v["ended"]), (&"4\n5\n6\n".into(), &"lines".into()));
     assert_eq!(v["next"], "8.0");
     let gone = p.said("read", json!({ "channel": 1, "after": "900.0" }));
-    assert!(gone.unwrap_err().contains("begun anew"));
+    assert!(gone.unwrap_err().contains("started over"));
     assert!(p.said("read", json!({ "channel": 9 })).unwrap_err().contains("no channel 9"));
 }
 

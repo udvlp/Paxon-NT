@@ -63,7 +63,11 @@ Caractères pour `MODE` : `+` PaxNet activé sur le port, `-` désactivé, `a` 
 Sur les canaux avec la propriété [accès seul](page:paxnet-ports#access), seuls `+` et `-` s’appliquent.
 :::
 
-Après `P T`, le port redémarre au bout de 20 secondes ; ses connexions se terminent alors.
+Après `P T`, le port redémarre ; ses connexions se terminent alors.
+
+Un port par lequel vous êtes connecté ne redémarre ou ne disparaît que 10 secondes après la réponse, pour qu’elle vous parvienne encore,
+tout autre aussitôt (jusqu’à la version 4.0.4074, tout port en service au bout de 20 secondes). Si vous arrivez par NET/ROM, chaque port en
+service attend.
 
 ::: since 4.0.4060
 | Commande | Effet |
@@ -91,13 +95,13 @@ voyez pas les liaisons entre nœuds NET/ROM. Si la liaison ne suit pas, des lign
 `CAL` est disponible pour 6PACK, SRP, PR430 et le soundmodem, qui émet `Mark` et `Space` en alternance, voir
 [Calibrer](page:devices#calibrate). Pendant ce temps, les connexions du port sont suspendues, la vôtre comprise.
 
-Ce qui vaut pour `P T` vaut aussi pour `P P` et `P W`. Avec `RESET 2` également, un port en service ne redémarre qu’au bout de 20 secondes ;
-un port en panne, aussitôt. Si ce port est votre seul accès au nœud, un redémarrage manqué vous enferme dehors.
+Ce qui vaut pour `P T` vaut aussi pour `P P` et `P W`. `RESET 2` met fin lui aussi aux connexions du port. Si ce port est votre seul accès
+au nœud, un redémarrage manqué vous enferme dehors.
 :::
 
 ::: since 4.0.4074
-`P T`, `P P` et `P W` prennent effet aussitôt et sans redémarrage ; les connexions sont conservées. Seuls un modem AATiS et un TNC avec IPKISS
-redémarrent au bout de 20 secondes.
+`P T`, `P P` et `P W` prennent effet aussitôt et sans redémarrage ; les connexions sont conservées. Seuls un modem AATiS et un TNC avec
+IPKISS redémarrent.
 
 | Commande | Effet |
 |---|---|
@@ -122,9 +126,8 @@ redémarrent au bout de 20 secondes.
 
 Les options et le nom sont facultatifs ; sans indication, les ports UDP sont 10093 pour AXUDP et 93 pour IPKISS. Si le numéro est déjà pris,
 le port reçoit les nouvelles valeurs et conserve celles qui ne sont pas citées, son numéro et ses voisins. Un nouveau port fonctionne
-aussitôt. Un port en service redémarre au bout de 20 secondes, ou s’arrête alors ; ses connexions prennent fin. Par radio, les deux
-commandes sont d’abord [à l’essai](page:paxnet-sysop#trial). Après `DETACH`, les voisins restent inscrits pour ce numéro ; `L -` les
-supprime.
+aussitôt. Un port en service redémarre ou disparaît ; ses connexions prennent fin. Par radio, les deux commandes sont d’abord [à
+l’essai](page:paxnet-sysop#trial). Après `DETACH`, les voisins restent inscrits pour ce numéro ; `L -` les supprime.
 
 Sous Linux, le service a besoin de [droits](page:paxnet-headless#rights) pour AXIP et IPKISS, qui ne s’accordent que sur l’ordinateur.
 Configurez-les avant le premier `ATTACH` : sans eux, le port est bien inscrit mais ne fonctionne pas, et `MODE` affiche `down`.
@@ -163,7 +166,7 @@ Par radio, ce qui pourrait exclure le sysop ne vaut d’abord que 10 minutes :
 
 ```
 =>l 1 db0def >
-*** ok, on trial for 10 min: connect anew and enter SYSOP and COMMIT to keep it
+*** ok, on trial for 10 min: reconnect and enter SYSOP and COMMIT to keep it
 ```
 
 1. Déconnectez-vous, puis reconnectez-vous au nœud.
@@ -179,7 +182,8 @@ les partenaires du convers prennent effet immédiatement.
 | `PENDING` | affiche les modifications à l’essai sous forme de lignes à saisir, avec l’indicatif du sysop, et le temps restant |
 | `ROLLBACK` | rétablit aussitôt l’état précédent, même sans nouvelle connexion |
 
-Si un port doit redémarrer ou disparaître pour `ROLLBACK`, cela se fait après 20 s ; d’ici là, PaxNet n’accepte aucune modification à l’essai.
+Si le port par lequel vous êtes connecté doit redémarrer ou disparaître pour `ROLLBACK`, cela se fait après 10 s ; d’ici là, PaxNet
+n’accepte aucune modification à l’essai.
 :::
 
 ## Journal {#log}

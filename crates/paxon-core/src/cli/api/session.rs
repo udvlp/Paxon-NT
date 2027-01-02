@@ -794,9 +794,8 @@ impl Session {
                     lines.get(first).map_or(Place::default(), |l| Place::line(l.no))
                 });
                 if last.is_some_and(|l| from.line > l + 1) {
-                    return Err(
-                        "the text of the channel has begun anew: read it without after".to_string()
-                    );
+                    return Err("the text of the channel has started over: read it without after"
+                        .to_string());
                 }
                 let cut = text::cut(lines, from, r.lines);
                 let before = r.last.as_ref().map_or(0, |c| c.received.len());

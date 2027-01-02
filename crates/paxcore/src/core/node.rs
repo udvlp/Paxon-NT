@@ -868,7 +868,7 @@ impl Core {
             Action::Change { link, port, peer, since, change } => {
                 let own = port == node::Port::PROGRAM;
                 let since = since.saturating_sub(self.node.as_ref().map_or(0, |h| h.offset));
-                self.node_change(&Sysop { link, own, peer, since }, change);
+                self.node_change(&Sysop { link, port, own, peer, since }, change);
             }
             Action::Trace { link, number, frame, sent } => {
                 if let Some(h) = &mut self.node {
@@ -2420,7 +2420,7 @@ mod tests {
         let kept = NodeSettings { news: "news".into(), ..before.clone() };
         assert_eq!(changes.written(), std::slice::from_ref(&kept));
         // the old link shows nothing
-        assert!(say("commit\n").contains("connect anew"));
+        assert!(say("commit\n").contains("reconnect"));
         line.net.advance(SEC * 60 * 11);
         assert_eq!(now(&line), kept);
         assert!(changes.written().is_empty());
@@ -2505,9 +2505,7 @@ mod tests {
         // what the core builds next, and after it
         let _ = (port("far"), port("far"), port("far"));
         let a = say("p t 30 2\n");
-        assert!(a.contains("starts anew"), "{a}");
-        assert_eq!(delay(), Some(kiss(25)));
-        line.net.advance(SEC * 30);
+        assert!(a.contains("*** the port restarts, its links end\n"), "{a}");
         assert_eq!(delay(), Some(kiss(30)));
         // not kept
         line.net.advance(SEC * 60 * 11);
@@ -2526,6 +2524,16 @@ mod tests {
         assert!(say("commit\n").contains("*** kept"));
         let all = std::mem::take(&mut *changes.0.lock().unwrap());
         assert_eq!(all, [("DG1FAZ".to_string(), vec![(PortId(2), other(40))])]);
+    }
+
+    /// What a sysop who has come over `port` changes.
+    fn over(line: &Line, port: node::Port, change: &node::Change) -> Result<String, String> {
+        let answer = line.node.with_core(|c| {
+            let link = c.node.as_ref().unwrap().links[0].id;
+            c.change(&Sysop { link, port, own: false, peer: call("DG1FAZ"), since: 0 }, change)
+        });
+        line.net.settle();
+        answer
     }
 
     /// The program's operator keeps a TX delay before the port has started anew with it: the new
@@ -2547,7 +2555,10 @@ mod tests {
         line.net.advance(SEC * 3);
         log_in(&line, "DB0NOD");
         let _ = built();
-        assert!(typed(&line, &line.caller, "p t 30 2\n").contains("starts anew"));
+        let change = node::Change::Access { port: 2, item: node::Access::TxDelay, value: 30 };
+        let a = over(&line, node::Port(2), &change).unwrap();
+        assert!(a.ends_with("*** the port restarts in 10 s, its links end"), "{a}");
+        assert_eq!(line.node.with_core(|c| c.kinds.get(&port).cloned()), Some(kiss(25)));
         assert!(typed(&line, &line.node, "commit\n").contains("*** kept"));
         let all = std::mem::take(&mut *changes.0.lock().unwrap());
         assert_eq!(all, [("DL1OWN".to_string(), vec![(port, kiss(30))])]);
@@ -2585,15 +2596,24 @@ mod tests {
         assert!(say("reset 7\n").contains("no such port"));
         assert!(say("reset\n").contains("*** usage: RESET port [call]"));
 
-        // one that works, after the answer
-        let _ = (built(), built(), built(), built());
+        // one the answer does not go over, at once
+        let _ = (built(), built(), built(), built(), built(), built());
         let before = generation();
-        assert!(say("reset 2\n").contains("*** ok, the port starts anew in 20 s"));
-        assert!(row().contains("restart in 1"), "{}", row());
-        assert_eq!(generation(), before);
-        line.net.advance(SEC * 30);
-        assert!(generation() > before);
+        assert!(say("reset 2\n").contains("*** ok, the port restarts, its links end\n"));
+        assert_eq!(generation(), before + 1);
         assert_eq!(row(), "+ 25 63 10 ok");
+
+        // one it may go over, after it; somebody else does not cut it off
+        for over_it in [node::Port(2), node::Port::NETROM] {
+            let before = generation();
+            let a = over(&line, over_it, &node::Change::Restart(2));
+            assert_eq!(a, Ok("*** ok, the port restarts in 10 s, its links end".into()));
+            assert!(row().contains("restart in "), "{}", row());
+            assert!(say("reset 2\n").contains("*** ok, it is about to restart\n"));
+            assert_eq!(generation(), before);
+            line.net.advance(SEC * 11);
+            assert_eq!(generation(), before + 1);
+        }
 
         // one that does not, at once
         line.node.with_core(|c| c.port_status(port, DeviceStatus::Error, String::new(), None));
@@ -2605,17 +2625,21 @@ mod tests {
             c.ports.iter_mut().find(|p| p.no == port).unwrap().running = false;
         });
         let before = generation();
-        assert!(say("reset 2\n").contains("*** ok, the port starts anew\n"));
+        assert!(say("reset 2\n").contains("*** ok, the port restarts\n"));
         assert!(generation() > before);
         assert_eq!(row(), "+ 25 63 10 ok");
         assert!(changes.0.lock().unwrap().is_empty(), "nothing is written");
 
-        // the channel access, one start for several changes
+        // the channel access, one start for several changes that wait
         let before = generation();
         assert!(say("p p 256 2\n").contains("0 to 255"));
-        assert!(say("p p 127 2\n").contains("starts anew"));
-        assert!(say("p w 5 2\n").contains("starts anew"));
-        line.net.advance(SEC * 30);
+        let change = node::Change::Access { port: 2, item: node::Access::Persistence, value: 127 };
+        assert!(over(&line, node::Port(2), &change).unwrap().contains("restarts in 10 s"));
+        line.net.advance(SEC * 4);
+        let a = say("p w 5 2\n");
+        assert!(a.contains("the port restarts in ") && !a.contains("in 10 s"), "{a}");
+        assert_eq!(generation(), before);
+        line.net.advance(SEC * 11);
         assert_eq!(generation(), before + 1);
         assert_eq!(row(), "+ 25 127 5 ok");
         leave(&line);
@@ -2731,7 +2755,7 @@ mod tests {
         assert!(t.say("attach 100 axudp 192.0.2.1\n").contains("0 to 99"));
         t.ready(port, 1234, "Berg");
         let a = t.say("attach 16 axudp 192.0.2.1 l1234 d2345 Berg\n");
-        assert!(a.contains("*** ok, on trial") && !a.contains("starts anew"), "{a}");
+        assert!(a.contains("*** ok, on trial") && !a.contains("restarts"), "{a}");
         let line = "ATTACH 16 AXUDP 192.0.2.1 L1234 D2345 Berg\n";
         assert!(a.contains(line) && t.say("at\n").contains(line), "{a}");
         assert_eq!(t.row().as_deref(), Some("Berg"));
@@ -2791,10 +2815,8 @@ mod tests {
         let host = |h: &str| Some(h.to_string());
         t.ready(port, 1234, "Tal");
         let a = t.say("attach 16 axudp 192.0.2.9 Tal\n");
-        assert!(a.contains("the port starts anew in 20 s"), "{a}");
+        assert!(a.contains("the port restarts, its links end"), "{a}");
         assert!(a.contains("ATTACH 16 AXUDP 192.0.2.9 L1234 D2345 Tal\n"), "{a}");
-        assert_eq!((t.host(port), t.row().as_deref()), (first(), Some("Berg")));
-        t.0.net.advance(SEC * 30);
         assert_eq!((t.host(port), t.row().as_deref()), (host("192.0.2.9"), Some("Tal")));
         assert!(beacon_on());
         t.ready(port, 1234, "Berg");
@@ -2817,10 +2839,13 @@ mod tests {
 
         // away, not kept
         assert!(t.say("detach 7\n").contains("no such port"));
-        assert!(t.say("detach 16\n").contains("the port goes in 20 s"));
-        assert!(t.say("mode 16\n").contains("gone in 1"));
+        let there = t.host(port);
+        let a = over(&t.0, node::Port(port.0), &node::Change::Detach(16)).unwrap();
+        assert!(a.ends_with("*** the port goes in 10 s, its links end"), "{a}");
+        assert!(t.say("mode 16\n").contains("gone in "));
         assert!(t.say("detach 16\n").contains("about to go"));
-        t.0.net.advance(SEC * 30);
+        assert_eq!(t.host(port), there);
+        t.0.net.advance(SEC * 11);
         assert_eq!((t.host(port), t.row()), (None, None));
         t.ready(port, 1234, "Tal");
         t.0.net.advance(SEC * ON_TRIAL);
@@ -2828,8 +2853,8 @@ mod tests {
         assert!(t.ports_written().is_empty());
 
         // kept; the ports behind it have their numbers after the next start as well
-        t.say("detach 16\n");
-        t.0.net.advance(SEC * 30);
+        assert!(t.say("detach 16\n").contains("*** the port goes, its links end\n"));
+        assert_eq!(t.host(port), None);
         t.back();
         assert!(t.say("commit\n").contains("*** kept"));
         let [kept] = &t.ports_written()[..] else { panic!() };
@@ -2921,7 +2946,7 @@ mod tests {
             k => panic!("{k:?}"),
         });
         ready(ipkiss, "IPKISS:192.0.2.10", "TNC");
-        assert!(t.say("attach 17 ipkiss 192.0.2.10 axip\n").contains("starts anew in 20 s"));
+        assert!(t.say("attach 17 ipkiss 192.0.2.10 axip\n").contains("restarts, its links end"));
         ready(axip, "AXIP:192.0.2.2", "Berg");
         t.say("attach 16 axip 192.0.2.2\n");
         t.0.net.advance(SEC * 30);
@@ -2966,8 +2991,8 @@ mod tests {
         assert!(changes.written().is_empty());
     }
 
-    /// A port that has to start anew or to go does so after the answer; meanwhile nothing is
-    /// added to what goes, nor kept. What has not applied yet never does.
+    /// A port that has to start anew or to go does so after the answer, if that may go out over
+    /// it; meanwhile nothing is added to what goes, nor kept. What has not applied yet never does.
     #[test]
     fn the_sysop_takes_back_ports() {
         let t = Attaching::new();
@@ -2976,8 +3001,8 @@ mod tests {
         let before = now(&t.0);
         t.ready(port, 1234, "Berg");
         t.say("attach 16 axudp 192.0.2.1 l1234 Berg\n");
-        let a = t.say("rollback\n");
-        assert!(a.contains("*** taken back in 20 s"), "{a}");
+        let a = over(&t.0, node::Port(port.0), &node::Change::Back).unwrap();
+        assert!(a.contains("*** taken back in 10 s"), "{a}");
         assert!(t.host(port).is_some(), "the answer may go out over it");
         for line in ["commit\n", "detach 16\n", "set alias x\n", "rollback\n"] {
             assert!(t.say(line).contains("the settings from before apply again in"), "{line}");
@@ -2987,6 +3012,13 @@ mod tests {
         assert!(t.say("rollback\n").contains("nothing is on trial"));
         assert!(t.ports_written().is_empty() && t.1.written().is_empty());
 
+        // over another port at once
+        let port = t.next();
+        t.ready(port, 1234, "Berg");
+        t.say("attach 16 axudp 192.0.2.1 l1234 Berg\n");
+        assert!(t.say("rollback\n").contains("*** taken back\n"));
+        assert_eq!(t.host(port), None);
+
         // another trial is one of its own
         let port = t.next();
         t.ready(port, 1234, "Berg");
@@ -2995,8 +3027,9 @@ mod tests {
         assert!(t.say("commit\n").contains("*** kept"));
         t.ports_written();
         t.1.written();
-        assert!(t.say("detach 16\n").contains("on trial"));
-        assert!(t.say("rollback\n").contains("*** taken back\n"));
+        let on = node::Port(port.0);
+        assert!(over(&t.0, on, &node::Change::Detach(16)).unwrap().contains("on trial"));
+        assert_eq!(over(&t.0, on, &node::Change::Back), Ok("*** taken back".into()));
         t.0.net.advance(SEC * ON_TRIAL);
         assert_eq!(t.host(port).as_deref(), Some("192.0.2.1"));
         assert_eq!(t.row().as_deref(), Some("Berg"));
@@ -3025,7 +3058,7 @@ mod tests {
                 "DG1FAZ    MY DB0NEW 0 3",
                 "DG1FAZ    SET ALIAS giess",
                 "DG1FAZ    ATTACH 16 AXUDP 192.0.2.1 L1234 D10093 Berg",
-                "*** connect anew and enter SYSOP and COMMIT to keep it, or ROLLBACK at once",
+                "*** reconnect and enter SYSOP and COMMIT to keep it, or ROLLBACK at once",
             ]
         );
         leave(&t.0);
@@ -3036,7 +3069,7 @@ mod tests {
         assert!(t.say("pending\n").contains("*** nothing is on trial\n"));
         t.ready(port, 1234, "Berg");
         t.say("attach 16 axudp 192.0.2.1 l1234 Berg\n");
-        t.say("rollback\n");
+        over(&t.0, node::Port(port.0), &node::Change::Back).unwrap();
         let a = t.say("pending\n");
         assert!(a.contains("*** taken back in 00:00:") && a.contains(" ATTACH 16 AXUDP"), "{a}");
         assert!(!a.contains("MY DB0NEW"), "{a}");
@@ -3203,7 +3236,7 @@ mod tests {
         let generation = now_is().1;
         log_in(&line, "DB0NOD");
         let a = say("p t 30 2\n");
-        assert!(a.contains("on trial") && !a.contains("starts anew"), "{a}");
+        assert!(a.contains("on trial") && !a.contains("restarts"), "{a}");
         assert_eq!((taken(), now_is()), (vec!["30 3".to_string()], (kiss(30, 3), generation)));
         // not kept
         line.net.advance(SEC * 60 * 11);
@@ -3211,7 +3244,7 @@ mod tests {
         // kept over a new connection
         say("p t 40 2\n");
         line.net.advance(SEC);
-        assert!(say("commit\n").contains("connect anew"));
+        assert!(say("commit\n").contains("reconnect"));
         leave(&line);
         log_in(&line, "DB0NOD");
         assert!(say("commit\n").contains("*** kept"));
@@ -3228,7 +3261,7 @@ mod tests {
         line.node.with_core(|c| {
             c.ports.iter_mut().find(|p| p.no == port).unwrap().running = false;
         });
-        assert!(say("p t 30 2\n").contains("starts anew"));
+        assert!(say("p t 30 2\n").contains("restarts"));
     }
 
     /// PARMS * has what the links on a port had to repeat, and those that failed.

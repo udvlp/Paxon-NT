@@ -43,7 +43,7 @@ way can therefore not be entered in parallel; change the line when a link fails.
 - PaxNet calls a partner 15 seconds after the start; with AX.25 one of the two sides waits 75 seconds so that the connects do not cross.
 - After a failure the next attempt follows after 75 seconds; the interval doubles up to one hour.
 - Partners are admitted regardless of **Users may connect**.
-- Links over TCP are set up anew after a restart.
+- Links over TCP are set up again after a restart.
 
 ## Troubleshooting {#trouble}
 

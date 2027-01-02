@@ -84,7 +84,7 @@ Not included are:
     same name and use the new access line.
 
 »The other computer does not know this key«
-:   The access has been blocked or granted anew under the same name. Allow the browser again.
+:   The access has been blocked, or granted again under the same name. Allow the browser again.
 
 »Paxon on the other computer is too old …«
 :   The radio computer runs a version before 4.0.4037. Update it there.

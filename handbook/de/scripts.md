@@ -143,7 +143,7 @@ Der Zugang lässt sich dort jederzeit einzeln widerrufen.
 `which port?`
 :   Mehrere Geräte sind bereit. Gib `port` an.
 
-`the text of the channel has begun anew`
+`the text of the channel has started over`
 :   Der Text des Kanals wurde gelöscht. Lies ohne `after`.
 
 Der Agent zeigt keine Werkzeuge

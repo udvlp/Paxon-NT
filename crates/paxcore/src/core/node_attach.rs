@@ -10,7 +10,7 @@ use node::{Attach, AttachKind, Checksum, Input as NodeInput, LinkId};
 use super::Core;
 use super::node_lines::rename_port;
 use super::node_ports::Numbered;
-use super::node_remote::{REOPEN, Sysop, answer, by_number};
+use super::node_remote::{Sysop, answer, by_number, links_end};
 use crate::api::Event;
 use crate::ext::PortsChanged;
 use crate::ids::PortId;
@@ -124,16 +124,14 @@ impl Core {
             }
         }
         self.log_change(who, &node::Change::Attach { port: number, device: new.clone() }, !who.own);
-        // (nobody comes over one that does not work)
-        let waits = !who.own && there.is_some_and(|p| self.runs(p));
+        let wait = there.map_or(0, |p| self.delay(who, p));
+        let ends = !who.own && there.is_some_and(|p| self.runs(p));
         let port = there.unwrap_or_else(|| self.new_port());
         let line = typed(number, &kind);
-        self.change_device(who, port, Some(kind), number, waits);
+        self.change_device(who, port, Some(kind), number, wait);
         self.trial.add(Some(port), who, line);
-        Ok(match waits {
-            true => {
-                format!("{shown}\r*** the port starts anew in {} s, its links end", REOPEN / 1000)
-            }
+        Ok(match ends {
+            true => format!("{shown}\r*** {}", links_end("restarts", wait)),
             false => shown,
         })
     }
@@ -148,12 +146,13 @@ impl Core {
         self.attached(p)?;
         self.is_free(who, p.port)?;
         self.log_change(who, &node::Change::Detach(number), !who.own);
-        let waits = !who.own && self.runs(p.port);
-        self.change_device(who, p.port, None, number, waits);
+        let wait = self.delay(who, p.port);
+        let ends = !who.own && self.runs(p.port);
+        self.change_device(who, p.port, None, number, wait);
         self.trial.add(Some(p.port), who, format!("DETACH {number}"));
         let answer = answer(!who.own);
-        Ok(match waits {
-            true => format!("{answer}\r*** the port goes in {} s, its links end", REOPEN / 1000),
+        Ok(match ends {
+            true => format!("{answer}\r*** {}", links_end("goes", wait)),
             false => answer,
         })
     }
@@ -211,22 +210,23 @@ impl Core {
         PortId(there.chain(known).map(|p| p.0).max().unwrap_or(0) + GAP)
     }
 
-    /// The device of `port`, which has the number `number`, is to be `kind`, None: to go.
+    /// The device of `port`, which has the number `number`, is to be `kind`, None: to go; in
+    /// `wait` ms if the change is on trial, else at once.
     fn change_device(
         &mut self,
         who: &Sysop,
         port: PortId,
         kind: Option<DeviceKind>,
         number: u32,
-        waits: bool,
+        wait: u64,
     ) {
-        let due = self.time().ms + if waits { REOPEN } else { 0 };
+        let due = self.time().ms + wait;
         let before = self.kinds.get(&port).cloned();
         self.reopen.retain(|r| r.1 != port);
         if !who.own {
             self.trial.devices.entry(port).or_insert(before);
             self.trial.start(due);
-            match waits {
+            match wait > 0 {
                 true => self.reopen.push((due, port, kind)),
                 false => drop(self.take_device(port, kind, Some(number))),
             }

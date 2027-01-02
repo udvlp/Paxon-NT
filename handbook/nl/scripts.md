@@ -143,7 +143,7 @@ De toegang is daar op elk moment afzonderlijk in te trekken.
 `which port?`
 :   Er zijn meerdere apparaten gereed. Geef `port` op.
 
-`the text of the channel has begun anew`
+`the text of the channel has started over`
 :   De tekst van het kanaal is gewist. Lees zonder `after`.
 
 De agent toont geen gereedschap

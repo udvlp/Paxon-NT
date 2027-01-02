@@ -141,7 +141,7 @@ O acesso pode ser revogado lá em separado a qualquer momento.
 `which port?`
 :   Há vários dispositivos prontos. Indique `port`.
 
-`the text of the channel has begun anew`
+`the text of the channel has started over`
 :   O texto do canal foi apagado. Leia sem `after`.
 
 O agente não mostra ferramentas

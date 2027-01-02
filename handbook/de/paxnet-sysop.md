@@ -62,7 +62,10 @@ Zeichen für `MODE`: `+` PaxNet auf dem Port ein, `-` aus, `a` FlexNet-Nachbarn 
 Auf Kanälen mit der Eigenschaft [nur Zugang](page:paxnet-ports#access) gelten nur `+` und `-`.
 :::
 
-Nach `P T` startet der Port nach 20 Sekunden neu; seine Verbindungen enden dabei.
+Nach `P T` startet der Port neu; seine Verbindungen enden dabei.
+
+Ein Port, über den du verbunden bist, startet oder endet erst 10 Sekunden nach der Antwort, damit sie dich noch erreicht, jeder andere
+sofort (bis 4.0.4074 jeder laufende Port nach 20 Sekunden). Kommst du über NET/ROM, wartet jeder laufende Port.
 
 ::: since 4.0.4060
 | Befehl | Wirkung |
@@ -90,13 +93,13 @@ NET/ROM-Knoten nicht. Kommt der Link nicht nach, entfallen Zeilen: `*** 12 frame
 Verfügbar ist `CAL` bei 6PACK, SRP, PR430 und Soundmodem, das den Wechsel zwischen `Mark` und `Space` sendet, siehe
 [Kalibrieren](page:devices#calibrate). Verbindungen auf dem Port ruhen währenddessen, auch die eigene.
 
-Für `P P` und `P W` gilt dasselbe wie für `P T`. Auch bei `RESET 2` startet ein Port, der arbeitet, erst nach 20 Sekunden neu, ein
-ausgefallener sofort. Ist der Port dein einziger Weg zum Knoten, sperrt dich ein gescheiterter Neustart aus.
+Für `P P` und `P W` gilt dasselbe wie für `P T`. Auch `RESET 2` beendet die Verbindungen des Ports. Ist der Port dein einziger Weg zum
+Knoten, sperrt dich ein gescheiterter Neustart aus.
 :::
 
 ::: since 4.0.4074
-`P T`, `P P` und `P W` wirken sofort und ohne Neustart; die Verbindungen bleiben erhalten. Nur ein AATiS-Modem und ein TNC mit IPKISS starten
-nach 20 Sekunden neu.
+`P T`, `P P` und `P W` wirken sofort und ohne Neustart; die Verbindungen bleiben erhalten. Nur ein AATiS-Modem und ein TNC mit IPKISS
+starten neu.
 
 | Befehl | Wirkung |
 |---|---|
@@ -121,8 +124,8 @@ nach 20 Sekunden neu.
 
 Die Angaben hinter der Adresse und der Name können entfallen; ohne Angabe sind die UDP-Ports 10093 bei AXUDP und 93 bei IPKISS. Ist die
 Nummer schon vergeben, erhält der Port die neuen Werte und behält alle nicht genannten, seine Nummer und seine Nachbarn. Ein neuer Port
-arbeitet sofort. Ein laufender startet nach 20 Sekunden neu oder endet dann; seine Verbindungen enden dabei. Beide Befehle gelten über Funk
-[auf Probe](page:paxnet-sysop#trial). Nach `DETACH` bleiben die Nachbarn für die Nummer eingetragen, `L -` entfernt sie.
+arbeitet sofort. Ein laufender startet neu oder endet; seine Verbindungen enden dabei. Beide Befehle gelten über Funk [auf
+Probe](page:paxnet-sysop#trial). Nach `DETACH` bleiben die Nachbarn für die Nummer eingetragen, `L -` entfernt sie.
 
 Unter Linux braucht der Dienst für AXIP und IPKISS [Rechte](page:paxnet-headless#rights), die nur am Rechner vergeben werden. Richte sie vor
 dem ersten `ATTACH` ein: Ohne sie ist der Port zwar eingetragen, arbeitet aber nicht, und `MODE` zeigt `down`.
@@ -159,7 +162,7 @@ Was den Sysop aussperren könnte, gilt über Funk zunächst 10 Minuten:
 
 ```
 =>l 1 db0def >
-*** ok, on trial for 10 min: connect anew and enter SYSOP and COMMIT to keep it
+*** ok, on trial for 10 min: reconnect and enter SYSOP and COMMIT to keep it
 ```
 
 1. Trenne die Verbindung und connecte den Knoten neu.
@@ -174,7 +177,8 @@ Ohne `COMMIT` stellt PaxNet nach Ablauf den alten Stand wieder her. Sofort gelte
 | `PENDING` | zeigt die Änderungen auf Probe als Eingabezeilen mit dem Rufzeichen des Sysops und die Restzeit |
 | `ROLLBACK` | stellt den alten Stand sofort wieder her, auch ohne neue Verbindung |
 
-Muss für `ROLLBACK` ein Port neu starten oder entfallen, geschieht das nach 20 s; bis dahin nimmt PaxNet keine Änderungen auf Probe an.
+Muss für `ROLLBACK` der Port neu starten oder entfallen, über den du verbunden bist, geschieht das nach 10 s; bis dahin nimmt PaxNet keine
+Änderungen auf Probe an.
 :::
 
 ## Protokoll {#log}

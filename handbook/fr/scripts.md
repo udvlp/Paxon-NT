@@ -142,7 +142,7 @@ L’accès peut y être révoqué à part à tout moment.
 `which port?`
 :   Plusieurs périphériques sont prêts. Indiquez `port`.
 
-`the text of the channel has begun anew`
+`the text of the channel has started over`
 :   Le texte du canal a été effacé. Lisez sans `after`.
 
 L’agent ne montre aucun outil

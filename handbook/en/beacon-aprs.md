@@ -41,7 +41,7 @@ If a beacon has waited for a free channel for more than a minute with soundmodem
 
 ## Variables {#variables}
 
-Text and comment are evaluated anew for every transmission:
+Text and comment are evaluated again for every transmission:
 
 | Variable | Value |
 |---|---|

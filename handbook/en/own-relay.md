@@ -54,7 +54,7 @@ and not to the proxy.
 
 1. On the radio computer, click **More** under **Reachable from other computers**.
 2. Enter `wss://relay.example.org` and click **Apply**. Without a window: `sudo paxon-core --system --relay wss://relay.example.org`.
-3. Grant the accesses anew, or change the relay address on the other computers as described in
+3. Grant the accesses again, or change the relay address on the other computers as described in
    [Changing the access](page:manage-access#change).
 
 Keys and relay ID remain valid when the relay is changed.

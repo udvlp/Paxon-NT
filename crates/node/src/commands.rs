@@ -153,7 +153,7 @@ P N number port              another number for a port\r\
 P T|P|W value port           TX delay, persistence, slot time\r",
     ),
     Word::new("STAT", 1, Command::Stat, "STAT                         state of the node\r")
-        .sysop("STAT R                       counters of STAT and PARMS begin anew\r"),
+        .sysop("STAT R                       resets the counters of STAT and PARMS\r"),
     Word::new("INFO", 1, Command::Info, "INFO                         about this node\r"),
     Word::new("AKTUELL", 1, Command::News, "AKTUELL                      news\r"),
     Word::new("ACTUAL", 2, Command::News, ""),
@@ -227,7 +227,7 @@ READ r, WRITE r              boards of the mailbox (name [days] [S] text)\r",
     Word::new("KILL", 1, Command::Kill, "")
         .sysop("KILL number                  ends a connection, USERS has the numbers\r"),
     Word::new("RESET", 1, Command::Reset, "")
-        .sysop("RESET port [call]            starts a port anew, or the link to a neighbour\r"),
+        .sysop("RESET port [call]            restarts a port, or the link to a neighbour\r"),
     Word::new("CAL", 2, Command::Calibrate, "")
         .sysop("CAL port [minutes]           calibrates the modem, 0 ends it\r"),
     Word::new("ATTACH", 2, Command::Attach, "")
@@ -686,7 +686,7 @@ impl Node {
         )
     }
 
-    /// `STAT R`: the counters of STAT and PARMS begin anew.
+    /// `STAT R`: resets the counters of STAT and PARMS.
     fn reset_counts(&mut self, now: Clock, link: LinkId) {
         if !self.is_sysop(link) {
             return self.say(link, "*** sysop only\r");

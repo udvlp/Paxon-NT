@@ -617,6 +617,7 @@ mod tests {
         let change = |bed: &mut Bed, change: Change| {
             let who = Sysop {
                 link: bed.core.with_core(|c| c.node.as_ref().unwrap().links[0].id),
+                port: node::Port::PROGRAM,
                 own: true,
                 peer: Callsign::parse("DL7QQQ").unwrap(),
                 since: 0,

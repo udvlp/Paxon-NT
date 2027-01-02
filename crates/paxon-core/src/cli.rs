@@ -91,7 +91,7 @@ The settings and PaxNet, the node
                            own network or over a relay, with the service
   --setup-paxnet           set PaxNet up by questions, the access too, with the service
   --edit                   the settings in an editor (EDITOR); they are looked over
-                           before they are taken, and the service starts anew
+                           before they are taken, and the service restarts
                            all three: the system service's, --user: the user's
   --check                  look the settings over; changes and starts nothing
   --list-devices           serial ports, modems and sound cards as the settings name them

@@ -57,7 +57,7 @@ becomes invalid. If a computer is lost, do this without delay.
     local network, on Linux with ufw through `sudo ufw allow 7040/tcp`, on Windows by allowing access in private networks.
 
 »The other computer does not know this key«
-:   The access was blocked or granted anew under the same name. Allow the computer again and use the new access line.
+:   The access was blocked, or granted again under the same name. Allow the computer again and use the new access line.
 
 The connection no longer works after some time
 :   The radio computer has received another address by DHCP. Set up a fixed assignment in the router.

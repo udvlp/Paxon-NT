@@ -62,7 +62,10 @@ Caracteres de `MODE`: `+` PaxNet activado en el puerto, `-` desactivado, `a` enc
 En los canales con la propiedad [solo acceso](page:paxnet-ports#access) solo valen `+` y `-`.
 :::
 
-Tras `P T`, el puerto se reinicia a los 20 segundos; sus conexiones terminan.
+Tras `P T`, el puerto se reinicia; sus conexiones terminan.
+
+Un puerto por el que estás conectado no se reinicia ni desaparece hasta 10 segundos después de la respuesta, para que aún te llegue;
+cualquier otro, enseguida (hasta la 4.0.4074, todo puerto en marcha a los 20 segundos). Si llegas por NET/ROM, espera todo puerto en marcha.
 
 ::: since 4.0.4060
 | Comando | Efecto |
@@ -90,13 +93,13 @@ NET/ROM. Si el enlace no da abasto, se omiten líneas: `*** 12 frames lost`.
 `CAL` está disponible con 6PACK, SRP, PR430 y el soundmodem, que transmite `Mark` y `Space` alternados, véase
 [Calibrar](page:devices#calibrate). Mientras tanto, las conexiones del puerto quedan en espera, también la tuya.
 
-Lo dicho de `P T` vale también para `P P` y `P W`. También con `RESET 2`, un puerto que funciona no se reinicia hasta pasados 20 segundos;
-uno caído, de inmediato. Si ese puerto es tu único acceso al nodo, un reinicio fallido te deja fuera.
+Lo dicho de `P T` vale también para `P P` y `P W`. También `RESET 2` termina las conexiones del puerto. Si ese puerto es tu único acceso al
+nodo, un reinicio fallido te deja fuera.
 :::
 
 ::: since 4.0.4074
-`P T`, `P P` y `P W` surten efecto enseguida y sin reinicio; las conexiones se conservan. Solo un módem AATiS y un TNC con IPKISS se reinician
-a los 20 segundos.
+`P T`, `P P` y `P W` surten efecto enseguida y sin reinicio; las conexiones se conservan. Solo un módem AATiS y un TNC con IPKISS se
+reinician.
 
 | Comando | Efecto |
 |---|---|
@@ -121,8 +124,8 @@ a los 20 segundos.
 
 Las opciones y el nombre pueden omitirse; los puertos UDP son entonces 10093 con AXUDP y 93 con IPKISS. Si el número ya está ocupado, el
 puerto recibe los valores nuevos y conserva los que no se nombran, su número y sus vecinos. Un puerto nuevo funciona enseguida. Uno en
-marcha se reinicia a los 20 segundos, o termina entonces; sus conexiones se cortan. Por radio, ambos comandos están primero [a
-prueba](page:paxnet-sysop#trial). Después de `DETACH` los vecinos siguen anotados para el número; `L -` los elimina.
+marcha se reinicia o desaparece; sus conexiones se cortan. Por radio, ambos comandos están primero [a prueba](page:paxnet-sysop#trial).
+Después de `DETACH` los vecinos siguen anotados para el número; `L -` los elimina.
 
 En Linux el servicio necesita [permisos](page:paxnet-headless#rights) para AXIP e IPKISS, que solo se conceden en el ordenador. Configúralos
 antes del primer `ATTACH`: sin ellos el puerto queda anotado, pero no funciona, y `MODE` muestra `down`.
@@ -161,7 +164,7 @@ Lo que podría dejar fuera al sysop vale por radio primero durante 10 minutos:
 
 ```
 =>l 1 db0def >
-*** ok, on trial for 10 min: connect anew and enter SYSOP and COMMIT to keep it
+*** ok, on trial for 10 min: reconnect and enter SYSOP and COMMIT to keep it
 ```
 
 1. Desconecta y vuelve a conectar con el nodo.
@@ -177,7 +180,8 @@ de convers valen de inmediato.
 | `PENDING` | muestra los cambios a prueba como líneas para escribir, con el indicativo del sysop, y el tiempo restante |
 | `ROLLBACK` | restaura de inmediato el estado anterior, también sin una nueva conexión |
 
-Si para `ROLLBACK` un puerto tiene que reiniciarse o desaparecer, ocurre a los 20 s; hasta entonces PaxNet no admite cambios a prueba.
+Si para `ROLLBACK` tiene que reiniciarse o desaparecer el puerto por el que estás conectado, ocurre a los 10 s; hasta entonces PaxNet no
+admite cambios a prueba.
 :::
 
 ## Registro {#log}

@@ -62,7 +62,10 @@ nodi, `p` riservato a PaxNet.
 Sui canali con la proprietà [solo accesso](page:paxnet-ports#access) valgono solo `+` e `-`.
 :::
 
-Dopo `P T` la porta si riavvia trascorsi 20 secondi; le sue connessioni terminano.
+Dopo `P T` la porta si riavvia; le sue connessioni terminano.
+
+Una porta attraverso cui sei connesso si riavvia o sparisce solo 10 secondi dopo la risposta, perché ti arrivi ancora; ogni altra subito
+(fino alla 4.0.4074 ogni porta in funzione dopo 20 secondi). Se arrivi via NET/ROM, ogni porta in funzione attende.
 
 ::: since 4.0.4060
 | Comando | Effetto |
@@ -90,13 +93,13 @@ Se il link non tiene il passo, alcune righe vengono omesse: `*** 12 frames lost`
 `CAL` è disponibile con 6PACK, SRP, PR430 e il soundmodem, che trasmette `Mark` e `Space` alternati, vedi
 [Calibrazione](page:devices#calibrate). Nel frattempo le connessioni sulla porta restano in attesa, anche la tua.
 
-Quanto detto per `P T` vale anche per `P P` e `P W`. Anche con `RESET 2` una porta che funziona si riavvia solo dopo 20 secondi; una guasta
-subito. Se quella porta è la tua unica via al nodo, un riavvio non riuscito ti chiude fuori.
+Quanto detto per `P T` vale anche per `P P` e `P W`. Anche `RESET 2` termina le connessioni della porta. Se quella porta è la tua unica via
+al nodo, un riavvio non riuscito ti chiude fuori.
 :::
 
 ::: since 4.0.4074
-`P T`, `P P` e `P W` hanno effetto subito e senza riavvio; le connessioni restano attive. Solo un modem AATiS e un TNC con IPKISS si riavviano
-dopo 20 secondi.
+`P T`, `P P` e `P W` hanno effetto subito e senza riavvio; le connessioni restano attive. Solo un modem AATiS e un TNC con IPKISS si
+riavviano.
 
 | Comando | Effetto |
 |---|---|
@@ -121,8 +124,8 @@ dopo 20 secondi.
 
 Le opzioni e il nome si possono omettere; le porte UDP sono allora 10093 con AXUDP e 93 con IPKISS. Se il numero è già occupato, la porta
 riceve i nuovi valori e mantiene quelli non indicati, il suo numero e i suoi vicini. Una porta nuova funziona subito. Una in funzione si
-riavvia dopo 20 secondi, oppure termina allora; le sue connessioni cadono. Via radio entrambi i comandi sono prima [in
-prova](page:paxnet-sysop#trial). Dopo `DETACH` i vicini restano registrati per il numero; `L -` li rimuove.
+riavvia o sparisce; le sue connessioni cadono. Via radio entrambi i comandi sono prima [in prova](page:paxnet-sysop#trial). Dopo `DETACH` i
+vicini restano registrati per il numero; `L -` li rimuove.
 
 Sotto Linux il servizio ha bisogno di [permessi](page:paxnet-headless#rights) per AXIP e IPKISS, che si concedono solo al computer.
 Impostali prima del primo `ATTACH`: senza di essi la porta è registrata ma non funziona, e `MODE` mostra `down`.
@@ -161,7 +164,7 @@ Ciò che potrebbe chiudere fuori il sysop vale via radio dapprima per 10 minuti:
 
 ```
 =>l 1 db0def >
-*** ok, on trial for 10 min: connect anew and enter SYSOP and COMMIT to keep it
+*** ok, on trial for 10 min: reconnect and enter SYSOP and COMMIT to keep it
 ```
 
 1. Chiudi la connessione e connetti di nuovo il nodo.
@@ -177,7 +180,8 @@ del convers.
 | `PENDING` | mostra le modifiche in prova come righe da digitare, con il nominativo del sysop, e il tempo rimanente |
 | `ROLLBACK` | ripristina subito lo stato precedente, anche senza una nuova connessione |
 
-Se per `ROLLBACK` una porta deve riavviarsi o sparire, ciò avviene dopo 20 s; fino ad allora PaxNet non accetta modifiche in prova.
+Se per `ROLLBACK` deve riavviarsi o sparire la porta attraverso cui sei connesso, ciò avviene dopo 10 s; fino ad allora PaxNet non accetta
+modifiche in prova.
 :::
 
 ## Registro {#log}

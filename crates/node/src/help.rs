@@ -219,10 +219,10 @@ you came over for long.\r"
             }
             Command::Reset => {
                 "\
-RESET port call              sets up the link to a neighbour anew\r\
-RESET port                   closes the port and opens it anew, for a TNC that\r\
-\x20                            hangs or is down; one that works 20 seconds\r\
-\x20                            later, and its links end, yours too\r"
+RESET port call              restarts the link to a neighbour\r\
+RESET port                   closes and reopens the port, for a TNC that\r\
+\x20                            hangs or is down; its links end. The one you\r\
+\x20                            come over waits 10 seconds\r"
             }
             Command::Attach => {
                 "\
@@ -244,13 +244,13 @@ serial a serial port: COM3, /dev/ttyUSB0.\r\
 L  the own UDP port             D  the UDP or TCP port there\r\
 K  which radio port of the TNC  R  the speed on the air\r\
 AXIP   IPKISS straight over IP  NOCRC  no checksum\r\
-A new port works at once, one that works starts anew 20 seconds later and its\r\
-links end. MODE port shows whether it works.\r"
+A new port works at once, one that works restarts and its links end, 10\r\
+seconds later if you come over it. MODE port shows whether it works.\r"
             }
             Command::Detach => {
                 "\
 DETACH port                  takes a port of ATTACH away\r\
-It goes 20 seconds later and its links end, yours too. The neighbours entered\r\
+Its links end, 10 seconds later if you come over it. The neighbours entered\r\
 for its number stay, for a port attached with it later; L - removes them.\r"
             }
             Command::Mode => {
@@ -258,7 +258,7 @@ for its number stay, for a port attached with it later; L - removes them.\r"
 MODE                         the ports with their letters, TX delay (TXD),\r\
 \x20                            persistence (P), slot time and state\r\
 MODE port                    one port\r\
-MODE port letters            sets all letters anew, what is not named is off\r\
+MODE port letters            sets all letters, what is not named is off\r\
 +  the node works on the port       m  it is DAMA master there\r\
 -  it does not                      n  sends and takes NODES of NET/ROM\r\
 a  FlexNet neighbours find          k  only nodes may connect, no users\r\
@@ -315,7 +315,7 @@ Over the air t and x are on trial for 10 minutes, see HELP COMMIT.\r"
                 "\
 COMMIT                       keeps what is on trial\r\
 What could shut you out is on trial for 10 minutes if changed over the air.\r\
-To keep it, disconnect, connect anew, log in with SYSOP and enter COMMIT.\r\
+To keep it, disconnect and reconnect, log in with SYSOP and enter COMMIT.\r\
 Else the node goes back to what was before, with ROLLBACK at once.\r"
             }
             Command::Pending => {
@@ -328,7 +328,7 @@ left until the node goes back. See HELP COMMIT.\r"
                 "\
 ROLLBACK                     takes back what is on trial\r\
 All changes that are not kept yet go, without waiting for the 10 minutes. If\r\
-ports have to start anew for it, they do so after 20 s. See HELP COMMIT.\r"
+the port you come over restarts for it, that is after 10 s. See HELP COMMIT.\r"
             }
         }
     }
@@ -361,7 +361,7 @@ P T txdelay port             TX delay in 10 ms, 0 to 255\r\
 P P persistence port         0 to 255, 63 sends in every fourth free slot\r\
 P W slottime port            in 10 ms, 0 to 255\r\
 \x20                            TNCs and soundmodems take these three at once;\r\
-\x20                            AATiS and IPKISS start anew 20 seconds later.\r\
+\x20                            AATiS and IPKISS restart for it.\r\
 P I minutes                  as SET TIMEOUT\r"
             }
             Command::Users => "No is the number for KILL.\r",
@@ -371,7 +371,7 @@ TALK * text                  to everybody at the prompt or in the convers\r"
             }
             Command::Stat => {
                 "\
-STAT R                       the counters of STAT and PARMS begin anew\r"
+STAT R                       resets the counters of STAT and PARMS\r"
             }
             Command::SetSearch => "WRITE S changes them.\r",
             Command::Beacons => "WRITE B changes them.\r",

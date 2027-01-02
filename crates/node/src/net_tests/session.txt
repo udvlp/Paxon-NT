@@ -371,7 +371,7 @@ DL1AAA> h
 | P I minutes                  idle visitors, 0 never
 | P N number port              another number for a port
 | P T|P|W value port           TX delay, persistence, slot time
-| Stat R                       counters of STAT and PARMS begin anew
+| Stat R                       resets the counters of STAT and PARMS
 | MY call [low [high]]         calls of this node
 | MOde [port [letters]]        - off, + on, a find neighbours, m DAMA master,
 |                              n NODES, k nodes only, p PaxNet only
@@ -387,7 +387,7 @@ DL1AAA> h
 | PENDing                      shows what is on trial, and how long
 | ROLLback                     takes back what is on trial
 | Kill number                  ends a connection, USERS has the numbers
-| Reset port [call]            starts a port anew, or the link to a neighbour
+| Reset port [call]            restarts a port, or the link to a neighbour
 | CAl port [minutes]           calibrates the modem, 0 ends it
 | ATtach port kind place ...   a port more: AXUDP, 6PACK, KISS and others
 | DETach port                  takes a port away
@@ -399,7 +399,7 @@ DL1AAA> h commit
 | COMmit                       keeps what is on trial
 |
 | What could shut you out is on trial for 10 minutes if changed over the air.
-| To keep it, disconnect, connect anew, log in with SYSOP and enter COMMIT.
+| To keep it, disconnect and reconnect, log in with SYSOP and enter COMMIT.
 | Else the node goes back to what was before, with ROLLBACK at once.
 |
 : =>
@@ -425,8 +425,8 @@ DL1AAA> h attach
 | L  the own UDP port             D  the UDP or TCP port there
 | K  which radio port of the TNC  R  the speed on the air
 | AXIP   IPKISS straight over IP  NOCRC  no checksum
-| A new port works at once, one that works starts anew 20 seconds later and its
-| links end. MODE port shows whether it works.
+| A new port works at once, one that works restarts and its links end, 10
+| seconds later if you come over it. MODE port shows whether it works.
 | Over the air a change is on trial for 10 minutes, see HELP COMMIT.
 |
 : =>

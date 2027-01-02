@@ -19,7 +19,7 @@ use paxtypes::ChannelAccess;
 
 use super::Core;
 use super::node_attach::is_same_but_access;
-use super::node_ports::Numbered;
+use super::node_ports::{Numbered, place_of};
 use super::transmitter::Shared;
 use crate::api::{Command, TestSignal};
 use crate::ext::PortsChanged;
@@ -29,8 +29,8 @@ use crate::text;
 
 /// So long a change is on trial (ms).
 const TRIAL: u64 = 10 * 60_000;
-/// A device starts anew so long after the answer, which may have to go out over it (ms).
-pub(super) const REOPEN: u64 = 20_000;
+/// A device restarts so long after the answer if that has to go out over it (ms).
+const REOPEN: u64 = 10_000;
 
 /// A sysop has a port calibrate for so many minutes at most, as with (X)NET.
 const MAX_CALIBRATION: u32 = 60;
@@ -64,6 +64,8 @@ struct TrialChange {
 /// Who changes something.
 pub(super) struct Sysop {
     pub link: LinkId,
+    /// The port the link is on.
+    pub port: node::Port,
     /// The program's own operator.
     pub own: bool,
     pub peer: Callsign,
@@ -71,7 +73,31 @@ pub(super) struct Sysop {
     pub since: u64,
 }
 
+impl Sysop {
+    /// Whether the answers go out over the device of `port`, as far as it is known: a circuit of
+    /// NET/ROM can be over any.
+    fn is_over(&self, port: PortId) -> bool {
+        !self.own && (self.port == node::Port::NETROM || place_of(self.port).0 == port)
+    }
+}
+
+/// What the answer says of a port that works and `does` so (restarts, goes) in `wait` ms.
+pub(super) fn links_end(does: &str, wait: u64) -> String {
+    match wait.div_ceil(1000) {
+        0 => format!("the port {does}, its links end"),
+        secs => format!("the port {does} in {secs} s, its links end"),
+    }
+}
+
 impl Core {
+    /// How long (ms) the device of `port` stays as it is after a change of `who`: until the answer
+    /// is out, if it goes over it, and that to somebody else whose change waits already.
+    pub(super) fn delay(&self, who: &Sysop, port: PortId) -> u64 {
+        let own = if who.is_over(port) && self.runs(port) { REOPEN } else { 0 };
+        let there = self.reopen.iter().find(|r| r.1 == port);
+        own.max(there.map_or(0, |r| r.0.saturating_sub(self.time().ms)))
+    }
+
     /// What the sysop asks for, and the answer.
     pub(super) fn node_change(&mut self, who: &Sysop, change: Change) {
         if change == Change::ShowSerial {
@@ -216,7 +242,8 @@ impl Core {
             self.set_channel_access(port, &access);
             return Ok(answer(!who.own));
         }
-        let due = self.time().ms + REOPEN;
+        let wait = self.delay(who, port);
+        let due = self.time().ms + wait;
         if who.own {
             self.trial.devices.remove(&port);
             self.ext.devices_changed(&who.peer.to_string(), vec![(port, new.clone())]);
@@ -228,8 +255,10 @@ impl Core {
         }
         self.reopen.retain(|r| r.1 != port);
         self.reopen.push((due, port, Some(new)));
-        let secs = REOPEN / 1000;
-        Ok(format!("{}\r*** the port starts anew in {secs} s, its links end", answer(!who.own)))
+        Ok(match self.runs(port) {
+            true => format!("{}\r*** {}", answer(!who.own), links_end("restarts", wait)),
+            false => format!("{}\r*** the port restarts", answer(!who.own)),
+        })
     }
 
     pub(super) fn runs(&self, port: PortId) -> bool {
@@ -274,19 +303,18 @@ impl Core {
     ) -> Result<String, String> {
         match self.reopen.iter().find(|r| r.1 == port) {
             Some((_, _, None)) => return Err("this port is about to go".into()),
-            Some(_) => return Ok("*** ok, it is about to start anew".into()),
+            Some(_) => return Ok("*** ok, it is about to restart".into()),
             None => {}
         }
         let Some(kind) = self.kinds.get(&port).cloned() else {
             return Err("no such port".into());
         };
         self.log_change(who, change, false);
-        // (nobody comes over one that does not work)
-        let wait = if self.runs(port) { REOPEN } else { 0 };
+        let wait = self.delay(who, port);
         self.reopen.push((self.time().ms + wait, port, Some(kind)));
-        Ok(match wait / 1000 {
-            0 => "*** ok, the port starts anew".into(),
-            secs => format!("*** ok, the port starts anew in {secs} s, its links end"),
+        Ok(match self.runs(port) {
+            true => format!("*** ok, {}", links_end("restarts", wait)),
+            false => "*** ok, the port restarts".into(),
         })
     }
 
@@ -320,7 +348,8 @@ impl Core {
         })
     }
 
-    /// ROLLBACK: what is on trial is taken back, after the answer if ports start anew for it.
+    /// ROLLBACK: what is on trial is taken back, after the answer if the port it goes over
+    /// restarts for it.
     fn take_back(&mut self, who: &Sysop) -> Result<String, String> {
         if !self.trial.is_on() {
             return Err("nothing is on trial".into());
@@ -336,13 +365,14 @@ impl Core {
                 }
                 (before, now) => before.is_none() && now.is_none(),
             };
-        if who.own || self.trial.devices.iter().all(stays) {
+        let waits = |d: &(&PortId, &Option<DeviceKind>)| who.is_over(*d.0) && self.runs(*d.0);
+        if self.trial.devices.iter().filter(waits).all(stays) {
             self.end_trial();
             return Ok("*** taken back".into());
         }
         (self.trial.back, self.trial.until) = (true, self.time().ms + REOPEN);
         let secs = REOPEN / 1000;
-        Ok(format!("*** taken back in {secs} s: ports start anew or go, their links end"))
+        Ok(format!("*** taken back in {secs} s: ports restart or go, their links end"))
     }
 
     /// What is on trial is over: the settings from before apply again.
@@ -360,7 +390,7 @@ impl Core {
             return Err("nothing is on trial".into());
         }
         if !who.own && who.since <= self.trial.changed {
-            return Err("connect anew first: that shows that you still get in".into());
+            return Err("reconnect first, to show that you can still get in".into());
         }
         // (only the program's own operator comes before they have applied)
         self.take_moved();
@@ -614,7 +644,7 @@ impl Trial {
             (true, _) => "",
             (_, true) => "\r*** COMMIT keeps it, ROLLBACK takes it back",
             (_, false) => {
-                "\r*** connect anew and enter SYSOP and COMMIT to keep it, or ROLLBACK at once"
+                "\r*** reconnect and enter SYSOP and COMMIT to keep it, or ROLLBACK at once"
             }
         });
         out
@@ -625,7 +655,7 @@ pub(super) fn answer(trial: bool) -> String {
     let min = TRIAL / 60_000;
     match trial {
         true => format!(
-            "*** ok, on trial for {min} min: connect anew and enter SYSOP and COMMIT to keep it"
+            "*** ok, on trial for {min} min: reconnect and enter SYSOP and COMMIT to keep it"
         ),
         false => "*** ok".into(),
     }

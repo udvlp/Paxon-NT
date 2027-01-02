@@ -41,7 +41,7 @@ here and need no confirmation.
 | `L 2 DB0ABC` | enters a neighbour, line as on the page [Neighbours](page:paxnet-neighbours#add) |
 | `L - 2 DB0ABC` | removes a neighbour |
 | `MODE` | ports with properties and TX delay |
-| `MODE 1 +mk` | sets the properties of port 1 anew; what is not named is off |
+| `MODE 1 +mk` | sets all properties of port 1; what is not named is off |
 | `P N 2 5` | port 5 gets number 2 |
 | `P I 30` | minutes until idle users are disconnected, as `SET TIMEOUT` |
 | `P T 25 1` | TX delay of port 1, in 10 ms |
@@ -50,7 +50,7 @@ here and need no confirmation.
 | `READ I` | prints a text or list |
 | `WRITE I` | replaces a text or list |
 | `KILL 12` | ends a connection, number from `USERS` |
-| `RESET 2 DB0ABC` | sets up the link to the neighbour anew |
+| `RESET 2 DB0ABC` | restarts the link to the neighbour |
 | `COMMIT` | keeps changes on trial (up to 4.0.4073 `OK`) |
 
 After the login, `H` lists these commands too.
@@ -62,7 +62,10 @@ only for PaxNet.
 On channels with the property [access only](page:paxnet-ports#access) only `+` and `-` apply.
 :::
 
-After `P T` the port restarts after 20 seconds; its connections end.
+After `P T` the port restarts; its connections end.
+
+A port you are connected through restarts or goes only 10 seconds after the answer, so that it still reaches you, any other at once (up to
+4.0.4074 every port that works after 20 seconds). If you come over NET/ROM, every port that works waits.
 
 ::: since 4.0.4060
 | Command | Effect |
@@ -84,19 +87,19 @@ not keep up, lines are left out: `*** 12 frames lost`.
 | `STAT R` | resets the counters of `STAT` and `PARMS`; `STAT` then shows since when they have been running |
 | `P P 63 1` | persistence of port 1, 0 to 255 |
 | `P W 10 1` | slot time of port 1, in 10 ms |
-| `RESET 2` | closes port 2 and opens it anew, for example when the TNC hangs |
+| `RESET 2` | closes and reopens port 2, for example when the TNC hangs |
 | `MODE` | also shows persistence, slot time and state: `ok`, `starting`, `down` with the time since the failure, or the time until the restart |
 
 `CAL` is available for 6PACK, SRP, PR430 and the soundmodem, which sends `Mark` and `Space` in turn, see
 [Calibrating](page:devices#calibrate). Connections on the port rest meanwhile, your own included.
 
-What is said of `P T` applies to `P P` and `P W` too. With `RESET 2` as well, a port that works restarts only after 20 seconds; one that is
-down at once. If the port is your only way to the node, a restart that fails shuts you out.
+What is said of `P T` applies to `P P` and `P W` too. `RESET 2` ends the connections of the port as well. If the port is your only way to
+the node, a restart that fails shuts you out.
 :::
 
 ::: since 4.0.4074
-`P T`, `P P` and `P W` take effect at once and without a restart; the connections are kept. Only an AATiS modem and a TNC with IPKISS start
-anew after 20 seconds.
+`P T`, `P P` and `P W` take effect at once and without a restart; the connections are kept. Only an AATiS modem and a TNC with IPKISS
+restart.
 
 | Command | Effect |
 |---|---|
@@ -120,9 +123,9 @@ anew after 20 seconds.
 | `DIREWOLF`, `AGWPE` | `D`: TCP port, `K`: radio channel |
 
 The options and the name may be left out; the UDP ports are then 10093 with AXUDP and 93 with IPKISS. If the number is taken, the port gets
-the new values and keeps those not named, its number and its neighbours. A new port works at once. One that is running restarts after 20
-seconds, or ends then; its connections end. Over the air both commands are [on trial](page:paxnet-sysop#trial) first. After `DETACH` the
-neighbours stay entered for the number; `L -` removes them.
+the new values and keeps those not named, its number and its neighbours. A new port works at once. One that is running restarts or goes; its
+connections end. Over the air both commands are [on trial](page:paxnet-sysop#trial) first. After `DETACH` the neighbours stay entered for
+the number; `L -` removes them.
 
 On Linux the service needs [rights](page:paxnet-headless#rights) for AXIP and IPKISS, which are only given at the computer. Set them up before
 the first `ATTACH`: without them the port is entered but does not work, and `MODE` shows `down`.
@@ -160,7 +163,7 @@ What could shut the sysop out is first valid for 10 minutes when changed over th
 
 ```
 =>l 1 db0def >
-*** ok, on trial for 10 min: connect anew and enter SYSOP and COMMIT to keep it
+*** ok, on trial for 10 min: reconnect and enter SYSOP and COMMIT to keep it
 ```
 
 1. Disconnect and connect to the node again.
@@ -176,7 +179,8 @@ effect at once.
 | `PENDING` | shows the changes on trial as lines to type, with the callsign of the sysop, and the time left |
 | `ROLLBACK` | restores the previous state at once, without a new connection |
 
-If a port has to start anew or go for `ROLLBACK`, this happens after 20 s; until then PaxNet takes no changes on trial.
+If the port you are connected through has to restart or go for `ROLLBACK`, this happens after 10 s; until then PaxNet takes no changes on
+trial.
 :::
 
 ## Log {#log}

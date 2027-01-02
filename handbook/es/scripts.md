@@ -142,7 +142,7 @@ Allí el acceso se puede revocar por separado en cualquier momento.
 `which port?`
 :   Hay varios dispositivos listos. Indica `port`.
 
-`the text of the channel has begun anew`
+`the text of the channel has started over`
 :   Se ha borrado el texto del canal. Lee sin `after`.
 
 El agente no muestra herramientas

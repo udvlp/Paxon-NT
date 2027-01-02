@@ -141,7 +141,7 @@ The access can be revoked there on its own at any time.
 `which port?`
 :   Several devices are ready. Give `port`.
 
-`the text of the channel has begun anew`
+`the text of the channel has started over`
 :   The text of the channel has been cleared. Read without `after`.
 
 The agent shows no tools

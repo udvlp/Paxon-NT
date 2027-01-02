@@ -87,7 +87,7 @@ Each `[[devices]]` is a port, and PaxNet is a device too, `type = "node"`. What 
   spaces between them. The TNC must name this computer as its destination, and port 93 must be open
   in the firewall (`sudo ufw allow 93/udp`).
 
-* **Comments are lost.** The core writes the file anew when it ends or a window or a sysop changes
+* **Comments are lost.** The core rewrites the file when it ends or a window or a sysop changes
   something. Keep a copy with your comments elsewhere.
 
 ## 3. Check them
@@ -154,11 +154,11 @@ sudo paxon-core --edit
 
 opens a copy of the file in your editor (`editor`, `nano`, or the one `EDITOR` names) and looks it
 over as `--check` does. Only when nothing is wrong, or you say so, it takes the place of the file and
-the service starts anew with it. `sudo paxon-core --setup-paxnet` asks the questions of step 2 again.
+the service restarts with it. `sudo paxon-core --setup-paxnet` asks the questions of step 2 again.
 
 A script writes the file itself, checks it and restarts the service:
 `sudo paxon-core --check --system && sudo systemctl restart paxon-core`. Always check first: at the
-restart the core writes the file anew, and a mistyped key is gone then.
+restart the core rewrites the file, and a mistyped key is gone then.
 
 PaxNet keeps its connections over a restart of up to 15 minutes.
 
@@ -328,7 +328,7 @@ again. It stands beside the devices, not in one:
 | `destination` | destination and digipeaters; default `"BEACON"` |
 | `minutes` | how often, 1 to 1440; default 30 |
 | `active` | `false`: switched off |
-| `restart` | `false`: it is switched off when the core starts anew |
+| `restart` | `false`: it is switched off when the core restarts |
 
 What is no variable in the text stays as it is:
 

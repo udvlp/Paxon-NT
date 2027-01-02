@@ -62,7 +62,10 @@ alleen voor PaxNet.
 Op kanalen met de eigenschap [alleen toegang](page:paxnet-ports#access) gelden alleen `+` en `-`.
 :::
 
-Na `P T` start de poort na 20 seconden opnieuw; zijn verbindingen eindigen daarbij.
+Na `P T` start de poort opnieuw; zijn verbindingen eindigen daarbij.
+
+Een poort waarover je verbonden bent, start pas 10 seconden na het antwoord opnieuw of verdwijnt dan pas, zodat het je nog bereikt; elke
+andere meteen (tot en met 4.0.4074 elke werkende poort na 20 seconden). Kom je via NET/ROM, dan wacht elke werkende poort.
 
 ::: since 4.0.4060
 | Commando | Werking |
@@ -90,13 +93,13 @@ NET/ROM-nodes niet. Houdt de link het niet bij, dan vervallen er regels: `*** 12
 `CAL` is beschikbaar bij 6PACK, SRP, PR430 en de soundmodem, die afwisselend `Mark` en `Space` uitzendt, zie
 [Kalibreren](page:devices#calibrate). Verbindingen op de poort rusten intussen, ook die van jezelf.
 
-Wat voor `P T` geldt, geldt ook voor `P P` en `P W`. Ook bij `RESET 2` start een poort die werkt pas na 20 seconden opnieuw; een uitgevallen
-poort meteen. Is die poort je enige weg naar de node, dan sluit een mislukte herstart je buiten.
+Wat voor `P T` geldt, geldt ook voor `P P` en `P W`. Ook `RESET 2` beëindigt de verbindingen van de poort. Is die poort je enige weg naar de
+node, dan sluit een mislukte herstart je buiten.
 :::
 
 ::: since 4.0.4074
-`P T`, `P P` en `P W` werken meteen en zonder herstart; de verbindingen blijven behouden. Alleen een AATiS-modem en een TNC met IPKISS starten
-na 20 seconden opnieuw.
+`P T`, `P P` en `P W` werken meteen en zonder herstart; de verbindingen blijven behouden. Alleen een AATiS-modem en een TNC met IPKISS
+starten opnieuw.
 
 | Commando | Werking |
 |---|---|
@@ -120,9 +123,9 @@ na 20 seconden opnieuw.
 | `DIREWOLF`, `AGWPE` | `D`: TCP-poort, `K`: radiokanaal |
 
 De opties en de naam mogen ontbreken; de UDP-poorten zijn dan 10093 bij AXUDP en 93 bij IPKISS. Is het nummer al bezet, dan krijgt de poort
-de nieuwe waarden en behoudt hij de niet genoemde, zijn nummer en zijn buren. Een nieuwe poort werkt meteen. Een werkende poort start na 20
-seconden opnieuw of stopt dan; zijn verbindingen eindigen daarbij. Via de radio gelden beide commando’s eerst [op
-proef](page:paxnet-sysop#trial). Na `DETACH` blijven de buren voor het nummer ingevoerd; `L -` verwijdert ze.
+de nieuwe waarden en behoudt hij de niet genoemde, zijn nummer en zijn buren. Een nieuwe poort werkt meteen. Een werkende poort start
+opnieuw of verdwijnt; zijn verbindingen eindigen daarbij. Via de radio gelden beide commando’s eerst [op proef](page:paxnet-sysop#trial). Na
+`DETACH` blijven de buren voor het nummer ingevoerd; `L -` verwijdert ze.
 
 Onder Linux heeft de service voor AXIP en IPKISS [rechten](page:paxnet-headless#rights) nodig, die alleen op de computer worden toegekend.
 Stel ze in vóór de eerste `ATTACH`: zonder die rechten is de poort wel ingevoerd, maar werkt hij niet, en toont `MODE` `down`.
@@ -160,7 +163,7 @@ Wat de sysop zou kunnen buitensluiten, geldt via de radio eerst 10 minuten:
 
 ```
 =>l 1 db0def >
-*** ok, on trial for 10 min: connect anew and enter SYSOP and COMMIT to keep it
+*** ok, on trial for 10 min: reconnect and enter SYSOP and COMMIT to keep it
 ```
 
 1. Verbreek de verbinding en connect de node opnieuw.
@@ -175,7 +178,8 @@ Zonder `COMMIT` herstelt PaxNet na afloop de oude toestand. Meteen gelden `SET T
 | `PENDING` | toont de wijzigingen op proef als regels om in te typen, met de roepnaam van de sysop, en de resterende tijd |
 | `ROLLBACK` | herstelt meteen de oude toestand, ook zonder nieuwe verbinding |
 
-Moet voor `ROLLBACK` een poort opnieuw starten of verdwijnen, dan gebeurt dat na 20 s; tot dan neemt PaxNet geen wijzigingen op proef aan.
+Moet voor `ROLLBACK` de poort waarover je verbonden bent opnieuw starten of verdwijnen, dan gebeurt dat na 10 s; tot dan neemt PaxNet geen
+wijzigingen op proef aan.
 :::
 
 ## Logbestand {#log}

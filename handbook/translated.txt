@@ -43,7 +43,7 @@ es/paxnet-operation 93061573f2340b43
 es/paxnet-overview 41ed73874f779c58
 es/paxnet-ports 4f25083d5c2beaac
 es/paxnet-setup 87ce8a6c5e53edfc
-es/paxnet-sysop 572f2a3117719486
+es/paxnet-sysop 2bec3fc3566362f7
 es/paxnet-visitor b9e106e02b66af85
 es/pgp 78e2880e051e2c43
 es/pr430 0e72a9cb665a7e7f
@@ -53,7 +53,7 @@ es/reference 4e605ad2c258a600
 es/relay 3bd5e8d12ffdbfdf
 es/remote-commands 0e4532ce72546a02
 es/remote-overview fb5c854a7b65f6b1
-es/scripts 767de167a2adf017
+es/scripts c417183e193f1ec0
 es/send-files 2efe029968be03f9
 es/server f7928d16837e2db3
 es/seven-plus b08c6ecab9426937
@@ -112,7 +112,7 @@ fr/paxnet-operation 93061573f2340b43
 fr/paxnet-overview 41ed73874f779c58
 fr/paxnet-ports 4f25083d5c2beaac
 fr/paxnet-setup 87ce8a6c5e53edfc
-fr/paxnet-sysop 572f2a3117719486
+fr/paxnet-sysop 2bec3fc3566362f7
 fr/paxnet-visitor b9e106e02b66af85
 fr/pgp 78e2880e051e2c43
 fr/pr430 0e72a9cb665a7e7f
@@ -122,7 +122,7 @@ fr/reference 4e605ad2c258a600
 fr/relay 3bd5e8d12ffdbfdf
 fr/remote-commands 0e4532ce72546a02
 fr/remote-overview fb5c854a7b65f6b1
-fr/scripts 767de167a2adf017
+fr/scripts c417183e193f1ec0
 fr/send-files 2efe029968be03f9
 fr/server f7928d16837e2db3
 fr/seven-plus b08c6ecab9426937
@@ -181,7 +181,7 @@ it/paxnet-operation 93061573f2340b43
 it/paxnet-overview 41ed73874f779c58
 it/paxnet-ports 4f25083d5c2beaac
 it/paxnet-setup 87ce8a6c5e53edfc
-it/paxnet-sysop 572f2a3117719486
+it/paxnet-sysop 2bec3fc3566362f7
 it/paxnet-visitor b9e106e02b66af85
 it/pgp 78e2880e051e2c43
 it/pr430 0e72a9cb665a7e7f
@@ -191,7 +191,7 @@ it/reference 4e605ad2c258a600
 it/relay 3bd5e8d12ffdbfdf
 it/remote-commands 0e4532ce72546a02
 it/remote-overview fb5c854a7b65f6b1
-it/scripts 767de167a2adf017
+it/scripts c417183e193f1ec0
 it/send-files 2efe029968be03f9
 it/server f7928d16837e2db3
 it/seven-plus b08c6ecab9426937
@@ -250,7 +250,7 @@ nl/paxnet-operation 93061573f2340b43
 nl/paxnet-overview 41ed73874f779c58
 nl/paxnet-ports 4f25083d5c2beaac
 nl/paxnet-setup 87ce8a6c5e53edfc
-nl/paxnet-sysop 572f2a3117719486
+nl/paxnet-sysop 2bec3fc3566362f7
 nl/paxnet-visitor b9e106e02b66af85
 nl/pgp 78e2880e051e2c43
 nl/pr430 0e72a9cb665a7e7f
@@ -260,7 +260,7 @@ nl/reference 4e605ad2c258a600
 nl/relay 3bd5e8d12ffdbfdf
 nl/remote-commands 0e4532ce72546a02
 nl/remote-overview fb5c854a7b65f6b1
-nl/scripts 767de167a2adf017
+nl/scripts c417183e193f1ec0
 nl/send-files 2efe029968be03f9
 nl/server f7928d16837e2db3
 nl/seven-plus b08c6ecab9426937
@@ -319,7 +319,7 @@ pt/paxnet-operation 93061573f2340b43
 pt/paxnet-overview 41ed73874f779c58
 pt/paxnet-ports 4f25083d5c2beaac
 pt/paxnet-setup 87ce8a6c5e53edfc
-pt/paxnet-sysop 572f2a3117719486
+pt/paxnet-sysop 2bec3fc3566362f7
 pt/paxnet-visitor b9e106e02b66af85
 pt/pgp 78e2880e051e2c43
 pt/pr430 0e72a9cb665a7e7f
@@ -329,7 +329,7 @@ pt/reference 4e605ad2c258a600
 pt/relay 3bd5e8d12ffdbfdf
 pt/remote-commands 0e4532ce72546a02
 pt/remote-overview fb5c854a7b65f6b1
-pt/scripts 767de167a2adf017
+pt/scripts c417183e193f1ec0
 pt/send-files 2efe029968be03f9
 pt/server f7928d16837e2db3
 pt/seven-plus b08c6ecab9426937
