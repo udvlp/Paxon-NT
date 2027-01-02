@@ -16,7 +16,7 @@ if [ -f /etc/apt/sources.list.d/ubuntu.sources ] &&
     sudo sed -i '/^Types: deb/a Architectures: amd64 i386' /etc/apt/sources.list.d/ubuntu.sources
 fi
 if [ -f /etc/apt/sources.list ]; then
-    sudo sed -i -E 's/^deb (https?:)/deb [arch=amd64,i386] \1/' /etc/apt/sources.list
+    sudo sed -i -E 's/^deb ([^[])/deb [arch=amd64,i386] \1/' /etc/apt/sources.list
 fi
 ports=http://ports.ubuntu.com/ubuntu-ports
 {
