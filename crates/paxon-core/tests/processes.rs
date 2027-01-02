@@ -537,6 +537,23 @@ fn the_sysop_of_a_node_changes_its_settings_from_afar() {
     assert_eq!(kept().alias, "");
 }
 
+/// Asks the prompt on channel 1 for the ports until the answer is as it has to be: a port comes
+/// into the list once it is open, which the prompt does not wait for.
+fn parms_once(w: &mut Client, fits: impl Fn(&str) -> bool) -> String {
+    let begun = Instant::now();
+    loop {
+        w.log.clear();
+        w.send(Command::SendText { channel: ch(1), text: "p\n".into() });
+        w.wait_text(1, "=>");
+        let answer = w.received(1);
+        if fits(&answer) {
+            return answer;
+        }
+        assert!(begun.elapsed() < Duration::from_secs(20), "{answer}");
+        thread::sleep(Duration::from_millis(50));
+    }
+}
+
 /// PaxNet's own operator attaches an AXUDP port at the prompt and takes it away again.
 #[test]
 fn a_port_attached_goes_into_the_settings() {
@@ -580,11 +597,11 @@ fn a_port_attached_goes_into_the_settings() {
     let config::DeviceKind::Axudp(a) = &all[3].kind else { panic!("{all:?}") };
     let ports = (a.local_port, a.remote_port);
     assert_eq!((a.name.as_str(), ports), ("Berg", (local.into(), remote.into())));
-    let parms = say(&mut w, "p\n".into(), "\n  16 Berg ");
+    let parms = parms_once(&mut w, |a| a.contains("\n  16 Berg "));
     assert!(parms.contains("\n   0 "), "{parms}");
     say(&mut w, "detach 16\n".into(), "*** ok");
     assert_eq!(devices(&mut w, 3).len(), 3);
-    assert!(!say(&mut w, "p\n".into(), "=>").contains("  16 "));
+    parms_once(&mut w, |a| a.contains("\n   0 ") && !a.contains("  16 "));
 }
 
 /// A device gets another name while it runs, which does not start it anew: the node goes on
@@ -623,19 +640,7 @@ fn the_node_knows_a_device_by_its_new_name() {
         settings: c.settings_toml().unwrap(),
         base: Some(config::revision(&before)),
     });
-    // (the answers of the prompt may come before the core has been told)
-    let begun = Instant::now();
-    loop {
-        w.log.clear();
-        w.send(Command::SendText { channel: ch(1), text: "p\n".into() });
-        w.wait_text(1, "=>");
-        let answer = w.received(1);
-        if answer.contains("\n   7 Berg ") {
-            break;
-        }
-        assert!(begun.elapsed() < Duration::from_secs(5), "{answer}");
-        thread::sleep(Duration::from_millis(50));
-    }
+    parms_once(&mut w, |a| a.contains("\n   7 Berg "));
 }
 
 /// Two nodes that are FlexNet neighbours over AXUDP: a visitor of the one goes on to the other
