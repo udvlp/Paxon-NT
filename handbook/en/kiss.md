@@ -18,7 +18,7 @@ Paxon notices whether it answers.
 | SCS PTC-II, Tracker and DR-7800 | switched over with `@K` |
 | NinoTNC N9600A | always in KISS mode, 57600 baud over USB |
 | Mobilinkd TNC3 and TNC4 | always in KISS mode, over USB |
-| Kenwood TH-D72, TH-D74, TH-D75, TM-D710 | built-in TNC, see [Kenwood](page:kiss#kenwood) |
+| Kenwood TH-D72, TH-D74, TH-D75, TM-D710, TS-2000 | built-in TNC, see [Kenwood](page:kiss#kenwood) |
 
 This information is based on the manufacturers' documents; not every device has been tried with Paxon NT.
 
@@ -56,6 +56,19 @@ TH-D72, TH-D74, TH-D75 and TM-D710 have a built-in TNC that appears as a serial 
 
 The frequency is set on the radio, on the data band. The templates were made from the Kenwood manuals and have not been tried with the
 radios yet; feedback is welcome.
+
+::: since 4.0.4074
+There is a template for the built-in TNC of the TS-2000 as well. The data band and the TNC itself are set on the radio:
+
+| Menu | Setting |
+|---|---|
+| 46 | data band: MAIN or SUB |
+| 47 | air rate: 1200 or 9600, as in the template |
+| 55 | ON switches the TNC on, the display shows »PKT« |
+| 56 | baud rate of the COM connector, as **Baud rate** in Paxon |
+
+While menu 55 is ON, no other program can control the radio over the COM connector.
+:::
 
 ## Settings {#settings}
 

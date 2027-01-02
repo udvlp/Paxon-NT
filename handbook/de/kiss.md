@@ -18,7 +18,7 @@ Paxon erkennt, ob er antwortet.
 | SCS PTC-II, Tracker und DR-7800 | Umschaltung mit `@K` |
 | NinoTNC N9600A | immer im KISS-Modus, 57600 Baud über USB |
 | Mobilinkd TNC3 und TNC4 | immer im KISS-Modus, über USB |
-| Kenwood TH-D72, TH-D74, TH-D75, TM-D710 | eingebauter TNC, siehe [Kenwood](page:kiss#kenwood) |
+| Kenwood TH-D72, TH-D74, TH-D75, TM-D710, TS-2000 | eingebauter TNC, siehe [Kenwood](page:kiss#kenwood) |
 
 Die Angaben beruhen auf den Unterlagen der Hersteller; nicht jedes Gerät ist mit Paxon NT erprobt.
 
@@ -56,6 +56,19 @@ TH-D72, TH-D74, TH-D75 und TM-D710 haben einen eingebauten TNC, der als serielle
 
 Die Frequenz stellst du am Funkgerät auf dem Datenband ein. Die Vorlagen sind nach den Handbüchern von Kenwood erstellt und noch
 nicht an den Geräten erprobt; Rückmeldungen sind willkommen.
+
+::: since 4.0.4074
+Auch für den eingebauten TNC des TS-2000 gibt es eine Vorlage. Das Datenband und der TNC selbst werden am Funkgerät eingestellt:
+
+| Menü | Einstellung |
+|---|---|
+| 46 | Datenband: MAIN oder SUB |
+| 47 | Funkrate: 1200 oder 9600, wie in der Vorlage |
+| 55 | ON schaltet den TNC ein, das Display zeigt »PKT« |
+| 56 | Baudrate der Buchse COM, wie **Baudrate** in Paxon |
+
+Solange Menü 55 auf ON steht, kann kein anderes Programm das Funkgerät über die Buchse COM steuern.
+:::
 
 ## Einstellungen {#settings}
 

@@ -2320,8 +2320,13 @@ fn checksum_names() -> [&'static str; 3] {
 }
 
 /// The TNCs whose lines for the way into KISS the dialog knows ([`kiss_template`]).
-const KISS_TEMPLATES: [&str; 4] =
-    ["TNC2 (TAPR)", "TNC2 (TheFirmware)", "Kenwood TH-D72, TM-D710", "Kenwood TH-D74, TH-D75"];
+const KISS_TEMPLATES: [&str; 5] = [
+    "TNC2 (TAPR)",
+    "TNC2 (TheFirmware)",
+    "Kenwood TH-D72, TM-D710",
+    "Kenwood TH-D74, TH-D75",
+    "Kenwood TS-2000",
+];
 
 /// The TNCs whose lines for the way to SRP the dialog knows. After "@K" the modems of SCS are in
 /// KISS and find SRP themselves (their manual); a TNC with TRKISS needs no lines.
@@ -2330,8 +2335,14 @@ const SRP_TEMPLATES: [&str; 1] = ["SCS PTC-IIpro, DR-7800"];
 /// The rates on the air the templates of the radios offer.
 const KISS_AIR_RATES: [&str; 2] = ["1200", "9600"];
 
-/// Whether the template sets the data band and the rate on the air (a radio with a TNC).
-fn template_has_radio(template: usize) -> bool {
+/// Whether the template sets the data band: a radio with a TNC, but for the TS-2000, which has
+/// it in its menu.
+fn template_has_band(template: usize) -> bool {
+    matches!(template, 2 | 3)
+}
+
+/// Whether the template sets the rate on the air (a radio with a TNC).
+fn template_has_rate(template: usize) -> bool {
     template >= 2
 }
 
@@ -2339,6 +2350,7 @@ fn template_has_radio(template: usize) -> bool {
 /// and with 9600 bit/s on the air if `fast`; from the manuals of the makers. An empty line is
 /// a pause.
 fn kiss_template(template: usize, band: usize, fast: bool) -> Vec<String> {
+    let rate = format!("HB {}", if fast { 9600 } else { 1200 });
     let lines: Vec<String> = match template {
         0 => vec!["KISS ON".into(), "RESTART".into()],
         1 => vec!["^$1B@K".into()],
@@ -2347,10 +2359,12 @@ fn kiss_template(template: usize, band: usize, fast: bool) -> Vec<String> {
             format!("TN 2,{band}"),
             String::new(),
             String::new(),
-            format!("HB {}", if fast { 9600 } else { 1200 }),
+            rate,
             "KISS ON".into(),
             "RESTART".into(),
         ],
+        // its TNC is switched on in the menu of the radio; XON and XOFF are data in KISS
+        4 => vec!["XFLOW OFF".into(), rate, "KISS ON".into(), "RESTART".into()],
         // into KISS at once; then the rate with the KISS command SetHardware
         _ => vec![
             format!("TN 2,{band}"),
@@ -2362,9 +2376,16 @@ fn kiss_template(template: usize, band: usize, fast: bool) -> Vec<String> {
 
 /// The template chosen in the TNC dialog has changed: band and rate are for radios only.
 pub fn kiss_template_changed(dialog: &mut Control) {
-    let radio = selected(dialog, tnc::TEMPLATE).is_some_and(template_has_radio);
-    for name in [tnc::DATA_BAND_LABEL, tnc::DATA_BAND, tnc::AIR_RATE_LABEL, tnc::AIR_RATE] {
-        set_enabled(dialog, name, radio);
+    let template = selected(dialog, tnc::TEMPLATE);
+    let (band, rate) =
+        (template.is_some_and(template_has_band), template.is_some_and(template_has_rate));
+    for (name, on) in [
+        (tnc::DATA_BAND_LABEL, band),
+        (tnc::DATA_BAND, band),
+        (tnc::AIR_RATE_LABEL, rate),
+        (tnc::AIR_RATE, rate),
+    ] {
+        set_enabled(dialog, name, on);
     }
 }
 

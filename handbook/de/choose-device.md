@@ -27,7 +27,7 @@ Der Dialog beschreibt zu jeder Geräteart, für welche Hardware oder Programme s
 | Transceiver mit USB-Soundkarte oder Soundkarten-Interface | `Soundmodem`, siehe [Soundmodem](page:soundmodem) |
 | TNC mit 6PACK, einzeln oder im Ring | `6PACK`, siehe [6PACK](page:sixpack) |
 | TNC2, TNC3, NinoTNC, Mobilinkd und andere TNCs mit KISS | `KISS seriell`, siehe [KISS-TNC](page:kiss) |
-| Kenwood TH-D72, TH-D74, TH-D75, TM-D710 | `KISS seriell`, siehe [Kenwood](page:kiss#kenwood) |
+| Kenwood TH-D72, TH-D74, TH-D75, TM-D710, TS-2000 | `KISS seriell`, siehe [Kenwood](page:kiss#kenwood) |
 | Digipeater über Internet oder HAMNET | `AXUDP`, siehe [AXUDP](page:axudp) |
 | Benutzer von beliebigen Adressen, am eigenen Digipeater | `AXUDP-Userzugang`, siehe [AXUDP-Userzugang](page:axudp-users) |
 | TNC2 oder TNC3 mit WA8DED-Hostmode | `Hostmode`, siehe [Hostmode-TNC](page:hostmode) |

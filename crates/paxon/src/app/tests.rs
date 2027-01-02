@@ -1503,6 +1503,7 @@ fn kiss_templates_in_the_dialog() {
         (1, 0, 0, &["^$1B@K"][..]),
         (2, 0, 0, &["TN 2,0", "", "", "HB 1200", "KISS ON", "RESTART"][..]),
         (3, 1, 1, &["TN 2,1", "^$C0^$06^$26^$C0"][..]),
+        (4, 0, 1, &["XFLOW OFF", "HB 9600", "KISS ON", "RESTART"][..]),
     ] {
         select_device(&mut dialog, 0);
         let mut props = shown(click(&mut d, &mut dialog, dev::PROPERTIES, &fonts));
@@ -1513,7 +1514,8 @@ fn kiss_templates_in_the_dialog() {
             crate::controls::set_selected(&mut props, name, Some(i));
         }
         d.modal_event(&mut props, &Event::Change(tnc_id::TEMPLATE.into()));
-        assert_eq!(props.find(tnc_id::DATA_BAND).unwrap().enabled, template >= 2);
+        assert_eq!(props.find(tnc_id::DATA_BAND).unwrap().enabled, [2, 3].contains(&template));
+        assert_eq!(props.find(tnc_id::AIR_RATE).unwrap().enabled, template >= 2);
         d.modal_event(&mut props, &Event::Click(tnc_id::FILL_IN.into()));
         if let Some(out) = std::env::var_os("PAXON_TEST_PNG") {
             if let Some(Kind::Tabs(t)) = props.find_mut(tnc_id::PAGES).map(|c| &mut c.kind) {
