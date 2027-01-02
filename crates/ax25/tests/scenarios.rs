@@ -1150,6 +1150,36 @@ fn sabm_to_link_call_that_is_not_own() {
     assert_eq!(s.b.requests, 1);
 }
 
+/// Other parameters apply to a link that is up: the window, T3 (also where it was off) and the
+/// tries. What the other station takes at most still limits the window.
+#[test]
+fn a_link_takes_other_parameters_over() {
+    let quiet = Params { max_frame: 1, t3: 0, ..test_params() };
+    let mut s = Sim::new(0, 0, quiet);
+    s.a.connect(CALL_B);
+    s.run_until(1_000);
+    assert_eq!(s.a.info().unwrap().max_frame, 1);
+    assert_eq!(s.a.engine.next_timeout(), None);
+
+    s.a.engine.set_params(Params { max_frame: 5, t3: 20_000, ..quiet });
+    assert_eq!(s.a.info().unwrap().max_frame, 5);
+    assert_eq!(s.a.engine.next_timeout(), Some(20_000));
+    let sent = s.a.sent;
+    s.run_until(s.now + 21_000);
+    assert!(s.a.sent > sent, "T3 asks");
+    s.a.send(&make_data(3_000, 1));
+    s.run_until(s.now + 20_000);
+    assert!(s.b.received == make_data(3_000, 1));
+
+    // one try is enough from now on
+    s.a.engine.set_params(Params { n2: 1, min_outage: 0, ..quiet });
+    assert_eq!(s.a.info().unwrap().max_frame, 1);
+    s.loss_ab = 100;
+    s.a.send(b"lost");
+    s.run_until(s.now + 5_000);
+    assert_eq!(s.a.reason, Some(Reason::LinkFailure));
+}
+
 #[test]
 fn timers_and_next_timeout() {
     let mut e = new_engine(CALL_A, test_params());

@@ -360,8 +360,8 @@ P N number port              another number for a port, 0 to 99\r\
 P T txdelay port             TX delay in 10 ms, 0 to 255\r\
 P P persistence port         0 to 255, 63 sends in every fourth free slot\r\
 P W slottime port            in 10 ms, 0 to 255\r\
-\x20                            A KISS, 6PACK or SRP TNC takes these three at\r\
-\x20                            once, other ports start anew 20 seconds later.\r\
+\x20                            TNCs and soundmodems take these three at once;\r\
+\x20                            AATiS and IPKISS start anew 20 seconds later.\r\
 P I minutes                  as SET TIMEOUT\r"
             }
             Command::Users => "No is the number for KILL.\r",

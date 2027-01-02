@@ -45,9 +45,30 @@ impl Engine {
         }
     }
 
-    /// Sets the parameters (clamped to valid values); links take them over when they start.
+    /// Sets the parameters (clamped to valid values). Links that are up take over what differs
+    /// from before: the window, the tries and T3 at once, the others with the next frame they
+    /// matter for. T1 goes on following the round trip, and the version is for new links.
     pub fn set_params(&mut self, params: Params) {
-        self.core.params = params.clamped();
+        let old = std::mem::replace(&mut self.core.params, params.clamped());
+        let c = &self.core;
+        let new = &c.params;
+        let window = |p: &Params| (p.max_frame, p.max_frame_ext, p.window);
+        for l in &mut self.links {
+            if window(&old) != window(new) {
+                l.k = match new.window {
+                    Window::Fixed => c.k_max(l),
+                    _ => l.k.min(c.k_max(l)),
+                };
+            }
+            if old.n2 != new.n2 {
+                l.n2 = new.n2;
+            }
+            // (a DAMA master asks its users itself)
+            let idle = l.state >= State::InfoTransfer && !l.t1.is_running() && c.master.is_none();
+            if old.t3 != new.t3 && (l.t3.is_running() || idle) {
+                c.set_t3(l);
+            }
+        }
     }
 
     pub fn params(&self) -> &Params {

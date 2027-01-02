@@ -143,7 +143,10 @@ export type Command =
 	 * closed in the background, before the next port is opened.
 	 */
 	| { t: 'RemovePort'; port: PortId }
-	/** New links of the port use these parameters; existing ones keep theirs. */
+	/**
+	 * The links of the port use these parameters; those that are up take them over as well
+	 * (`ax25::Engine::set_params`), in a core before 4.0.4074 only T2, T3 and the like.
+	 */
 	| { t: 'SetParams'; port: PortId; params: Params }
 	/** Sets the number of connection channels; channels in use at the end stay. */
 	| { t: 'SetChannels'; channels: number }
@@ -727,7 +730,7 @@ export interface RadioSetting {
 	power?: number;
 }
 
-/** The channel access of a TNC, as far as it takes another one while it runs. */
+/** The channel access of a TNC or soundmodem, as far as it takes another one while it runs. */
 export interface ChannelAccess {
 	/** 10 ms */
 	tx_delay?: number;
@@ -739,6 +742,10 @@ export interface ChannelAccess {
 	full_duplex?: boolean;
 	/** The TNC is told these values (KISS); otherwise it keeps its own. */
 	send_params?: boolean;
+	/** The transmit level of a soundmodem in percent of full scale. */
+	level?: number;
+	/** dB by which the soundmodem sends 2200 Hz louder than 1200 Hz at 1200 baud. */
+	emphasis?: number;
 }
 
 /** A beacon (`Command::Beacon`): a text sent as UI frame. */

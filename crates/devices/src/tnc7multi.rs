@@ -33,7 +33,7 @@ use crate::kiss::{Deframer, FEND, escape};
 use crate::queue::{Queue, expired_note};
 use crate::sixpack::Rng;
 use crate::tnc::{Output, Protocol, TncParams};
-use crate::{Detail, DeviceStatus};
+use crate::{ChannelAccess, Detail, DeviceStatus};
 
 /// The speed of the serial port of a new device: that of the TNC on the USB from its firmware
 /// 1.22 on (before 115200; on RS232 38400).
@@ -412,6 +412,18 @@ impl Protocol for Tnc7multi {
         self.update_led(now, out);
     }
 
+    /// The TXDELAY goes with every frame; the settings that are still to go out have the rest.
+    fn set_access(&mut self, access: ChannelAccess, _out: &mut Output) {
+        self.params.set_access(access);
+        if self.setups < SETUPS {
+            self.commands.extend([
+                command(cmd::TX_DELAY, &tx_delay(&self.params).to_le_bytes()),
+                command(cmd::FULL_DUPLEX, &[self.params.full_duplex as u8]),
+                vec![FEND, FEND],
+            ]);
+        }
+    }
+
     fn set_dama(&mut self, on: bool, _out: &mut Output) {
         self.dama = on;
     }
@@ -664,6 +676,31 @@ mod tests {
             assert_eq!(out.write, encode(1, 150, &f));
             assert!(!p.waiting(t));
         }
+    }
+
+    /// The TNC is told at once, and a frame waits until it has been.
+    #[test]
+    fn another_channel_access_while_it_runs() {
+        let (mut p, mut t) = running(&params());
+        let access = ChannelAccess { tx_delay: 20, full_duplex: true, ..Default::default() };
+        let mut out = Output::default();
+        p.set_access(access, &mut out);
+        p.send(&[frame(0x13, "x")], t, &mut out);
+        let mut all = out.write;
+        for _ in 0..4 {
+            let mut out = Output::default();
+            let wait = p.service(t, &mut out);
+            all.extend(out.write);
+            t += wait.unwrap_or_default();
+        }
+        let want = [
+            command(cmd::TX_DELAY, &[200, 0]),
+            command(cmd::FULL_DUPLEX, &[1]),
+            vec![FEND, FEND],
+            encode(1, 200, &frame(0x13, "x")),
+        ]
+        .concat();
+        assert!(all.starts_with(&want), "{all:x?}");
     }
 
     #[test]

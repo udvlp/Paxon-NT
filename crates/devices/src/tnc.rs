@@ -256,10 +256,13 @@ impl TncParams {
 
     /// Takes another channel access ([`Device::set_access`]).
     pub fn set_access(&mut self, access: ChannelAccess) {
-        let ChannelAccess { tx_delay, persistence, slot_time, tx_tail, full_duplex, send_params } =
-            access;
+        let ChannelAccess { tx_delay, persistence, slot_time, tx_tail, .. } = access;
+        let ChannelAccess { full_duplex, send_params, level, emphasis, .. } = access;
         (self.tx_delay, self.persistence, self.slot_time) = (tx_delay, persistence, slot_time);
         (self.tx_tail, self.full_duplex, self.send_params) = (tx_tail, full_duplex, send_params);
+        if let Some(s) = &mut self.sound {
+            (s.level, s.emphasis) = (level, emphasis);
+        }
     }
 }
 

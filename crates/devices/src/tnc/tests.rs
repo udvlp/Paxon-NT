@@ -1362,6 +1362,7 @@ fn another_channel_access_outlasts_a_reopen() {
         tx_tail: 1,
         full_duplex: false,
         send_params: true,
+        ..Default::default()
     };
     t.device.set_access(access);
     let mut new = p.clone();

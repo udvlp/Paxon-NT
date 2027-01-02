@@ -672,7 +672,8 @@ pub enum Command {
     RemovePort {
         port: PortId,
     },
-    /// New links of the port use these parameters; existing ones keep theirs.
+    /// The links of the port use these parameters; those that are up take them over as well
+    /// ([`ax25::Engine::set_params`]), in a core before 4.0.4074 only T2, T3 and the like.
     SetParams {
         port: PortId,
         params: Params,

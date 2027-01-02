@@ -794,6 +794,7 @@ mod tests {
             tx_tail,
             full_duplex: false,
             send_params,
+            ..Default::default()
         };
         let sent = |k: &mut Kiss, a| {
             let mut out = Output::default();

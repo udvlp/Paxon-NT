@@ -1028,8 +1028,8 @@ impl DeviceKind {
         true
     }
 
-    /// The channel access of a TNC that takes another one while it runs; None: the others, which
-    /// have to be opened again for it.
+    /// The channel access of a TNC or soundmodem that takes another one while it runs; None: the
+    /// others, which have to be opened again for it.
     pub fn channel_access(&self) -> Option<ChannelAccess> {
         let byte = |v: u32| v.min(255) as u8;
         macro_rules! access {
@@ -1041,12 +1041,38 @@ impl DeviceKind {
                     tx_tail: byte($of.tx_tail),
                     full_duplex: $of.full_duplex,
                     send_params: $of.send_params,
+                    ..ChannelAccess::default()
                 })
             };
         }
         match self {
             DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) | DeviceKind::Srp(t) => access!(t),
             DeviceKind::Direwolf(d) => access!(d),
+            DeviceKind::Soundmodem(s) => Some(ChannelAccess {
+                tx_delay: byte(s.tx_delay),
+                persistence: byte(s.persistence),
+                slot_time: byte(s.slot_time),
+                tx_tail: byte(s.tx_tail),
+                full_duplex: s.full_duplex,
+                send_params: true,
+                level: byte(s.level.clamp(1, 100)),
+                emphasis: s.emphasis.clamp(-SOUNDMODEM_MAX_EMPHASIS, SOUNDMODEM_MAX_EMPHASIS) as i8,
+            }),
+            DeviceKind::Pr430(p) => Some(ChannelAccess {
+                tx_delay: byte(p.tx_delay),
+                persistence: byte(p.persistence),
+                slot_time: byte(p.slot_time),
+                send_params: true,
+                ..ChannelAccess::default()
+            }),
+            DeviceKind::Tnc7multi(t) => Some(ChannelAccess {
+                tx_delay: byte(t.tx_delay),
+                persistence: byte(t.persistence),
+                slot_time: byte(t.slot_time),
+                full_duplex: t.full_duplex,
+                send_params: true,
+                ..ChannelAccess::default()
+            }),
             _ => None,
         }
     }
@@ -1066,6 +1092,26 @@ impl DeviceKind {
         match self {
             DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) | DeviceKind::Srp(t) => set!(t),
             DeviceKind::Direwolf(d) => set!(d),
+            DeviceKind::Soundmodem(s) => {
+                s.tx_delay = access.tx_delay.into();
+                s.persistence = access.persistence.into();
+                s.slot_time = access.slot_time.into();
+                s.tx_tail = access.tx_tail.into();
+                s.full_duplex = access.full_duplex;
+                s.level = access.level.clamp(1, 100).into();
+                s.emphasis = access.emphasis.into();
+            }
+            DeviceKind::Pr430(p) => {
+                p.tx_delay = access.tx_delay.into();
+                p.persistence = access.persistence.into();
+                p.slot_time = access.slot_time.into();
+            }
+            DeviceKind::Tnc7multi(t) => {
+                t.tx_delay = access.tx_delay.into();
+                t.persistence = access.persistence.into();
+                t.slot_time = access.slot_time.into();
+                t.full_duplex = access.full_duplex;
+            }
             _ => return false,
         }
         true

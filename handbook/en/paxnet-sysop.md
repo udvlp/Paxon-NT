@@ -95,7 +95,8 @@ down at once. If the port is your only way to the node, a restart that fails shu
 :::
 
 ::: since 4.0.4074
-With KISS, 6PACK, SRP and Direwolf, `P T`, `P P` and `P W` take effect at once and without a restart; the connections are kept.
+`P T`, `P P` and `P W` take effect at once and without a restart; the connections are kept. Only an AATiS modem and a TNC with IPKISS start
+anew after 20 seconds.
 
 | Command | Effect |
 |---|---|

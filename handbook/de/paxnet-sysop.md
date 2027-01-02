@@ -95,7 +95,8 @@ ausgefallener sofort. Ist der Port dein einziger Weg zum Knoten, sperrt dich ein
 :::
 
 ::: since 4.0.4074
-Bei KISS, 6PACK, SRP und Direwolf wirken `P T`, `P P` und `P W` sofort und ohne Neustart; die Verbindungen bleiben erhalten.
+`P T`, `P P` und `P W` wirken sofort und ohne Neustart; die Verbindungen bleiben erhalten. Nur ein AATiS-Modem und ein TNC mit IPKISS starten
+nach 20 Sekunden neu.
 
 | Befehl | Wirkung |
 |---|---|

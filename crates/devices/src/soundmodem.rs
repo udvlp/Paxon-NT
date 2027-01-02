@@ -28,7 +28,7 @@ use crate::queue::{Queue, expired_note};
 use crate::sixpack::Rng;
 use crate::tnc::{Link, Output, Pending, Protocol, READ_TIMEOUT, SampleRates, TncParams};
 use crate::transmitter::{Health, Keyer, Transmitter};
-use crate::{HeardFrame, OpenError, SignalStats, TestSignal, Waterfall, sender};
+use crate::{ChannelAccess, HeardFrame, OpenError, SignalStats, TestSignal, Waterfall, sender};
 
 pub use soundcard::{input_devices, output_devices};
 
@@ -558,6 +558,25 @@ impl Protocol for Soundmodem {
         self.test = None;
     }
 
+    /// The next transmission has the new values, a test signal its level at once.
+    fn set_access(&mut self, access: ChannelAccess, _out: &mut Output) {
+        let was_full = self.params.full_duplex;
+        self.params.set_access(access);
+        let SoundParams { level, emphasis, .. } = sound(&self.params);
+        self.level = f32::from(level.clamp(1, 100)) / 100.0;
+        let Some(m) = &mut self.modulator else { return };
+        m.set_level(self.level);
+        m.set_emphasis(emphasis.into());
+        if let Some(t) = &mut self.test {
+            t.samples.set_level(self.level);
+        }
+        if was_full != access.full_duplex {
+            self.sent.end();
+            self.sent.spectrum =
+                (!access.full_duplex).then(|| Spectrum::new(self.mode, self.sent.rate));
+        }
+    }
+
     fn set_dama(&mut self, on: bool, _out: &mut Output) {
         self.dama = on;
     }
@@ -794,6 +813,49 @@ mod tests {
         }
         b.input(&[0; 9600], now, &mut got);
         assert_eq!(got.frames, frames);
+    }
+
+    /// Another level, TXDELAY and persistence while the modem runs: for the next transmission,
+    /// and the level also for a test signal that is on.
+    #[test]
+    fn another_channel_access_while_it_runs() {
+        let start = Instant::now();
+        let mut now = start;
+        let mut m = modem(false);
+        let access = |tx_delay, level| ChannelAccess {
+            tx_delay,
+            persistence: 255,
+            slot_time: 5,
+            tx_tail: 2,
+            send_params: true,
+            level,
+            ..Default::default()
+        };
+        let mut sent = |m: &mut Soundmodem, a: Option<ChannelAccess>| {
+            let mut out = Output::default();
+            if let Some(a) = a {
+                m.set_access(a, &mut out);
+            }
+            m.service(now, &mut out);
+            now += Duration::from_secs(1);
+            let samples = to_samples(&out.write, &mut None);
+            (samples.len(), samples.iter().fold(0.0f32, |p, x| p.max(x.abs())))
+        };
+        let close = |a: f32, b: f32| (a - b).abs() < 0.03;
+        let send = |m: &mut Soundmodem| {
+            m.send(&[frame("x")], start, &mut Output::default());
+        };
+        send(&mut m);
+        let (short, peak) = sent(&mut m, None);
+        assert!(close(peak, 0.5), "{peak}");
+        send(&mut m);
+        let (long, peak) = sent(&mut m, Some(access(60, 20)));
+        assert!(close(peak, 0.2), "{peak}");
+        // 500 ms more at 48000 Hz, in whole bytes
+        assert!((long - short).abs_diff(24000) < 400, "{short} {long}");
+        m.test_signal(TestSignal::Mark, 60, Instant::now());
+        assert!(close(sent(&mut m, None).1, 0.2));
+        assert!(close(sent(&mut m, Some(access(60, 80))).1, 0.8));
     }
 
     /// Robust Packet: a connection begins slow, and goes on with the speed that the other station

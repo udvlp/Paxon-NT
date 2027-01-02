@@ -13,8 +13,9 @@ Wahl der Geräteart steht unter [Geräteauswahl](page:choose-device).
 **Eigenschaften** öffnet die Einstellungen erneut. Ohne Häkchen bleibt ein Gerät eingetragen, ist aber abgeschaltet.
 
 ::: since 4.0.4074
-Bei KISS, 6PACK, SRP und Direwolf gelten TXDELAY, Persistenz, Slottime, TXTAIL und Vollduplex ab **Übernehmen**, bestehende Verbindungen
-bleiben erhalten.
+TXDELAY, Persistenz, Slottime, TXTAIL, Vollduplex und die Parameter der Seite **AX.25** gelten ab **Übernehmen**, bestehende Verbindungen
+bleiben erhalten. Beim Soundmodem gilt das auch für den **Sendepegel** und das Anheben von 2200 Hz. Ein AATiS-Modem und ein TNC mit IPKISS
+öffnet Paxon für TXDELAY, Persistenz und Slottime neu, ihre Verbindungen enden.
 :::
 
 ## Status {#status}

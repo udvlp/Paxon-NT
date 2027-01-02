@@ -43,7 +43,7 @@ use crate::sixpack::{
     code, encode,
 };
 use crate::tnc::{Output, Protocol, TncParams};
-use crate::{Detail, DeviceStatus, RadioSetting, RadioState};
+use crate::{ChannelAccess, Detail, DeviceStatus, RadioSetting, RadioState};
 
 /// The speed of the serial port (8N1, no handshake).
 pub const BAUDRATE: u32 = 57600;
@@ -884,6 +884,10 @@ impl Protocol for Pr430 {
         self.dama = on;
     }
 
+    fn set_access(&mut self, access: ChannelAccess, _out: &mut Output) {
+        self.params.set_access(access);
+    }
+
     fn set_radio(&mut self, radio: RadioSetting) {
         let radio = Radio::from(radio);
         if radio == self.want {
@@ -1534,6 +1538,23 @@ mod tests {
         assert_eq!(p.queued(), 0);
         let coded = encode(0, 25, &frame());
         assert!(out.write.windows(coded.len()).any(|w| w == coded));
+    }
+
+    #[test]
+    fn another_channel_access_while_it_runs() {
+        let (mut p, t) = running(Radio::default());
+        let mut out = Output::default();
+        p.set_access(ChannelAccess { tx_delay: 33, persistence: 255, ..access() }, &mut out);
+        assert!(out.write.is_empty());
+        p.input(&[0x80], t, &mut out);
+        p.send(&[frame()], t, &mut out);
+        p.service(t, &mut out);
+        let coded = encode(0, 33, &frame());
+        assert!(out.write.windows(coded.len()).any(|w| w == coded));
+    }
+
+    fn access() -> ChannelAccess {
+        ChannelAccess { slot_time: 5, ..Default::default() }
     }
 
     #[test]

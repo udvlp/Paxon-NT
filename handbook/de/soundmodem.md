@@ -130,6 +130,10 @@ quittiert, und gehst dann etwas darüber. Bei SSB auf Kurzwelle darf die ALC nic
 
 Kompressor, Rauschunterdrückung und Klangverbesserungen im Funkgerät und im Betriebssystem müssen ausgeschaltet sein.
 
+::: since 4.0.4074
+Ein geänderter **Sendepegel** wirkt ab **Übernehmen**, auch auf ein laufendes Testsignal und ohne bestehende Verbindungen zu trennen.
+:::
+
 ## Pegel der beiden Töne {#emphasis}
 
 Bei 1200 Bit/s über den Mikrofonanschluss senkt das Filter mancher Funkgeräte den Ton mit 2200 Hz stärker ab als den mit 1200 Hz.

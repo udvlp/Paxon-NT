@@ -94,7 +94,7 @@ pub trait Protocol: Send {
     /// What is set on the transceiver from now on (the PR430); also called after the start when it
     /// was changed before.
     fn set_radio(&mut self, _radio: RadioSetting) {}
-    /// The channel access from now on (KISS, 6PACK, SRP); also called before the start when it was
+    /// The channel access from now on; also called before the start when it was
     /// changed before.
     fn set_access(&mut self, _access: ChannelAccess, _out: &mut Output) {}
     /// The port is shared with other devices ([`crate::line`]); called before the start.

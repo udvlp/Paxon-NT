@@ -81,6 +81,11 @@ impl PatternSamples {
         };
     }
 
+    /// Another level, as [`Modulator::set_level`], in the signal that goes on.
+    pub fn set_level(&mut self, level: f32) {
+        self.level = level.clamp(0.0, 1.0);
+    }
+
     /// The next `n` samples.
     pub fn take(&mut self, n: usize) -> Vec<f32> {
         (0..n).map(|_| self.sample()).collect()

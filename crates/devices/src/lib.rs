@@ -208,7 +208,7 @@ pub trait Device: Send {
     /// been opened again (PR430); others ignore it.
     fn set_radio(&self, _radio: RadioSetting) {}
     /// The channel access of the running device from now on, also after its port has been opened
-    /// again (KISS, 6PACK, SRP, Direwolf); others ignore it.
+    /// again (the TNCs but AATiS, the soundmodem); others ignore it.
     fn set_access(&self, _access: ChannelAccess) {}
     /// The station has given the right password, or its callsign may no longer be logged in
     /// (the user access over AXUDP); others ignore it. [`DeviceEvent::Login`] tells what has become

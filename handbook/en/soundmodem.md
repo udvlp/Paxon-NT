@@ -127,6 +127,10 @@ errors, then go slightly above that. With SSB on HF the ALC must not respond.
 
 Compressor, noise reduction and sound enhancements in the radio and the operating system have to be switched off.
 
+::: since 4.0.4074
+A changed **Transmit level** takes effect from **Apply** on, on a running test signal too and without ending existing connections.
+:::
+
 ## Level of the two tones {#emphasis}
 
 At 1200 bit/s through the microphone socket the filter of some radios attenuates the 2200 Hz tone more than the 1200 Hz tone. Paxon makes

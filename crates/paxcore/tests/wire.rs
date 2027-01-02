@@ -780,6 +780,8 @@ fn commands() -> Vec<Command> {
                 tx_tail: 1,
                 full_duplex: false,
                 send_params: true,
+                level: 50,
+                emphasis: -3,
             },
         },
         Command::Heard { request, revision: 7 },

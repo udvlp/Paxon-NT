@@ -384,7 +384,7 @@ pub enum DeviceOp {
     Remove { port: PortId },
     /// Start the device `index` of the applied settings as `port`.
     Start { port: PortId, index: usize },
-    /// New links of the port use these layer 2 parameters.
+    /// The links of the port use these layer 2 parameters.
     SetParams { port: PortId, params: ax25::Params },
     /// New init commands for the hostmode TNC of the port.
     SetInit { port: PortId, lines: Vec<String> },
@@ -394,7 +394,7 @@ pub enum DeviceOp {
     SetKeepalive { port: PortId, seconds: u32 },
     /// The transceiver of the running port is tuned anew.
     SetRadio { port: PortId, radio: config::RadioSetting },
-    /// A new channel access of the running TNC of the port.
+    /// A new channel access of the running TNC or soundmodem of the port.
     SetAccess { port: PortId, access: config::ChannelAccess },
 }
 
@@ -1878,7 +1878,7 @@ impl DevicePage {
 
     /// Applies the page: the removed devices end, then each device takes its settings: one
     /// known not to be ready or whose connection changed starts again, one added starts; otherwise
-    /// new links use the new layer 2 parameters and a hostmode TNC gets its new init commands.
+    /// its links use the new layer 2 parameters and a hostmode TNC gets its new init commands.
     /// A disabled device ends and is not started (it keeps its port number, so that the
     /// numbers of the others stay); one enabled again starts. All ends come before the starts,
     /// so that a device that takes over the serial port of a disabled one finds it closed.

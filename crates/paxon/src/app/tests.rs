@@ -1115,8 +1115,8 @@ fn axip_properties() {
     assert_eq!((a.host.as_str(), a.name.as_str(), a.keepalive), ("db0xyz.de", "Nord", seconds));
 }
 
-/// A transceiver on another frequency goes on running; another port opens it again. A core of
-/// before opens it again for every change.
+/// A transceiver on another frequency or with another TXDELAY goes on running; another serial
+/// port opens it again. A core of before opens it again for every change.
 #[test]
 fn a_transceiver_is_tuned_without_a_restart() {
     use crate::forms::pr430_device::id as pr430;
@@ -1145,7 +1145,11 @@ fn a_transceiver_is_tuned_without_a_restart() {
             continue;
         }
         assert_eq!(config.devices[0].kind.radio(), Some(radio));
-        assert_eq!(enter(&mut d, &mut config, pr430::TX_DELAY, "20"), restart);
+        let ops = enter(&mut d, &mut config, pr430::TX_DELAY, "20");
+        let access = config.devices[0].kind.channel_access().unwrap();
+        assert_eq!(access.tx_delay, 20);
+        assert_eq!(ops, [DeviceOp::SetAccess { port: PortId(0), access }]);
+        assert_eq!(enter(&mut d, &mut config, pr430::PORT, "COM4"), restart);
     }
 }
 
@@ -1180,6 +1184,31 @@ fn a_tnc_takes_another_channel_access_without_a_restart() {
         }
         assert_eq!(enter(&mut d, &mut config, tnc::PORT, "COM4"), restart);
     }
+}
+
+/// The transmit level of a soundmodem goes to the one that runs; another sound card opens it
+/// again.
+#[test]
+fn a_soundmodem_takes_another_level_without_a_restart() {
+    use crate::forms::soundmodem_device::id as modem;
+    let fonts = crate::resources::fonts();
+    let device = config::Device::new(config::DeviceKind::Soundmodem(Default::default()));
+    let mut config = Config { devices: vec![device], ..Config::default() };
+    let ctx = running(&config, DeviceStatus::Ready);
+    let (mut dialog, mut d) = settings_dialog(&FORMS, &fonts, &config, ctx).unwrap();
+    select_device(&mut dialog, 0);
+    let mut enter = |d: &mut SettingsDialog, config: &mut Config, name: &str, text: &str| {
+        let mut props = shown(click(d, &mut dialog, dev::PROPERTIES, &fonts));
+        crate::controls::set_text(&mut props, name, text);
+        close(d, &mut dialog, &props, DialogResult::Ok);
+        d.apply(&mut dialog, config)
+    };
+    let ops = enter(&mut d, &mut config, modem::LEVEL, "35");
+    let access = config.devices[0].kind.channel_access().unwrap();
+    assert_eq!(access.level, 35);
+    assert_eq!(ops, [DeviceOp::SetAccess { port: PortId(0), access }]);
+    let ops = enter(&mut d, &mut config, modem::GPIO, "4");
+    assert!(matches!(ops[..], [DeviceOp::Remove { .. }, DeviceOp::Start { .. }]), "{ops:?}");
 }
 
 /// A TNC with IPKISS: over AXIP the ports are not to be set; every change but one of AX.25
