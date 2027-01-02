@@ -45,6 +45,11 @@ bleiben sie wirkungslos, damit gelesene Nachrichten keine Befehle auslösen. Den
 | `//cstatus` | `//cs` | zeigt die bestehenden Verbindungen | aus |
 | `//activity` | `//ac` | zeigt die Zeit seit der letzten Eingabe | aus |
 
+::: since 4.0.4074
+Hast du die Verbindung selbst aufgebaut, steht vor dem Text von `//echo` ein `> `, außer er beginnt mit `//`. So kann eine Nachricht, die
+du in einer nicht erkannten Mailbox liest, dort keinen Befehl auslösen.
+:::
+
 ## Kompression {#compression}
 
 Mit `//comp on` forderst auch du die Gegenstation auf, ab dann jeden I-Frame zu komprimieren; Paxon komprimiert die eigenen ebenso.

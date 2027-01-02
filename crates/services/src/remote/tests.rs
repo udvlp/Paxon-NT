@@ -101,6 +101,7 @@ impl Stations for Db {
 struct Ctx {
     call: String,
     my_call: String,
+    outgoing: bool,
     queued_blocks: usize,
     queued_files: Option<usize>,
     bin_mode: Option<BinaryProtocol>,
@@ -122,6 +123,7 @@ impl Ctx {
         Self {
             call: call.to_string(),
             my_call: "DL0PAX-2".to_string(),
+            outgoing: false,
             queued_blocks: 0,
             queued_files: Some(0),
             bin_mode: Some(BinaryProtocol::AutoBin),
@@ -151,6 +153,9 @@ impl RemoteContext for Ctx {
     }
     fn my_call(&self) -> String {
         self.my_call.clone()
+    }
+    fn outgoing(&self) -> bool {
+        self.outgoing
     }
     fn queued_blocks(&self) -> usize {
         self.queued_blocks
@@ -318,6 +323,17 @@ fn echo_version_and_unknown() {
     );
     assert_eq!(run(&mut rc, &mut ctx, "//dir"), "<Paxon>: Fernsteuerbefehl gesperrt.\r");
     assert_eq!(rc.handle_line("//q", &mut ctx), vec![Action::SendEndText, Action::Disconnect]);
+}
+
+/// Where we have connected, a message read in a mailbox gives it no command through `//echo`.
+#[test]
+fn echo_gives_a_mailbox_no_command() {
+    let mut rc = RemoteCommands::new(german);
+    let mut ctx = Ctx::new("DB0ABC");
+    ctx.outgoing = true;
+    assert_eq!(run(&mut rc, &mut ctx, "//e K 123"), "> K 123\r");
+    assert_eq!(run(&mut rc, &mut ctx, "//echo /ex"), "> /ex\r");
+    assert_eq!(run(&mut rc, &mut ctx, "//e //rtt 4711"), "//rtt 4711\r");
 }
 
 #[test]

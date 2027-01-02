@@ -44,6 +44,11 @@ no effect, so that messages you read do not trigger commands. The type is set in
 | `//cstatus` | `//cs` | shows the current connections | off |
 | `//activity` | `//ac` | shows the time since the last input | off |
 
+::: since 4.0.4074
+If you have set up the connection yourself, `//echo` puts a `> ` before the text unless it begins with `//`. So a message you read in a
+mailbox that is not recognized cannot give it a command.
+:::
+
 ## Compression {#compression}
 
 With `//comp on` you, too, can ask the remote station to compress every I frame from then on; Paxon then compresses its own as well.

@@ -379,6 +379,8 @@ pub trait RemoteContext {
     /// The remote station, with SSID ("CALL" for SSID 0).
     fn call(&self) -> String;
     fn my_call(&self) -> String;
+    /// The connection is one we have set up.
+    fn outgoing(&self) -> bool;
     /// Blocks waiting in the send and device queues.
     fn queued_blocks(&self) -> usize;
     /// Files waiting in the send file queue, `None` if there is no queue.
@@ -458,6 +460,15 @@ pub enum Action {
 
 fn send(text: impl Into<String>) -> Action {
     Action::Send { text: text.into(), control_chars: false }
+}
+
+/// The answer to `//echo`. Where we have connected there may be a mailbox not known as one, and
+/// the line may stand in a message read there: text for a person goes back behind a ">", or it
+/// would be a command given under our login ("K 123"). A remote command goes back as it is, for
+/// the answer to `//echo //rtt`.
+fn echo(text: &str, outgoing: bool) -> String {
+    let mark = if outgoing && !text.starts_with("//") { "> " } else { "" };
+    format!("{mark}{text}\r")
 }
 
 fn prompt(text: impl AsRef<str>) -> Action {
@@ -632,7 +643,7 @@ impl RemoteCommands {
         ctx: &mut dyn RemoteContext,
     ) -> Vec<Action> {
         match command {
-            Command::Echo => vec![send(format!("{params}\r"))],
+            Command::Echo => vec![send(echo(params, ctx.outgoing()))],
             Command::Help => vec![help(ctx, self.say)],
             Command::Comp => vec![self.prompt(Say::Help(command))],
             Command::Quit => vec![Action::SendEndText, Action::Disconnect],

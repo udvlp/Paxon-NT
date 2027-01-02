@@ -216,6 +216,10 @@ impl<S: Database> RemoteContext for Context<'_, S> {
         self.info.my_call.clone()
     }
 
+    fn outgoing(&self) -> bool {
+        self.info.outgoing
+    }
+
     fn queued_blocks(&self) -> usize {
         self.queued
     }
