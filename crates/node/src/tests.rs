@@ -172,7 +172,8 @@ fn a_connect_through_the_node() {
 
     // the end of one is that of the other, after its data
     let a = b.input(Input::Down { link: far, reason: Reason::Normal });
-    assert_eq!(a, [Action::Disconnect { link: near, after_data: true }]);
+    let end = Action::Disconnect { link: near, after_data: true };
+    assert_eq!(a, [Action::SetRoom { link: near, frames: 0 }, end]);
     assert!(b.input(Input::Down { link: near, reason: Reason::Normal }).is_empty());
     assert!(b.node.links.is_empty());
 }
@@ -640,7 +641,9 @@ fn a_lost_link_is_told() {
     b.input(Input::Up { link: far });
     b.data(far, "last words");
     let a = b.input(Input::Down { link: far, reason: Reason::LinkFailure });
-    assert!(a.is_empty(), "waits for room");
+    // what the caller sends now would reach nobody
+    assert_eq!(a, [Action::SetRoom { link: near, frames: 0 }], "waits for room");
+    assert!(b.data(near, "too late").is_empty());
     let a = b.room(near, 8);
     assert_eq!(text(&a, near), "last words\r*** DB0NOD: Link failure with DB0TST\r");
     assert_eq!(a.last(), Some(&Action::Disconnect { link: near, after_data: true }));
@@ -873,7 +876,8 @@ fn onwards_from_the_prompt_and_back() {
     let (far, ..) = connect(&b.data(v, "c db0tst\r"));
     b.input(Input::Up { link: far });
     b.data(v, "last\r");
-    assert!(b.input(Input::Down { link: v, reason: Reason::Normal }).is_empty());
+    let a = b.input(Input::Down { link: v, reason: Reason::Normal });
+    assert_eq!(a, [Action::SetRoom { link: far, frames: 0 }]);
     let a = b.room(far, 8);
     assert_eq!(text(&a, far), "last\r");
     assert_eq!(a.last(), Some(&Action::Disconnect { link: far, after_data: true }));

@@ -1760,6 +1760,37 @@ mod tests {
         }
     }
 
+    /// The caller still gets what the destination has sent before it has gone; what the caller
+    /// sends meanwhile would reach nobody, so the node holds it.
+    #[test]
+    fn a_caller_whose_destination_has_gone_is_held() {
+        let line = at_the_prompt();
+        line.caller.send(Command::Disconnect { channel: ch(1) });
+        line.net.advance(SEC * 3);
+        line.connect("DB0TST DB0NOD");
+        line.net.advance(SEC * 20);
+        line.caller.take_events();
+        let text: String = (0..1200).map(|n| format!("line {n:03} of the text\n")).collect();
+        line.dest.send(Command::SendText { channel: ch(1), text: text.clone() });
+        // (nobody takes it at the caller, and much of it waits in the node)
+        line.net.advance(SEC * 100);
+        line.to_dest.set_down(true);
+        let links = || line.node.with_core(|c| c.node.as_ref().unwrap().links.len());
+        let gone = (0..180).any(|_| {
+            line.net.advance(SEC * 10);
+            links() == 1
+        });
+        assert!(gone, "{} links", links());
+        line.caller.send(Command::SendText { channel: CON1, text });
+        line.net.advance(SEC * 100);
+        assert_eq!(links(), 1, "it still gets its data");
+        let waits = |c: &mut Core| c.conns[0].unack + c.conns[0].device_queue.len();
+        assert!(line.caller.with_core(waits) > 0, "the node has taken it all");
+        let got = taken(&line, &line.caller);
+        assert!(got.contains("*** DB0NOD: Link failure with DB0TST\n"), "{got}");
+        assert!(no_links(&line.node));
+    }
+
     #[test]
     fn the_answer_only_after_that_of_the_destination() {
         let line = at_the_prompt();

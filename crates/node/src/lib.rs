@@ -919,6 +919,7 @@ impl Node {
         if after_data {
             l.ending = true;
             l.touched = true;
+            self.update_room(link);
         } else {
             (l.ending, l.ended, l.lingers) = (false, true, None);
             l.out.clear();
@@ -1060,9 +1061,11 @@ impl Node {
     }
 
     /// Tells the core how much the node takes from a link: as much as the link has room that
-    /// its data goes to; a visitor at the prompt is held while answers wait for it.
+    /// its data goes to; a visitor at the prompt is held while answers wait for it. From a link
+    /// that is to end after its data nothing more: nobody is left to get it, and the station is
+    /// not to go on sending meanwhile.
     fn update_room(&mut self, link: LinkId) {
-        let Some(l) = self.links.get(&link).filter(|l| l.up && !l.ending && !l.ended) else {
+        let Some(l) = self.links.get(&link).filter(|l| l.up && (l.ending || !l.ended)) else {
             return;
         };
         // (between nodes both would hold each other)
@@ -1072,7 +1075,8 @@ impl Node {
         let to = l.partner.and_then(|p| self.links.get(&p)).unwrap_or(l);
         // (and what a visitor has typed ahead)
         let ahead = if let Role::Session(s) = &l.role { s.ahead.len() } else { 0 };
-        let takes = QUEUE.saturating_sub(to.out.len() + ahead.div_ceil(ax25::MAX_INFO));
+        let waiting = to.out.len() + ahead.div_ceil(ax25::MAX_INFO);
+        let takes = if l.ending { 0 } else { QUEUE.saturating_sub(waiting) };
         if l.takes != takes
             && let Some(l) = self.links.get_mut(&link)
         {
