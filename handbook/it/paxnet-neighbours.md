@@ -55,6 +55,11 @@ altri tentativi.
 Con **Trova da sé i vicini FlexNet** nella pagina **Canali** i nodi di un canale comune si chiamano con frame UI a `FLXNET` e stabiliscono il
 link senza alcuna riga inserita. È adatto a canali su cui operano solo nodi conosciuti.
 
+::: since 4.0.4071
+Una stazione trovata così vale come nodo solo dopo aver inviato l’init FlexNet sul link. Fino ad allora ha solo i diritti di un utente: se si
+connette a PaxNet e invia testo, oppure nulla per 30 secondi, riceve il prompt.
+:::
+
 ## NET/ROM {#netrom}
 
 1. Assegna nella pagina **Rete** un **Alias** di al massimo sei caratteri. Senza alias NET/ROM è disattivato.

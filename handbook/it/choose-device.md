@@ -26,7 +26,7 @@ Per ogni tipo di dispositivo la finestra di dialogo indica a quale hardware o a 
 | Ricetrasmettitore con scheda audio USB o interfaccia con scheda audio | `Soundmodem`, vedi [Soundmodem](page:soundmodem) |
 | TNC con 6PACK, singolo o ad anello | `6PACK`, vedi [6PACK](page:sixpack) |
 | TNC2, TNC3, NinoTNC, Mobilinkd e altri TNC con KISS | `KISS seriale`, vedi [TNC KISS](page:kiss) |
-| Kenwood TH-D72, TH-D74, TH-D75, TM-D710 | `KISS seriale`, vedi [Kenwood](page:kiss#kenwood) |
+| Kenwood TH-D72, TH-D74, TH-D75, TM-D710, TS-2000 | `KISS seriale`, vedi [Kenwood](page:kiss#kenwood) |
 | Digipeater via Internet o HAMNET | `AXUDP`, vedi [AXUDP](page:axudp) |
 | Utenti da qualsiasi indirizzo, sul proprio digipeater | `AXUDP accesso utenti`, vedi [AXUDP accesso utenti](page:axudp-users) |
 | TNC2 o TNC3 con hostmode WA8DED | `Hostmode`, vedi [TNC in hostmode](page:hostmode) |

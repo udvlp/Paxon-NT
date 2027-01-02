@@ -131,6 +131,11 @@ después sube un poco. En SSB en HF, el ALC no debe actuar.
 
 El compresor, la reducción de ruido y las mejoras de sonido del equipo de radio y del sistema operativo deben estar desactivados.
 
+::: since 4.0.4074
+Un **Nivel de transmisión** modificado surte efecto desde **Aplicar**, también en una señal de prueba en curso y sin cortar las conexiones
+existentes.
+:::
+
 ## Nivel de los dos tonos {#emphasis}
 
 A 1200 bit/s por la toma de micrófono, el filtro de algunos equipos atenúa el tono de 2200 Hz más que el de 1200 Hz. En recepción Paxon lo

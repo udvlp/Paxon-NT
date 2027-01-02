@@ -44,6 +44,11 @@ que as mensagens lidas não desencadeiem comandos. O tipo é definido na [base d
 | `//cstatus` | `//cs` | mostra as ligações existentes | inativo |
 | `//activity` | `//ac` | mostra o tempo desde a última entrada | inativo |
 
+::: since 4.0.4074
+Se foi o próprio a estabelecer a ligação, `//echo` põe `> ` antes do texto, a não ser que este comece por `//`. Assim, uma mensagem lida numa
+BBS não reconhecida não pode desencadear aí nenhum comando.
+:::
+
 ## Compressão {#compression}
 
 Com `//comp on` pode também pedir à estação remota que, a partir daí, comprima cada trama I; o Paxon comprime igualmente as suas.

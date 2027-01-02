@@ -26,7 +26,7 @@ Pour chaque type de périphérique, la boîte de dialogue indique à quel matér
 | Transceiver à carte son USB ou interface à carte son | `Soundmodem`, voir [Soundmodem](page:soundmodem) |
 | TNC avec 6PACK, seul ou en anneau | `6PACK`, voir [6PACK](page:sixpack) |
 | TNC2, TNC3, NinoTNC, Mobilinkd et autres TNC avec KISS | `KISS série`, voir [TNC KISS](page:kiss) |
-| Kenwood TH-D72, TH-D74, TH-D75, TM-D710 | `KISS série`, voir [Kenwood](page:kiss#kenwood) |
+| Kenwood TH-D72, TH-D74, TH-D75, TM-D710, TS-2000 | `KISS série`, voir [Kenwood](page:kiss#kenwood) |
 | Digipeater par Internet ou HAMNET | `AXUDP`, voir [AXUDP](page:axudp) |
 | Utilisateurs de n’importe quelle adresse, sur votre propre digipeater | `AXUDP accès utilisateurs`, voir [AXUDP accès utilisateurs](page:axudp-users) |
 | TNC2 ou TNC3 en mode hôte WA8DED | `Hostmode`, voir [TNC en mode hôte](page:hostmode) |

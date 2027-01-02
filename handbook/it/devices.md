@@ -13,8 +13,12 @@ per la scelta del tipo vedi [Scelta del dispositivo](page:choose-device).
 **Proprietà** riapre le impostazioni. Senza segno di spunta un dispositivo resta nell’elenco, ma è disattivato.
 
 ::: since 4.0.4074
-Con KISS, 6PACK, SRP e Direwolf, TXDELAY, persistenza, slottime, TXTAIL e full duplex valgono da **Applica** in poi; le connessioni in
-corso restano attive.
+TXDELAY, persistenza, slottime, full duplex e i parametri della pagina **AX.25** valgono da **Applica** in poi; le connessioni in corso restano
+attive. Con il soundmodem ciò vale anche per il **Livello di trasmissione** e l’enfasi a 2200 Hz. Un modem AATiS e un TNC con IPKISS vengono
+riaperti per TXDELAY, persistenza e slottime, e le loro connessioni terminano.
+
+Nessun dispositivo ha più un campo per TXTAIL; la coda dopo l’ultimo frame è sempre 0. Un TNC sa da sé quando è uscito l’ultimo bit; il
+soundmodem rilascia il PTT appena la scheda audio ha riprodotto tutto.
 :::
 
 ## Stato {#status}
@@ -82,9 +86,21 @@ Sono possibili fino a 32 dispositivi. Possono condividere
 Altri programmi non possono usare contemporaneamente una porta seriale aperta da Paxon. Per loro Paxon mette a disposizione un
 [server KISS e un server AGWPE](page:other-programs).
 
+::: since 4.0.4074
+Se due dispositivi sentono lo stesso canale radio, per esempio un soundmodem e il TNC di una radio portatile, risponde solo uno dei due. Una connessione
+resta al dispositivo che l’ha accettata; l’altro ascolta. Se il primo non sente più la stazione remota, l’altro accetta la sua terza richiesta
+di connessione. Paxon riconosce il canale comune dal fatto che entrambi ricevono gli stessi frame; non c’è nulla da impostare. Fanno eccezione
+i dispositivi con un layer 2 proprio (hostmode, FlexNet), perché rispondono da sé.
+:::
+
 ## Porte seriali {#serial-ports}
 
 Le proprietà elencano le porte presenti. Per trovare un adattatore USB confronta l’elenco prima e dopo averlo collegato.
+
+::: since 4.0.4074
+Un dispositivo collegato mentre le proprietà sono aperte compare da solo nell’elenco dopo pochi secondi, comprese le schede audio, i chip
+audio per il PTT e i modem AATiS.
+:::
 
 | Sistema | Esempio |
 |---|---|

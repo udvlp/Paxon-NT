@@ -44,6 +44,11 @@ que los mensajes que leas no desencadenen comandos. El tipo se fija en la [base 
 | `//cstatus` | `//cs` | muestra las conexiones existentes | desactivado |
 | `//activity` | `//ac` | muestra el tiempo desde la última entrada | desactivado |
 
+::: since 4.0.4074
+Si has establecido tú la conexión, `//echo` antepone `> ` al texto, salvo que empiece por `//`. Así, un mensaje que leas en una BBS no
+reconocida no puede desencadenar allí ningún comando.
+:::
+
 ## Compresión {#compression}
 
 Con `//comp on` también tú puedes pedir a la estación remota que a partir de entonces comprima cada trama I; Paxon comprime igualmente las

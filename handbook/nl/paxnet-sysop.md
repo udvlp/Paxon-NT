@@ -95,7 +95,8 @@ poort meteen. Is die poort je enige weg naar de node, dan sluit een mislukte her
 :::
 
 ::: since 4.0.4074
-Bij KISS, 6PACK, SRP en Direwolf werken `P T`, `P P` en `P W` meteen en zonder herstart; de verbindingen blijven behouden.
+`P T`, `P P` en `P W` werken meteen en zonder herstart; de verbindingen blijven behouden. Alleen een AATiS-modem en een TNC met IPKISS starten
+na 20 seconden opnieuw.
 
 | Commando | Werking |
 |---|---|

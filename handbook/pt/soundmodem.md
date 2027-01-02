@@ -127,6 +127,11 @@ sem erros; depois suba-o um pouco. Em SSB em HF, o ALC não pode atuar.
 
 O compressor, a redução de ruído e os melhoramentos de som no rádio e no sistema operativo têm de estar desligados.
 
+::: since 4.0.4074
+Um **Nível de transmissão** alterado tem efeito a partir de **Aplicar**, mesmo num sinal de teste em curso e sem interromper as ligações
+existentes.
+:::
+
 ## Nível dos dois tons {#emphasis}
 
 A 1200 bit/s pela tomada de microfone, o filtro de alguns rádios atenua o tom de 2200 Hz mais do que o de 1200 Hz. Na receção, o Paxon

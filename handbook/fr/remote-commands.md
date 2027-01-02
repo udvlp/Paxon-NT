@@ -45,6 +45,11 @@ stations](page:stations#general).
 | `//cstatus` | `//cs` | affiche les connexions établies | désactivé |
 | `//activity` | `//ac` | affiche le temps écoulé depuis la dernière saisie | désactivé |
 
+::: since 4.0.4074
+Si vous avez établi vous-même la connexion, `//echo` place `> ` devant le texte, sauf s’il commence par `//`. Ainsi, un message lu dans une
+BBS non reconnue ne peut y déclencher aucune commande.
+:::
+
 ## Compression {#compression}
 
 Avec `//comp on`, vous demandez vous aussi à la station distante de compresser désormais chaque trame I ; Paxon compresse alors les

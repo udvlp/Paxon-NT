@@ -26,7 +26,7 @@ Het dialoogvenster beschrijft bij elk soort apparaat voor welke hardware of prog
 | Transceiver met USB-geluidskaart of geluidskaartinterface | `Soundmodem`, zie [Soundmodem](page:soundmodem) |
 | TNC met 6PACK, los of in een ring | `6PACK`, zie [6PACK](page:sixpack) |
 | TNC2, TNC3, NinoTNC, Mobilinkd en andere TNC’s met KISS | `KISS serieel`, zie [KISS-TNC](page:kiss) |
-| Kenwood TH-D72, TH-D74, TH-D75, TM-D710 | `KISS serieel`, zie [Kenwood](page:kiss#kenwood) |
+| Kenwood TH-D72, TH-D74, TH-D75, TM-D710, TS-2000 | `KISS serieel`, zie [Kenwood](page:kiss#kenwood) |
 | Digipeater via internet of HAMNET | `AXUDP`, zie [AXUDP](page:axudp) |
 | Gebruikers vanaf elk adres, op je eigen digipeater | `AXUDP-gebruikerstoegang`, zie [AXUDP-gebruikerstoegang](page:axudp-users) |
 | TNC2 of TNC3 met WA8DED-hostmode | `Hostmode`, zie [Hostmode-TNC](page:hostmode) |

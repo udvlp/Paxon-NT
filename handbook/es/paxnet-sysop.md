@@ -95,7 +95,8 @@ uno caído, de inmediato. Si ese puerto es tu único acceso al nodo, un reinicio
 :::
 
 ::: since 4.0.4074
-Con KISS, 6PACK, SRP y Direwolf, `P T`, `P P` y `P W` surten efecto enseguida y sin reinicio; las conexiones se conservan.
+`P T`, `P P` y `P W` surten efecto enseguida y sin reinicio; las conexiones se conservan. Solo un módem AATiS y un TNC con IPKISS se reinician
+a los 20 segundos.
 
 | Comando | Efecto |
 |---|---|

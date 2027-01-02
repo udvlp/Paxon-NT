@@ -54,6 +54,11 @@ intentos.
 Con **Encontrar por sí mismo vecinos FlexNet**, en la página **Canales**, los nodos de un canal común se llaman con tramas UI a `FLXNET` y
 establecen el enlace sin necesidad de introducirlo. Es adecuado para canales en los que solo trabajan nodos conocidos.
 
+::: since 4.0.4071
+Una estación encontrada así no cuenta como nodo hasta que ha enviado el init de FlexNet por el enlace. Hasta entonces solo tiene los derechos
+de un usuario: si se conecta con PaxNet y envía texto, o nada durante 30 segundos, recibe el prompt.
+:::
+
 ## NET/ROM {#netrom}
 
 1. Pon en la página **Red** un **Alias** de seis caracteres como máximo. Sin alias, NET/ROM está desactivado.

@@ -45,6 +45,11 @@ hebben ze geen effect, zodat gelezen berichten geen commando’s uitlokken. Het 
 | `//cstatus` | `//cs` | toont de bestaande verbindingen | uit |
 | `//activity` | `//ac` | toont de tijd sinds de laatste invoer | uit |
 
+::: since 4.0.4074
+Heb je de verbinding zelf opgebouwd, dan zet `//echo` een `> ` voor de tekst, tenzij die met `//` begint. Zo kan een bericht dat je in een
+niet-herkende mailbox leest, daar geen commando uitlokken.
+:::
+
 ## Compressie {#compression}
 
 Met `//comp on` vraag ook jij het tegenstation om vanaf dan elk I-frame te comprimeren; Paxon comprimeert de eigen frames dan ook.

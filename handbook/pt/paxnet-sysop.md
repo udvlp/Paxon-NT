@@ -95,7 +95,8 @@ uma porta em falha, de imediato. Se essa porta for o seu único acesso ao node, 
 :::
 
 ::: since 4.0.4074
-Com KISS, 6PACK, SRP e Direwolf, `P T`, `P P` e `P W` têm efeito de imediato e sem reinício; as ligações mantêm-se.
+`P T`, `P P` e `P W` têm efeito de imediato e sem reinício; as ligações mantêm-se. Só um modem AATiS e um TNC com IPKISS reiniciam ao fim de
+20 segundos.
 
 | Comando | Efeito |
 |---|---|

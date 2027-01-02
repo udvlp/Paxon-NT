@@ -13,8 +13,12 @@ geldt; de keuze van het soort staat onder [Apparaat kiezen](page:choose-device).
 **Eigenschappen** opent de instellingen opnieuw. Zonder vinkje blijft een apparaat in de lijst staan, maar is het uitgeschakeld.
 
 ::: since 4.0.4074
-Bij KISS, 6PACK, SRP en Direwolf gelden TXDELAY, persistentie, slottime, TXTAIL en volledig duplex vanaf **Toepassen**; bestaande
-verbindingen blijven behouden.
+TXDELAY, persistentie, slottime, volledig duplex en de parameters van de pagina **AX.25** gelden vanaf **Toepassen**; bestaande verbindingen
+blijven behouden. Bij het soundmodem geldt dat ook voor het **Zendniveau** en het versterken van 2200 Hz. Een AATiS-modem en een TNC met
+IPKISS opent Paxon voor TXDELAY, persistentie en slottime opnieuw; hun verbindingen eindigen.
+
+Geen enkel apparaat heeft nog een veld voor TXTAIL; de nalooptijd is altijd 0. Een TNC weet zelf wanneer de laatste bit is uitgezonden; het
+soundmodem laat de PTT los zodra de geluidskaart alles heeft afgespeeld.
 :::
 
 ## Status {#status}
@@ -83,9 +87,21 @@ Er zijn tot 32 apparaten mogelijk. Samen gebruiken kunnen
 Andere programma’s kunnen een seriële poort die Paxon heeft geopend, niet tegelijk gebruiken. Daarvoor heeft Paxon een
 [KISS- en een AGWPE-server](page:other-programs).
 
+::: since 4.0.4074
+Horen twee apparaten hetzelfde radiokanaal, bijvoorbeeld een soundmodem en de TNC van een portofoon, dan antwoordt er maar één. Een verbinding
+blijft bij het apparaat dat de connect heeft aangenomen; het andere luistert mee. Hoort het eerste het tegenstation niet meer, dan neemt het
+andere de derde connect ervan aan. Paxon herkent het gemeenschappelijke kanaal doordat beide dezelfde frames ontvangen; in te stellen is er
+niets. Uitgezonderd zijn apparaten met een eigen laag 2 (hostmode, FlexNet), omdat die zelf antwoorden.
+:::
+
 ## Seriële poorten {#serial-ports}
 
 De eigenschappen tonen de aanwezige poorten. Een USB-adapter vind je door de lijst vóór en na het insteken te vergelijken.
+
+::: since 4.0.4074
+Een apparaat dat je insteekt terwijl de eigenschappen open zijn, verschijnt na enkele seconden vanzelf in de lijst, ook geluidskaarten,
+geluidschips voor de PTT en de modems van AATiS.
+:::
 
 | Systeem | Voorbeeld |
 |---|---|

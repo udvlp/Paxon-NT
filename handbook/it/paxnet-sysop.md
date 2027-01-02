@@ -95,7 +95,8 @@ subito. Se quella porta è la tua unica via al nodo, un riavvio non riuscito ti 
 :::
 
 ::: since 4.0.4074
-Con KISS, 6PACK, SRP e Direwolf, `P T`, `P P` e `P W` hanno effetto subito e senza riavvio; le connessioni restano attive.
+`P T`, `P P` e `P W` hanno effetto subito e senza riavvio; le connessioni restano attive. Solo un modem AATiS e un TNC con IPKISS si riavviano
+dopo 20 secondi.
 
 | Comando | Effetto |
 |---|---|

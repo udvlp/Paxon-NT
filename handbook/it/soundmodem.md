@@ -129,6 +129,11 @@ senza errori, poi sali leggermente. In SSB sulle HF l’ALC non deve intervenire
 
 Compressore, riduzione del rumore e miglioramenti audio nella radio e nel sistema operativo devono essere disattivati.
 
+::: since 4.0.4074
+Un **Livello di trasmissione** modificato ha effetto da **Applica** in poi, anche su un segnale di prova in corso e senza interrompere le
+connessioni in corso.
+:::
+
 ## Livello dei due toni {#emphasis}
 
 A 1200 bit/s tramite la presa per il microfono, il filtro di alcune radio attenua il tono a 2200 Hz più di quello a 1200 Hz. In ricezione

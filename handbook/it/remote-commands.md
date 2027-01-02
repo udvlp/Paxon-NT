@@ -44,6 +44,11 @@ effetto, in modo che i messaggi letti non attivino comandi. Il tipo si stabilisc
 | `//cstatus` | `//cs` | mostra le connessioni esistenti | inattivo |
 | `//activity` | `//ac` | mostra il tempo trascorso dall’ultimo input | inattivo |
 
+::: since 4.0.4074
+Se hai stabilito tu la connessione, `//echo` mette `> ` davanti al testo, a meno che non cominci con `//`. Così un messaggio letto in una BBS
+non riconosciuta non può attivarvi alcun comando.
+:::
+
 ## Compressione {#compression}
 
 Con `//comp on` anche tu chiedi alla stazione remota di comprimere da quel momento ogni frame I; Paxon comprime allo stesso modo i propri.

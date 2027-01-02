@@ -52,6 +52,11 @@ caminho. Se não houver nenhum, quem chama recebe logo uma recusa. Se a estaçã
 Com **Encontrar por si os vizinhos FlexNet**, na página **Canais**, os nodes de um canal comum chamam-se com tramas UI para `FLXNET` e
 estabelecem o link sem qualquer entrada. Isto é adequado para canais em que só trabalham nodes conhecidos.
 
+::: since 4.0.4071
+Uma estação encontrada assim só conta como node depois de ter enviado o init FlexNet pelo link. Até lá, tem apenas os direitos de um
+utilizador: se se ligar ao PaxNet e enviar texto, ou nada durante 30 segundos, recebe o prompt.
+:::
+
 ## NET/ROM {#netrom}
 
 1. Atribua na página **Rede** um **Alias** com seis caracteres no máximo. Sem alias, o NET/ROM está desligado.

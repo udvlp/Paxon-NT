@@ -53,6 +53,11 @@ blijft het bij één poging.
 Met **FlexNet-buren zelf vinden** op de pagina **Kanalen** roepen nodes op een gemeenschappelijk kanaal elkaar met UI-frames aan `FLXNET` en
 bouwen ze de link zonder vermelding op. Dat is geschikt voor kanalen waarop alleen bekende nodes werken.
 
+::: since 4.0.4071
+Een zo gevonden station geldt pas als node wanneer het op de link de FlexNet-init heeft gezonden. Tot dan heeft het alleen de rechten van een
+gebruiker: verbindt het zich met PaxNet en zendt het tekst, of 30 seconden lang niets, dan krijgt het de prompt.
+:::
+
 ## NET/ROM {#netrom}
 
 1. Geef op de pagina **Netwerk** een **Alias** van hoogstens zes tekens. Zonder alias is NET/ROM uitgeschakeld.

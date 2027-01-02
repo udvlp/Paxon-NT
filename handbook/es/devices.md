@@ -13,8 +13,12 @@ elegir uno se explica en [Elegir el dispositivo](page:choose-device).
 **Propiedades** vuelve a abrir los ajustes. Sin su marca, un dispositivo sigue en la lista, pero está desactivado.
 
 ::: since 4.0.4074
-Con KISS, 6PACK, SRP y Direwolf, TXDELAY, persistencia, slottime, TXTAIL y dúplex completo valen desde **Aplicar**; las conexiones
-existentes se conservan.
+TXDELAY, persistencia, slottime, dúplex completo y los parámetros de la página **AX.25** valen desde **Aplicar**; las conexiones existentes se
+conservan. En el soundmodem esto vale también para el **Nivel de transmisión** y el realce de 2200 Hz. Un módem AATiS y un TNC con IPKISS se
+abren de nuevo para TXDELAY, persistencia y slottime, y sus conexiones terminan.
+
+Ningún dispositivo tiene ya un campo para TXTAIL; la espera tras la última trama es siempre 0. Un TNC sabe por sí mismo cuándo ha salido el
+último bit; el soundmodem suelta el PTT en cuanto la tarjeta de sonido lo ha reproducido todo.
 :::
 
 ## Estado {#status}
@@ -82,9 +86,21 @@ Puede haber hasta 32 dispositivos. Pueden compartir
 Otros programas no pueden usar a la vez un puerto serie abierto por Paxon. Para ellos, Paxon ofrece un
 [servidor KISS y otro AGWPE](page:other-programs).
 
+::: since 4.0.4074
+Si dos dispositivos oyen el mismo canal de radio, por ejemplo un soundmodem y el TNC de un walkie, solo responde uno de ellos. Una conexión se
+queda en el dispositivo que la ha aceptado; el otro escucha. Si el primero deja de oír la estación remota, el otro acepta su tercera petición
+de conexión. Paxon reconoce el canal común porque ambos reciben las mismas tramas; no hay nada que ajustar. Se exceptúan los dispositivos con
+capa 2 propia (modo host, FlexNet), ya que responden por sí mismos.
+:::
+
 ## Puertos serie {#serial-ports}
 
 Las propiedades muestran los puertos existentes. Para encontrar un adaptador USB, compara la lista antes y después de enchufarlo.
+
+::: since 4.0.4074
+Un dispositivo que enchufes con las propiedades abiertas aparece por sí solo en la lista a los pocos segundos, también las tarjetas de sonido,
+los chips de sonido para el PTT y los módems AATiS.
+:::
 
 | Sistema | Ejemplo |
 |---|---|

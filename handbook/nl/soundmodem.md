@@ -129,6 +129,10 @@ iets boven zitten. Bij SSB op HF mag de ALC niet aanspreken.
 
 Compressor, ruisonderdrukking en klankverbeteringen in de transceiver en in het besturingssysteem moeten uitgeschakeld zijn.
 
+::: since 4.0.4074
+Een gewijzigd **Zendniveau** werkt vanaf **Toepassen**, ook op een lopend testsignaal en zonder bestaande verbindingen te verbreken.
+:::
+
 ## Niveau van de twee tonen {#emphasis}
 
 Bij 1200 bit/s via de microfoonaansluiting verzwakt het filter van sommige transceivers de toon van 2200 Hz sterker dan die van 1200 Hz.

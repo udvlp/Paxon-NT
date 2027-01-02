@@ -18,7 +18,7 @@ of hij antwoordt.
 | SCS PTC-II, Tracker en DR-7800 | omschakelen met `@K` |
 | NinoTNC N9600A | altijd in KISS-modus, 57600 baud via USB |
 | Mobilinkd TNC3 en TNC4 | altijd in KISS-modus, via USB |
-| Kenwood TH-D72, TH-D74, TH-D75, TM-D710 | ingebouwde TNC, zie [Kenwood](page:kiss#kenwood) |
+| Kenwood TH-D72, TH-D74, TH-D75, TM-D710, TS-2000 | ingebouwde TNC, zie [Kenwood](page:kiss#kenwood) |
 
 De gegevens berusten op de documentatie van de fabrikanten; niet elk apparaat is met Paxon NT beproefd.
 
@@ -57,6 +57,19 @@ TH-D72, TH-D74, TH-D75 en TM-D710 hebben een ingebouwde TNC, die als seriële po
 
 De frequentie stel je op de transceiver op de databand in. De sjablonen zijn gemaakt volgens de handboeken van Kenwood en nog niet op de
 apparaten beproefd; ervaringen zijn welkom.
+
+::: since 4.0.4074
+Ook voor de ingebouwde TNC van de TS-2000 is er een sjabloon. De databand en de TNC zelf stel je op de transceiver in:
+
+| Menu | Instelling |
+|---|---|
+| 46 | databand: MAIN of SUB |
+| 47 | radiosnelheid: 1200 of 9600, zoals in het sjabloon |
+| 55 | ON schakelt de TNC in, het display toont «PKT» |
+| 56 | baudrate van de COM-aansluiting, zoals **Baudrate** in Paxon |
+
+Zolang menu 55 op ON staat, kan geen ander programma de transceiver via de COM-aansluiting besturen.
+:::
 
 ## Instellingen {#settings}
 

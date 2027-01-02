@@ -129,6 +129,10 @@ encore sans erreur, puis remontez légèrement. En BLU sur ondes courtes, l’AL
 
 Compresseur, réduction de bruit et améliorations sonores doivent être désactivés dans le transceiver et dans le système d’exploitation.
 
+::: since 4.0.4074
+Un **Niveau d’émission** modifié prend effet dès **Appliquer**, même sur un signal de test en cours et sans couper les connexions en cours.
+:::
+
 ## Niveau des deux tonalités {#emphasis}
 
 À 1200 bit/s par la prise microphone, le filtre de certains transceivers affaiblit la tonalité de 2200 Hz plus que celle de 1200 Hz.

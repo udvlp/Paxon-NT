@@ -96,7 +96,8 @@ un port en panne, aussitôt. Si ce port est votre seul accès au nœud, un redé
 :::
 
 ::: since 4.0.4074
-Avec KISS, 6PACK, SRP et Direwolf, `P T`, `P P` et `P W` prennent effet aussitôt et sans redémarrage ; les connexions sont conservées.
+`P T`, `P P` et `P W` prennent effet aussitôt et sans redémarrage ; les connexions sont conservées. Seuls un modem AATiS et un TNC avec IPKISS
+redémarrent au bout de 20 secondes.
 
 | Commande | Effet |
 |---|---|

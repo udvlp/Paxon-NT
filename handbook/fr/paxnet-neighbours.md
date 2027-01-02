@@ -55,6 +55,11 @@ pas d’autre tentative.
 Avec **Trouver lui-même les voisins FlexNet** sur la page **Canaux**, les nœuds d’un canal commun s’appellent par des trames UI à `FLXNET`
 et établissent la liaison sans inscription. Cela convient aux canaux où ne travaillent que des nœuds connus.
 
+::: since 4.0.4071
+Une station trouvée ainsi ne compte comme nœud qu’après avoir envoyé l’init FlexNet sur la liaison. Jusque-là, elle n’a que les droits d’un
+utilisateur : si elle se connecte à PaxNet et envoie du texte, ou rien pendant 30 secondes, elle reçoit l’invite.
+:::
+
 ## NET/ROM {#netrom}
 
 1. Sur la page **Réseau**, donnez un **Alias** de six caractères au plus. Sans alias, NET/ROM est désactivé.

@@ -13,8 +13,12 @@ choix du type est traité sous [Choix du périphérique](page:choose-device).
 **Propriétés** rouvre les réglages. Sans coche, un périphérique reste enregistré mais désactivé.
 
 ::: since 4.0.4074
-Avec KISS, 6PACK, SRP et Direwolf, TXDELAY, persistance, slottime, TXTAIL et duplex intégral s’appliquent dès **Appliquer** ; les
-connexions en cours sont conservées.
+TXDELAY, persistance, slottime, duplex intégral et les paramètres de la page **AX.25** s’appliquent dès **Appliquer** ; les connexions en
+cours sont conservées. Avec le soundmodem, cela vaut aussi pour le **Niveau d’émission** et l’accentuation de 2200 Hz. Paxon rouvre un modem
+AATiS et un TNC avec IPKISS pour TXDELAY, persistance et slottime, et leurs connexions prennent fin.
+
+Aucun périphérique n’a plus de champ TXTAIL, le maintien après la dernière trame est toujours de 0. Un TNC sait lui-même quand le dernier bit
+est émis ; le soundmodem relâche le PTT dès que la carte son a tout restitué.
 :::
 
 ## État {#status}
@@ -83,9 +87,21 @@ Il peut y avoir jusqu’à 32 périphériques. Peuvent utiliser en commun
 D’autres programmes ne peuvent pas utiliser en même temps un port série ouvert par Paxon. Paxon met à leur disposition un [serveur KISS et
 un serveur AGWPE](page:other-programs).
 
+::: since 4.0.4074
+Si deux périphériques entendent le même canal radio, par exemple un soundmodem et le TNC d’un portatif, un seul répond. Une connexion reste
+sur le périphérique qui l’a acceptée ; l’autre écoute. Si le premier n’entend plus la station distante, l’autre accepte sa troisième demande
+de connexion. Paxon reconnaît le canal commun à ce que les deux reçoivent les mêmes trames ; il n’y a rien à régler. Font exception les
+périphériques qui ont leur propre couche 2 (mode hôte, FlexNet), car ils répondent eux-mêmes.
+:::
+
 ## Ports série {#serial-ports}
 
 Les propriétés énumèrent les ports présents. Pour trouver un adaptateur USB, comparez la liste avant et après l’avoir branché.
+
+::: since 4.0.4074
+Un périphérique branché pendant que les propriétés sont ouvertes apparaît de lui-même dans la liste après quelques secondes, y compris les
+cartes son, les puces audio pour le PTT et les modems AATiS.
+:::
 
 | Système | Exemple |
 |---|---|

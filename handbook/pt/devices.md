@@ -13,8 +13,12 @@ dispositivo; a escolha do tipo está em [Escolha do dispositivo](page:choose-dev
 **Propriedades** volta a abrir as definições. Desmarcado, um dispositivo continua na lista, mas está desligado.
 
 ::: since 4.0.4074
-Com KISS, 6PACK, SRP e Direwolf, TXDELAY, persistência, slottime, TXTAIL e full duplex valem a partir de **Aplicar**; as ligações
-existentes mantêm-se.
+TXDELAY, persistência, slottime, full duplex e os parâmetros da página **AX.25** valem a partir de **Aplicar**; as ligações existentes
+mantêm-se. No soundmodem, isto vale também para o **Nível de transmissão** e o realce de 2200 Hz. Um modem AATiS e um TNC com IPKISS são
+abertos de novo para TXDELAY, persistência e slottime, e as suas ligações terminam.
+
+Nenhum dispositivo tem já um campo para TXTAIL; a espera após a última trama é sempre 0. Um TNC sabe por si quando saiu o último bit; o
+soundmodem liberta o PTT assim que a placa de som tiver reproduzido tudo.
 :::
 
 ## Estado {#status}
@@ -82,9 +86,21 @@ São possíveis até 32 dispositivos. Podem partilhar:
 Outros programas não podem usar ao mesmo tempo uma porta série aberta pelo Paxon. Para eles, o Paxon disponibiliza um
 [servidor KISS e um servidor AGWPE](page:other-programs).
 
+::: since 4.0.4074
+Se dois dispositivos ouvirem o mesmo canal de rádio, por exemplo um soundmodem e o TNC de um rádio portátil, só um deles responde. Uma ligação
+fica no dispositivo que a aceitou; o outro escuta. Se o primeiro deixar de ouvir a estação remota, o outro aceita o terceiro pedido de ligação
+desta. O Paxon reconhece o canal comum por ambos receberem as mesmas tramas; não há nada a ajustar. Excetuam-se os dispositivos com camada 2
+própria (hostmode, FlexNet), pois respondem por si.
+:::
+
 ## Portas série {#serial-ports}
 
 As propriedades listam as portas existentes. Para encontrar um adaptador USB, compare a lista antes e depois de o ligar.
+
+::: since 4.0.4074
+Um dispositivo ligado com as propriedades abertas aparece por si na lista ao fim de alguns segundos, incluindo placas de som, chips de som para
+o PTT e os modems AATiS.
+:::
 
 | Sistema | Exemplo |
 |---|---|

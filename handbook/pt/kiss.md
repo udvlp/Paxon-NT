@@ -18,7 +18,7 @@ real, e o Paxon deteta se ele responde.
 | SCS PTC-II, Tracker e DR-7800 | comutação com `@K` |
 | NinoTNC N9600A | sempre em modo KISS, 57600 baud por USB |
 | Mobilinkd TNC3 e TNC4 | sempre em modo KISS, por USB |
-| Kenwood TH-D72, TH-D74, TH-D75, TM-D710 | TNC incorporado, ver [Kenwood](page:kiss#kenwood) |
+| Kenwood TH-D72, TH-D74, TH-D75, TM-D710, TS-2000 | TNC incorporado, ver [Kenwood](page:kiss#kenwood) |
 
 Estas indicações baseiam-se na documentação dos fabricantes; nem todos os aparelhos foram experimentados com o Paxon NT.
 
@@ -56,6 +56,19 @@ Os TH-D72, TH-D74, TH-D75 e TM-D710 têm um TNC incorporado, que aparece como po
 
 A frequência ajusta-se no rádio, na banda de dados. Os modelos foram feitos segundo os manuais da Kenwood e ainda não foram experimentados
 nos aparelhos; os relatos de experiências são bem-vindos.
+
+::: since 4.0.4074
+Há também um modelo para o TNC incorporado do TS-2000. A banda de dados e o próprio TNC ajustam-se no rádio:
+
+| Menu | Ajuste |
+|---|---|
+| 46 | banda de dados: MAIN ou SUB |
+| 47 | velocidade rádio: 1200 ou 9600, como no modelo |
+| 55 | ON liga o TNC, o visor mostra «PKT» |
+| 56 | velocidade da tomada COM, como **Velocidade (baud)** no Paxon |
+
+Enquanto o menu 55 estiver em ON, nenhum outro programa pode comandar o rádio pela tomada COM.
+:::
 
 ## Definições {#settings}
 
