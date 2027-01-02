@@ -306,6 +306,76 @@ fn device_dialogs_list_the_hardware_of_the_core() {
     assert_eq!(items, ports);
 }
 
+/// The sound cards, the chips for the PTT and the AATiS modems follow what is plugged in while a
+/// dialog lists them, from a core of before as well; what was chosen stays, also unplugged.
+#[test]
+fn the_sound_cards_follow_while_a_device_dialog_is_open() {
+    use crate::forms::{soundmodem_device::id as modem, tnc_device::id as tnc};
+    let fonts = crate::resources::fonts();
+    let mut config = config::Config::default();
+    let soundmodem = config::SoundmodemSettings {
+        input: "Card A".into(),
+        ptt: config::PttMethod::Cm108,
+        ..Default::default()
+    };
+    config.devices = vec![
+        config::Device::new(config::DeviceKind::Soundmodem(soundmodem)),
+        config::Device::new(config::DeviceKind::Aatis(Default::default())),
+    ];
+    let mut r = Rig::with(&fonts, config, None);
+    r.core.old.store(true, std::sync::atomic::Ordering::SeqCst);
+    let main = r.main;
+    let names = |v: &[&str]| v.iter().map(|p| p.to_string()).collect::<Vec<_>>();
+    let asked = |r: &mut Rig| {
+        r.event(main, AppEvent::Wake);
+        let sent = r.core.take_sent();
+        sent.iter().filter(|c| matches!(c, Command::ListHardware { .. })).count()
+    };
+    let told = |r: &mut Rig, cards: &[&str], modems: &[&str]| {
+        let hardware = paxcore::Hardware {
+            sound_inputs: names(cards),
+            sound_outputs: names(cards),
+            cm108: names(cards),
+            modems: names(modems),
+            ..Default::default()
+        };
+        r.core(CoreEvent::Hardware { request: paxcore::RequestId::default(), hardware });
+    };
+    r.click(main, main_win::SETTINGS);
+    let s = r.form(settings::FORM);
+    assert_eq!(asked(&mut r), 1, "when the settings open");
+    told(&mut r, &["Card A"], &[]);
+    assert_eq!(asked(&mut r), 0, "no dialog lists them");
+    let open = |r: &mut Rig, row: usize, form: &str| {
+        let lv = r.root(s).find_list_mut(dev::DEVICE_LIST).unwrap();
+        widgets::lists::select_row(lv, Some(row));
+        r.click(s, dev::PROPERTIES);
+        r.form(form)
+    };
+
+    let d = open(&mut r, 0, modem::FORM);
+    assert_eq!(asked(&mut r), 1);
+    assert_eq!(asked(&mut r), 0, "not before the answer");
+    told(&mut r, &["Card A", "Card B"], &[]);
+    assert_eq!(ui::list_items(r.root(d), modem::INPUT)[1..], ["Card A", "Card B"]);
+    assert_eq!(ui::list_items(r.root(d), modem::PTT_PORT), ["Card A", "Card B"]);
+    assert_eq!(r.root(d).find(modem::INPUT).unwrap().selected(), Some(1));
+    assert_eq!(r.root(d).find(modem::OUTPUT).unwrap().selected(), Some(0));
+    r.root(d).find_mut(modem::OUTPUT).unwrap().set_selected(Some(2));
+    told(&mut r, &["Card C"], &[]);
+    assert_eq!(ui::list_items(r.root(d), modem::INPUT)[1..], ["Card C", "Card A"]);
+    assert_eq!(r.root(d).find(modem::INPUT).unwrap().selected(), Some(2));
+    assert_eq!(ui::list_items(r.root(d), modem::OUTPUT)[1..], ["Card C", "Card B"]);
+    assert_eq!(r.root(d).find(modem::OUTPUT).unwrap().selected(), Some(2));
+    r.close(d, DialogResult::Cancel);
+    assert_eq!(asked(&mut r), 0);
+
+    let d = open(&mut r, 1, tnc::FORM);
+    assert_eq!(asked(&mut r), 1);
+    told(&mut r, &[], &["AS296"]);
+    assert_eq!(ui::list_items(r.root(d), tnc::PORT), ["AS296"]);
+}
+
 /// The list of the serial ports follows what is plugged in while the dialog of a device is
 /// open; what the user typed or chose stays. The core is asked only while a dialog lists them,
 /// and one of before not at all.

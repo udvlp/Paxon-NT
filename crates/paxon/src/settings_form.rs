@@ -751,20 +751,27 @@ impl SettingsDialog {
         self.devices.set_serial_ports(ports);
     }
 
-    /// The name of the open dialog of a device that lists serial ports.
-    pub fn ports_dialog(&self) -> Option<&str> {
+    /// The open dialog of a device that lists devices of the computer, and its device.
+    fn listing(&self) -> Option<(&str, usize)> {
         match &self.pending {
-            Some((form, Pending::Device(DeviceModal::Properties(i))))
-                if self.devices.lists_ports(*i) =>
-            {
-                Some(form)
-            }
+            Some((form, Pending::Device(DeviceModal::Properties(i)))) => Some((form, *i)),
             _ => None,
         }
     }
 
-    /// `dialog`, that of [`SettingsDialog::ports_dialog`], lists the serial ports as they are
-    /// now.
+    /// The name of the open dialog of a device that lists serial ports, sound cards or modems.
+    pub fn ports_dialog(&self) -> Option<&str> {
+        let lists = |i| self.devices.lists_ports(i) || self.devices.lists_cards(i);
+        self.listing().filter(|(_, i)| lists(*i)).map(|(form, _)| form)
+    }
+
+    /// Whether the open dialog of a device lists serial ports, and whether sound cards or modems.
+    pub fn dialog_lists(&self) -> (bool, bool) {
+        let Some((_, i)) = self.listing() else { return (false, false) };
+        (self.devices.lists_ports(i), self.devices.lists_cards(i))
+    }
+
+    /// `dialog`, that of [`SettingsDialog::ports_dialog`], lists the devices as they are now.
     pub fn update_ports(&self, dialog: &mut Control) {
         if let Some((_, Pending::Device(DeviceModal::Properties(i)))) = &self.pending {
             self.devices.update_ports(*i, dialog);

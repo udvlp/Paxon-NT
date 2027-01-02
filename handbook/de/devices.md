@@ -88,6 +88,11 @@ Andere Programme können eine von Paxon geöffnete serielle Schnittstelle nicht 
 Die Eigenschaften listen die vorhandenen Schnittstellen auf. Einen USB-Adapter findest du, indem du die Liste vor und nach dem
 Anstecken vergleichst.
 
+::: since 4.0.4074
+Ein Gerät, das du bei offenen Eigenschaften ansteckst, erscheint nach wenigen Sekunden von selbst in der Liste, auch Soundkarten, Soundchips für die PTT
+und die Modems von AATiS.
+:::
+
 | System | Beispiel |
 |---|---|
 | Linux | `/dev/ttyUSB0`, `/dev/ttyACM0` |

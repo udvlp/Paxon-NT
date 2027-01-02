@@ -301,15 +301,6 @@ impl App {
         }
     }
 
-    /// The core has told which devices its computer has.
-    pub(super) fn hardware_told(&mut self, cx: &mut Context, hardware: paxcore::Hardware) {
-        if let Some((form, s)) = self.dialogs.find_mut::<SettingsWindow>() {
-            s.d.set_hardware(cx.get(form), hardware.clone());
-        }
-        self.model.ports.hardware = hardware;
-        self.update_port_lists(cx);
-    }
-
     /// The core asks the Paxon of the access line in the open dialog which ports it lends.
     fn ask_other_ports(&mut self, cx: &mut Context) {
         let request = self.new_request();
@@ -347,7 +338,7 @@ impl App {
         match reply {
             Reply::Show(dialog) => {
                 self.dialogs.show_modal(cx, *dialog, SettingsChild);
-                // a soundmodem's shows how it receives, many list the serial ports (`signal_wake`
+                // a soundmodem's shows how it receives, many list devices of the computer (`signal_wake`
                 // and `serial_ports_wake`, once this call is over)
                 (self.wake)();
             }

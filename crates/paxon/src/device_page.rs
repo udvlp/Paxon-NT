@@ -1731,8 +1731,18 @@ impl DevicePage {
         })
     }
 
-    /// The open settings dialog of the device `i` lists the serial ports as they are now; what
-    /// was typed or chosen in it stays.
+    /// Whether the settings dialog of the device `i` lists sound cards or modems on the USB.
+    pub fn lists_cards(&self, i: usize) -> bool {
+        self.entries.get(i).is_some_and(|e| {
+            matches!(
+                e.device.kind,
+                DeviceKind::Soundmodem(_) | DeviceKind::Addon(_) | DeviceKind::Aatis(_)
+            )
+        })
+    }
+
+    /// The open settings dialog of the device `i` lists the devices of the computer as they are
+    /// now; what was typed or chosen in it stays.
     pub fn update_ports(&self, i: usize, dialog: &mut Control) {
         if let Some(e) = self.entries.get(i)
             && let Some(d) = dialog_of(&e.device.kind)
@@ -2068,7 +2078,7 @@ trait DeviceDialog {
     fn show(&self, form: &mut Control, shown: &Shown);
     /// Takes the values of the dialog of a device of `class`, checked and limited.
     fn read(&mut self, _dialog: &Control, _class: DeviceClass, _hardware: &Hardware) {}
-    /// The serial ports of `hardware` into the open dialog of a device of `class`, if it lists
+    /// What `hardware` has, into the open dialog of a device of `class`, if it lists
     /// them.
     fn update_ports(&self, _form: &mut Control, _class: DeviceClass, _hardware: &Hardware) {}
 }
@@ -2506,9 +2516,9 @@ impl DeviceDialog for TncSettings {
 
     fn update_ports(&self, form: &mut Control, class: DeviceClass, hardware: &Hardware) {
         // (an AATiS modem is on the USB)
-        if class != DeviceClass::Aatis {
-            update_items(form, tnc::PORT, &hardware.serial_ports);
-        }
+        let aatis = class == DeviceClass::Aatis;
+        let ports = if aatis { &hardware.modems } else { &hardware.serial_ports };
+        update_items(form, tnc::PORT, ports);
     }
 
     fn read(&mut self, dialog: &Control, class: DeviceClass, _hardware: &Hardware) {
@@ -2866,6 +2876,21 @@ fn show_sound_devices(form: &mut Control, name: &str, found: Vec<String>, stored
     set_items(form, name, &list, Some(index));
 }
 
+/// The sound devices `found` now in a list of [`show_sound_devices`] the user may be working
+/// with: the one `stored` and the one chosen stay in it, also while they are unplugged.
+fn update_sound_devices(form: &mut Control, name: &str, found: &[String], stored: &str) {
+    use i18n::form::soundmodem_device as t;
+    let chosen = read_sound_device(form, name, stored);
+    let mut list = vec![i18n::tr!(t::DEFAULT_DEVICE).to_string()];
+    list.extend_from_slice(found);
+    for kept in [stored, &chosen] {
+        if !kept.is_empty() && !list[1..].iter().any(|d| d == kept) {
+            list.push(kept.to_string());
+        }
+    }
+    update_items(form, name, &list);
+}
+
 /// The sound device chosen in a list of [`show_sound_devices`]: empty for the default.
 fn read_sound_device(dialog: &Control, name: &str, old: &str) -> String {
     match selected(dialog, name) {
@@ -2985,6 +3010,8 @@ impl DeviceDialog for SoundmodemSettings {
     }
 
     fn update_ports(&self, form: &mut Control, _class: DeviceClass, hardware: &Hardware) {
+        update_sound_devices(form, soundmodem::INPUT, &hardware.sound_inputs, &self.input);
+        update_sound_devices(form, soundmodem::OUTPUT, &hardware.sound_outputs, &self.output);
         let serial =
             matches!(ptt_method(form), Some(config::PttMethod::Rts | config::PttMethod::Dtr));
         if serial || civ_chosen(form) {

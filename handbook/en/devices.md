@@ -86,6 +86,11 @@ Other programs cannot use a serial port at the same time that Paxon has opened. 
 
 The properties list the ports present. To find a USB adapter, compare the list before and after plugging it in.
 
+::: since 4.0.4074
+A device plugged in while the properties are open appears in the list by itself after a few seconds, sound cards, sound chips for the PTT and the
+modems of AATiS included.
+:::
+
 | System | Example |
 |---|---|
 | Linux | `/dev/ttyUSB0`, `/dev/ttyACM0` |
