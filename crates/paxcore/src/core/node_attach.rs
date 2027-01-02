@@ -1,10 +1,11 @@
-//! ATTACH and DETACH: the sysop of the node adds ports over IP, gives them another partner and
+//! ATTACH and DETACH: the sysop of the node adds ports, gives them another partner or place and
 //! takes them away. Like his other changes ([`super::node_remote`]) they are on trial first.
 
 use std::collections::BTreeMap;
 
-use config::{DeviceKind, NODE_MAX_PORT, NodeSettings};
-use node::{Attach, IpKind};
+use config::{AGWPE_DEFAULT_PORT, DIREWOLF_DEFAULT_PORT};
+use config::{DeviceKind, KissChecksum, NODE_MAX_PORT, NodeSettings, TncSettings};
+use node::{Attach, AttachKind, Checksum, Input as NodeInput, LinkId};
 
 use super::Core;
 use super::node_lines::rename_port;
@@ -18,6 +19,9 @@ use crate::port::DeviceStatus;
 /// A port added here has a number so far above the others: a window numbers its next device right
 /// behind those it knows, and it does not know this one before it is kept.
 const GAP: u32 = 1000;
+
+/// The highest number of a 6PACK TNC in its ring.
+const MAX_RING: u32 = 6;
 
 /// The port has a device that is switched off in the settings, which only a window does.
 const OFF: &str = "this port is switched off at the computer";
@@ -48,7 +52,7 @@ impl Core {
             return Err("this port is about to go".into());
         }
         let kind = self.next_kind(p.port).filter(|k| p.radio.is_none() && kind_of(k).is_some());
-        kind.cloned().ok_or_else(|| format!("port {} is no AXUDP, AXIP or IPKISS port", p.number))
+        kind.cloned().ok_or_else(|| format!("port {} is set up at the computer only", p.number))
     }
 
     /// Whether a device that is switched off has the number: its own, else that of its place.
@@ -64,7 +68,7 @@ impl Core {
     /// The program's own operator keeps at once: not what somebody else has on trial.
     fn is_free(&self, who: &Sysop, port: PortId) -> Result<(), String> {
         match who.own && self.is_moved(port) {
-            true => Err("this port is on trial: OK keeps it".into()),
+            true => Err("this port is on trial: COMMIT or ROLLBACK first".into()),
             false => Ok(()),
         }
     }
@@ -92,15 +96,26 @@ impl Core {
             None if self.is_off(number) => return Err(OFF.into()),
             None => {}
         }
-        let kind = device(new, old.as_ref())?;
+        let beside = self.kinds.keys().filter_map(|no| self.next_kind(*no));
+        let beside = beside.filter(|_| old.is_none()).find(|k| is_beside(k, new));
+        let kind = device(new, old.as_ref(), beside)?;
         let shown = format!("{}\r{}", answer(!who.own), typed(number, &kind));
         if old.as_ref() == Some(&kind) {
             return Ok("*** ok, as it was".into());
         }
         let info = self.devices.info(&kind).ok_or("no such device here")?;
         let others = self.kinds.keys().filter(|no| Some(**no) != there);
-        let others = others.filter_map(|no| self.next_kind(*no));
-        for k in others.chain(self.disabled.iter().map(|(_, k)| k)) {
+        let others: Vec<&DeviceKind> = others.filter_map(|no| self.next_kind(*no)).collect();
+        // (TNCs of one kind may share a serial port)
+        let here = serial_port(&kind);
+        let taken = |k: &DeviceKind| {
+            let there = serial_port(k).zip(here);
+            kind_of(k) != kind_of(&kind) && there.is_some_and(|(a, b)| is_serial(a, b))
+        };
+        if others.iter().any(|k| taken(k)) {
+            return Err("another port has this serial port".into());
+        }
+        for k in others.into_iter().chain(self.disabled.iter().map(|(_, k)| k)) {
             if kind_of(k) == kind_of(&kind) && k.device_id() == kind.device_id() {
                 return Err("another port has this address".into());
             }
@@ -112,7 +127,9 @@ impl Core {
         // (nobody comes over one that does not work)
         let waits = !who.own && there.is_some_and(|p| self.runs(p));
         let port = there.unwrap_or_else(|| self.new_port());
+        let line = typed(number, &kind);
         self.change_device(who, port, Some(kind), number, waits);
+        self.trial.add(Some(port), who, line);
         Ok(match waits {
             true => {
                 format!("{shown}\r*** the port starts anew in {} s, its links end", REOPEN / 1000)
@@ -133,6 +150,7 @@ impl Core {
         self.log_change(who, &node::Change::Detach(number), !who.own);
         let waits = !who.own && self.runs(p.port);
         self.change_device(who, p.port, None, number, waits);
+        self.trial.add(Some(p.port), who, format!("DETACH {number}"));
         let answer = answer(!who.own);
         Ok(match waits {
             true => format!("{answer}\r*** the port goes in {} s, its links end", REOPEN / 1000),
@@ -140,7 +158,39 @@ impl Core {
         })
     }
 
-    /// ATTACH alone: the ports over IP, as they are typed.
+    /// ATTACH ?: the serial ports of the computer are looked for, which can take a while.
+    pub(super) fn ask_serial_ports(&mut self, link: LinkId) {
+        let (devices, tx) = (self.devices.clone(), self.input_tx.clone());
+        self.worker.run(Box::new(move || {
+            let _ = tx.send(super::Input::NodeSerialPorts(link, devices.serial_ports()));
+        }));
+    }
+
+    /// ... and have been found.
+    pub(super) fn serial_ports_found(&mut self, link: LinkId, found: &[String]) {
+        let ports = self.numbered();
+        let of = |name: &str| {
+            let there = ports.iter().filter(|p| {
+                self.next_kind(p.port).and_then(serial_port).is_some_and(|s| is_serial(s, name))
+            });
+            let numbers: Vec<String> = there.map(|p| p.number.to_string()).collect();
+            match numbers.is_empty() {
+                true => String::new(),
+                false => format!("port {}", numbers.join(", ")),
+            }
+        };
+        let lines = found.iter().map(|n| format!("{n:<20} {}", of(n)).trim_end().to_string());
+        let text = match found.is_empty() {
+            true => "*** no serial ports".into(),
+            false => lines.collect::<Vec<_>>().join("\r"),
+        };
+        let now = self.clock();
+        if let Some(h) = &mut self.node {
+            h.input(now, NodeInput::Answer { link, text: crate::text::encode(&text) });
+        }
+    }
+
+    /// ATTACH alone: the ports that can come so, as they are typed.
     pub(super) fn attached_text(&self, ports: &[Numbered]) -> String {
         let kinds = ports.iter().filter(|p| p.radio.is_none()).filter_map(|p| {
             let kind = self.next_kind(p.port).filter(|k| kind_of(k).is_some())?;
@@ -148,7 +198,7 @@ impl Core {
         });
         let lines: Vec<String> = kinds.collect();
         match lines.is_empty() {
-            true => "*** no AXUDP, AXIP or IPKISS ports".into(),
+            true => "*** no ports of ATTACH".into(),
             false => lines.join("\r"),
         }
     }
@@ -332,76 +382,209 @@ impl Core {
 }
 
 /// Which of the devices that come and go here it is.
-fn kind_of(kind: &DeviceKind) -> Option<IpKind> {
+fn kind_of(kind: &DeviceKind) -> Option<AttachKind> {
+    Some(match kind {
+        DeviceKind::Axudp(_) => AttachKind::Axudp,
+        DeviceKind::Axip(_) => AttachKind::Axip,
+        DeviceKind::Ipkiss(_) => AttachKind::Ipkiss,
+        DeviceKind::Sixpack(_) => AttachKind::Sixpack,
+        DeviceKind::Kiss(_) => AttachKind::Kiss,
+        DeviceKind::Srp(_) => AttachKind::Srp,
+        DeviceKind::Tnc7multi(_) => AttachKind::Tnc7multi,
+        DeviceKind::Pr430(_) => AttachKind::Pr430,
+        DeviceKind::Aatis(_) => AttachKind::Aatis,
+        DeviceKind::Direwolf(_) => AttachKind::Direwolf,
+        DeviceKind::Agwpe(_) => AttachKind::Agwpe,
+        // (more than a line says, or nothing of it may be known on the air)
+        DeviceKind::AxudpUsers(_)
+        | DeviceKind::Soundmodem(_)
+        | DeviceKind::HostmodeSerial(_)
+        | DeviceKind::Pactor(_)
+        | DeviceKind::Flexnet(_)
+        | DeviceKind::Paxon(_)
+        | DeviceKind::Addon(_)
+        | DeviceKind::Node(_) => return None,
+    })
+}
+
+/// A device of this kind as it is by default.
+fn new_device(kind: AttachKind) -> DeviceKind {
     match kind {
-        DeviceKind::Axudp(_) => Some(IpKind::Axudp),
-        DeviceKind::Axip(_) => Some(IpKind::Axip),
-        DeviceKind::Ipkiss(_) => Some(IpKind::Ipkiss),
-        _ => None,
+        AttachKind::Axudp => DeviceKind::Axudp(Default::default()),
+        AttachKind::Axip => DeviceKind::Axip(Default::default()),
+        AttachKind::Ipkiss => DeviceKind::Ipkiss(Default::default()),
+        AttachKind::Sixpack => DeviceKind::Sixpack(TncSettings::sixpack()),
+        AttachKind::Kiss => DeviceKind::Kiss(Default::default()),
+        AttachKind::Srp => DeviceKind::Srp(Default::default()),
+        AttachKind::Tnc7multi => DeviceKind::Tnc7multi(Default::default()),
+        AttachKind::Pr430 => DeviceKind::Pr430(Default::default()),
+        AttachKind::Aatis => DeviceKind::Aatis(Default::default()),
+        AttachKind::Direwolf => DeviceKind::Direwolf(Default::default()),
+        AttachKind::Agwpe => DeviceKind::Agwpe(Default::default()),
     }
 }
 
-/// The device as it is typed; what is not comes from `old`, the one there.
-fn device(new: &Attach, old: Option<&DeviceKind>) -> Result<DeviceKind, String> {
-    let mut kind = match old {
-        Some(old) => old.clone(),
-        None => match new.kind {
-            IpKind::Axudp => DeviceKind::Axudp(Default::default()),
-            IpKind::Axip => DeviceKind::Axip(Default::default()),
-            IpKind::Ipkiss => DeviceKind::Ipkiss(Default::default()),
-        },
+/// The serial port the device is on.
+fn serial_port(kind: &DeviceKind) -> Option<&str> {
+    let port = match kind {
+        DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) | DeviceKind::Srp(t) => &t.port,
+        DeviceKind::Tnc7multi(t) => &t.port,
+        DeviceKind::Pr430(p) => &p.port,
+        DeviceKind::HostmodeSerial(h) => &h.port,
+        DeviceKind::Pactor(p) => &p.modem.port,
+        _ => return None,
     };
+    Some(port).filter(|p| !p.is_empty()).map(String::as_str)
+}
+
+/// Whether the names are those of one serial port (Windows does not mind the case).
+fn is_serial(a: &str, b: &str) -> bool {
+    a == b || a.to_ascii_uppercase().starts_with("COM") && a.eq_ignore_ascii_case(b)
+}
+
+/// Whether `there` serves another radio port of the same TNC or program as the new device: then
+/// they share what is set of the way to it.
+fn is_beside(there: &DeviceKind, new: &Attach) -> bool {
+    let server = |host: &str, port: u32, default: u32| {
+        host.eq_ignore_ascii_case(&new.place) && port == new.remote.unwrap_or(default)
+    };
+    new.channel.is_some()
+        && kind_of(there) == Some(new.kind)
+        && match there {
+            DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) | DeviceKind::Srp(t) => {
+                t.port == new.place
+            }
+            DeviceKind::Direwolf(d) => server(&d.host, d.port, DIREWOLF_DEFAULT_PORT),
+            DeviceKind::Agwpe(a) => server(&a.host, a.port, AGWPE_DEFAULT_PORT),
+            _ => false,
+        }
+}
+
+/// The device as it is typed; what is not comes from `old`, the one there, or else from
+/// `beside`, another port of the same TNC.
+fn device(
+    new: &Attach,
+    old: Option<&DeviceKind>,
+    beside: Option<&DeviceKind>,
+) -> Result<DeviceKind, String> {
+    let there = old.or(beside).cloned();
+    let mut kind = there.unwrap_or_else(|| new_device(new.kind));
     if let Some(there) = kind_of(&kind).filter(|k| *k != new.kind) {
         return Err(format!("the port is {} now, DETACH it first", there.name()));
     }
     let set = |place: &mut u32, value: Option<u32>| *place = value.unwrap_or(*place);
     let name = match &mut kind {
         DeviceKind::Axudp(a) => {
-            a.host = new.host.clone();
+            a.host = new.place.clone();
             set(&mut a.local_port, new.local);
             set(&mut a.remote_port, new.remote);
             &mut a.name
         }
         DeviceKind::Axip(a) => {
-            a.host = new.host.clone();
+            a.host = new.place.clone();
             &mut a.name
         }
         DeviceKind::Ipkiss(i) => {
-            i.host = new.host.clone();
+            i.host = new.place.clone();
             set(&mut i.local_port, new.local);
             set(&mut i.remote_port, new.remote);
             i.axip = new.axip.unwrap_or(i.axip);
             i.crc = new.crc.unwrap_or(i.crc);
             &mut i.name
         }
+        DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) | DeviceKind::Srp(t) => {
+            t.port = new.place.clone();
+            set(&mut t.baudrate, new.baud);
+            set(&mut t.kiss_port, new.channel);
+            t.kiss_checksum = match new.checksum {
+                Some(Checksum::None) => KissChecksum::None,
+                Some(Checksum::Smack) => KissChecksum::Smack,
+                Some(Checksum::Rmnc) => KissChecksum::Rmnc,
+                None => t.kiss_checksum,
+            };
+            &mut t.name
+        }
+        DeviceKind::Tnc7multi(t) => {
+            t.port = new.place.clone();
+            set(&mut t.baudrate, new.baud);
+            set(&mut t.rate, new.rate);
+            &mut t.name
+        }
+        DeviceKind::Pr430(p) => {
+            p.port = new.place.clone();
+            &mut p.name
+        }
+        DeviceKind::Aatis(t) => {
+            // (the second of a kind is "AS296 (2)")
+            if !new.place.is_empty() {
+                t.port = new.place.replace('(', " (");
+            }
+            set(&mut t.baudrate, new.baud);
+            &mut t.name
+        }
+        DeviceKind::Direwolf(d) => {
+            d.host = new.place.clone();
+            set(&mut d.port, new.remote);
+            set(&mut d.kiss_port, new.channel);
+            &mut d.name
+        }
+        DeviceKind::Agwpe(a) => {
+            a.host = new.place.clone();
+            set(&mut a.port, new.remote);
+            set(&mut a.radio_port, new.channel);
+            &mut a.name
+        }
         _ => return Err("no such device here".into()),
     };
-    if let Some(n) = &new.name {
-        *name = n.clone();
+    match &new.name {
+        Some(n) => name.clone_from(n),
+        None if old.is_none() => name.clear(),
+        None => {}
     }
+    let typed = kind.clone();
     kind.normalize();
+    let ring = matches!(&kind, DeviceKind::Sixpack(t) if t.kiss_port > MAX_RING);
+    if kind != typed || ring {
+        return Err("a number is out of range, or does not go with the checksum".into());
+    }
     Ok(kind)
 }
 
 /// The command that attaches the device.
 fn typed(number: u32, kind: &DeviceKind) -> String {
     let udp = |local: u32, remote: u32| format!(" L{local} D{remote}");
-    let (host, options) = match kind {
+    let channel = |k: u32, first: u32| if k == first { String::new() } else { format!(" K{k}") };
+    let (place, options) = match kind {
         DeviceKind::Axudp(a) => (&a.host, udp(a.local_port, a.remote_port)),
         DeviceKind::Axip(a) => (&a.host, String::new()),
         DeviceKind::Ipkiss(i) => {
             let way = if i.axip { " AXIP".into() } else { udp(i.local_port, i.remote_port) };
             (&i.host, way + if i.crc { "" } else { " NOCRC" })
         }
+        DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) | DeviceKind::Srp(t) => {
+            let checksum = match t.kiss_checksum {
+                KissChecksum::None => "",
+                KissChecksum::Smack => " SMACK",
+                KissChecksum::Rmnc => " RMNC",
+            };
+            (&t.port, format!(" {}{}{checksum}", t.baudrate, channel(t.kiss_port, 0)))
+        }
+        DeviceKind::Tnc7multi(t) => (&t.port, format!(" {} R{}", t.baudrate, t.rate)),
+        DeviceKind::Pr430(p) => (&p.port, String::new()),
+        DeviceKind::Aatis(t) => (&t.port.replace(' ', ""), format!(" {}", t.baudrate)),
+        DeviceKind::Direwolf(d) => (&d.host, format!(" D{}{}", d.port, channel(d.kiss_port, 0))),
+        DeviceKind::Agwpe(a) => (&a.host, format!(" D{}{}", a.port, channel(a.radio_port, 1))),
         _ => return String::new(),
     };
-    let what = kind_of(kind).map_or("", IpKind::name);
-    let line = format!("ATTACH {number} {what} {host}{options} {}", kind.name().unwrap_or(""));
+    let what = kind_of(kind).map_or("", AttachKind::name);
+    let space = if place.is_empty() { "" } else { " " };
+    let name = kind.name().unwrap_or("");
+    let line = format!("ATTACH {number} {what}{space}{place}{options} {name}");
     line.trim_end().to_string()
 }
 
 /// Whether the devices differ in nothing but the channel access.
-fn is_same_but_access(a: &DeviceKind, b: &DeviceKind) -> bool {
+pub(super) fn is_same_but_access(a: &DeviceKind, b: &DeviceKind) -> bool {
     let (mut a, mut b) = (a.clone(), b.clone());
     if let Some(access) = b.channel_access() {
         a.set_channel_access(&access);

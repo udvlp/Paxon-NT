@@ -12,6 +12,11 @@ choix du type est traité sous [Choix du périphérique](page:choose-device).
 
 **Propriétés** rouvre les réglages. Sans coche, un périphérique reste enregistré mais désactivé.
 
+::: since 4.0.4074
+Avec KISS, 6PACK, SRP et Direwolf, TXDELAY, persistance, slottime, TXTAIL et duplex intégral s’appliquent dès **Appliquer** ; les
+connexions en cours sont conservées.
+:::
+
 ## État {#status}
 
 | État | Signification |

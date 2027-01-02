@@ -168,7 +168,8 @@ well, for example `echo "LINKS" | sudo paxon-core --node DL1ABC`.
 
 A sysop does the same over the air: `SYSOP` asks for some characters of
 `sysop_password`, `H` then lists the commands. What could shut the sysop out goes back after 10
-minutes unless it is kept with `OK` over a new connection.
+minutes unless it is kept with `COMMIT` over a new connection; `ROLLBACK` takes
+it back at once.
 
 ## 7. A window on another computer
 

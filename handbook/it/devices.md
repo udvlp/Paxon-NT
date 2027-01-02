@@ -12,6 +12,11 @@ per la scelta del tipo vedi [Scelta del dispositivo](page:choose-device).
 
 **Proprietà** riapre le impostazioni. Senza segno di spunta un dispositivo resta nell’elenco, ma è disattivato.
 
+::: since 4.0.4074
+Con KISS, 6PACK, SRP e Direwolf, TXDELAY, persistenza, slottime, TXTAIL e full duplex valgono da **Applica** in poi; le connessioni in
+corso restano attive.
+:::
+
 ## Stato {#status}
 
 | Stato | Significato |

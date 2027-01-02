@@ -51,7 +51,7 @@ ohne Bestätigung.
 | `WRITE I` | Text oder Liste ersetzen |
 | `KILL 12` | Verbindung trennen, Nummer aus `USERS` |
 | `RESET 2 DB0ABC` | Link zum Nachbarn neu aufbauen |
-| `OK` | Änderungen auf Probe übernehmen |
+| `COMMIT` | Änderungen auf Probe übernehmen (bis 4.0.4073 `OK`) |
 
 `H` listet nach der Anmeldung auch diese Befehle.
 
@@ -102,18 +102,32 @@ Bei KISS, 6PACK, SRP und Direwolf wirken `P T`, `P P` und `P W` sofort und ohne 
 | `ATTACH 16 AXUDP 192.0.2.1 L1234 D2345 DB0ABC` | Port 16 über AXUDP zu dieser Adresse: eigener UDP-Port 1234, dort 2345, Name DB0ABC |
 | `ATTACH 17 AXIP node.example.org` | Port 17 über AXIP |
 | `ATTACH 18 IPKISS 192.0.2.9` | Port 18 über IPKISS zu einem TNC; `AXIP` dahinter: direkt über IP, `NOCRC`: der TNC sendet keine Prüfsumme |
-| `ATTACH` | AXUDP-, AXIP- und IPKISS-Ports, jeweils als Zeile zum Eintippen |
+| `ATTACH 3 6PACK /dev/ttyUSB0 38400 K1 2m` | Port 3 mit einem 6PACK-TNC an dieser seriellen Schnittstelle: 38400 Baud, TNC 1 im Ring, Name 2m |
+| `ATTACH 4 KISS COM3 9600` | Port 4 mit einem KISS-TNC |
+| `ATTACH 5 DIREWOLF localhost` | Port 5 über Direwolf auf dem eigenen Rechner |
+| `ATTACH` | Ports, die `ATTACH` anlegen kann, jeweils als Zeile zum Eintippen |
+| `ATTACH ?` | serielle Schnittstellen des Rechners und die Ports daran |
 | `DETACH 16` | entfernt Port 16 |
 
-`L`, `D` und der Name können entfallen; ohne Angabe sind die UDP-Ports 10093 bei AXUDP und 93 bei IPKISS. Ist die Nummer schon vergeben,
-erhält der Port die neuen Werte und behält alle nicht genannten, seine Nummer und seine Nachbarn. Ein neuer Port arbeitet sofort. Ein
-laufender startet nach 20 Sekunden neu oder endet dann; seine Verbindungen enden dabei. Beide Befehle gelten über Funk
+| Gerät | Mögliche Angaben hinter Schnittstelle oder Adresse |
+|---|---|
+| `6PACK`, `SRP` | Baudrate, `K`: Nummer des TNC im Ring |
+| `KISS` | Baudrate, `K`: KISS-Port, `SMACK`, `RMNC` oder `NOCRC`: Prüfsumme |
+| `TNC7MULTI` | Baudrate, `R`: Geschwindigkeit auf dem Kanal |
+| `PR430` | keine |
+| `AATIS` | statt der Schnittstelle `AS296` oder `AS607`, kann entfallen; Baudrate auf dem Kanal |
+| `DIREWOLF`, `AGWPE` | `D`: TCP-Port, `K`: Funkkanal |
+
+Die Angaben hinter der Adresse und der Name können entfallen; ohne Angabe sind die UDP-Ports 10093 bei AXUDP und 93 bei IPKISS. Ist die
+Nummer schon vergeben, erhält der Port die neuen Werte und behält alle nicht genannten, seine Nummer und seine Nachbarn. Ein neuer Port
+arbeitet sofort. Ein laufender startet nach 20 Sekunden neu oder endet dann; seine Verbindungen enden dabei. Beide Befehle gelten über Funk
 [auf Probe](page:paxnet-sysop#trial). Nach `DETACH` bleiben die Nachbarn für die Nummer eingetragen, `L -` entfernt sie.
 
 Unter Linux braucht der Dienst für AXIP und IPKISS [Rechte](page:paxnet-headless#rights), die nur am Rechner vergeben werden. Richte sie vor
 dem ersten `ATTACH` ein: Ohne sie ist der Port zwar eingetragen, arbeitet aber nicht, und `MODE` zeigt `down`.
 
-Andere Geräte richtest du am Rechner ein.
+Ein weiterer TNC am selben Ring oder KISS-Port desselben TNC übernimmt Baudrate und übrige Werte vom ersten. TXDELAY, Persistenz und Slottime
+stellst du mit `P T`, `P P` und `P W` ein. Soundmodem, Hostmode-TNCs, PACTOR-Modems, FlexNet und AXUDP für Benutzer richtest du am Rechner ein.
 :::
 
 ## Texte und Listen {#texts}
@@ -144,14 +158,23 @@ Was den Sysop aussperren könnte, gilt über Funk zunächst 10 Minuten:
 
 ```
 =>l 1 db0def >
-*** ok, on trial for 10 min: connect anew and enter SYSOP and OK to keep it
+*** ok, on trial for 10 min: connect anew and enter SYSOP and COMMIT to keep it
 ```
 
 1. Trenne die Verbindung und connecte den Knoten neu.
 2. Melde dich mit `SYSOP` an.
-3. Gib `OK` ein; die Antwort ist `*** kept`.
+3. Gib `COMMIT` (bis 4.0.4073 `OK`) ein; die Antwort ist `*** kept`.
 
-Ohne `OK` stellt PaxNet nach Ablauf den alten Stand wieder her. Sofort gelten `SET TIMEOUT`, Texte, Baken, Suchwege und Convers-Partner.
+Ohne `COMMIT` stellt PaxNet nach Ablauf den alten Stand wieder her. Sofort gelten `SET TIMEOUT`, Texte, Baken, Suchwege und Convers-Partner.
+
+::: since 4.0.4074
+| Befehl | Wirkung |
+|---|---|
+| `PENDING` | zeigt die Änderungen auf Probe als Eingabezeilen mit dem Rufzeichen des Sysops und die Restzeit |
+| `ROLLBACK` | stellt den alten Stand sofort wieder her, auch ohne neue Verbindung |
+
+Muss für `ROLLBACK` ein Port neu starten oder entfallen, geschieht das nach 20 s; bis dahin nimmt PaxNet keine Änderungen auf Probe an.
+:::
 
 ## Protokoll {#log}
 

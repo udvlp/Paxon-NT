@@ -51,7 +51,7 @@ here and need no confirmation.
 | `WRITE I` | replaces a text or list |
 | `KILL 12` | ends a connection, number from `USERS` |
 | `RESET 2 DB0ABC` | sets up the link to the neighbour anew |
-| `OK` | keeps changes on trial |
+| `COMMIT` | keeps changes on trial (up to 4.0.4073 `OK`) |
 
 After the login, `H` lists these commands too.
 
@@ -102,18 +102,33 @@ With KISS, 6PACK, SRP and Direwolf, `P T`, `P P` and `P W` take effect at once a
 | `ATTACH 16 AXUDP 192.0.2.1 L1234 D2345 DB0ABC` | port 16 over AXUDP to this address: own UDP port 1234, 2345 there, name DB0ABC |
 | `ATTACH 17 AXIP node.example.org` | port 17 over AXIP |
 | `ATTACH 18 IPKISS 192.0.2.9` | port 18 over IPKISS to a TNC; followed by `AXIP`: straight over IP, by `NOCRC`: the TNC sends no checksum |
-| `ATTACH` | the AXUDP, AXIP and IPKISS ports, each as a line to type |
+| `ATTACH 3 6PACK /dev/ttyUSB0 38400 K1 2m` | port 3 with a 6PACK TNC on this serial port: 38400 baud, TNC 1 in the ring, name 2m |
+| `ATTACH 4 KISS COM3 9600` | port 4 with a KISS TNC |
+| `ATTACH 5 DIREWOLF localhost` | port 5 over Direwolf on the same computer |
+| `ATTACH` | the ports `ATTACH` can set up, each as a line to type |
+| `ATTACH ?` | serial ports of the computer and the ports on them |
 | `DETACH 16` | removes port 16 |
 
-`L`, `D` and the name may be left out; the UDP ports are then 10093 with AXUDP and 93 with IPKISS. If the number is taken, the port gets the
-new values and keeps those not named, its number and its neighbours. A new port works at once. One that is running restarts after
-20 seconds, or ends then; its connections end. Over the air both commands are [on trial](page:paxnet-sysop#trial) first. After `DETACH` the neighbours stay
-entered for the number; `L -` removes them.
+| Device | Options after the serial port or address |
+|---|---|
+| `6PACK`, `SRP` | baud rate, `K`: number of the TNC in the ring |
+| `KISS` | baud rate, `K`: KISS port, `SMACK`, `RMNC` or `NOCRC`: checksum |
+| `TNC7MULTI` | baud rate, `R`: speed on the channel |
+| `PR430` | none |
+| `AATIS` | instead of the serial port `AS296` or `AS607`, may be left out; baud rate on the channel |
+| `DIREWOLF`, `AGWPE` | `D`: TCP port, `K`: radio channel |
+
+The options and the name may be left out; the UDP ports are then 10093 with AXUDP and 93 with IPKISS. If the number is taken, the port gets
+the new values and keeps those not named, its number and its neighbours. A new port works at once. One that is running restarts after 20
+seconds, or ends then; its connections end. Over the air both commands are [on trial](page:paxnet-sysop#trial) first. After `DETACH` the
+neighbours stay entered for the number; `L -` removes them.
 
 On Linux the service needs [rights](page:paxnet-headless#rights) for AXIP and IPKISS, which are only given at the computer. Set them up before
 the first `ATTACH`: without them the port is entered but does not work, and `MODE` shows `down`.
 
-Other devices are set up at the computer.
+Another TNC in the same ring, or another KISS port of the same TNC, takes the baud rate and the other values from the first. TXDELAY,
+persistence and slot time are set with `P T`, `P P` and `P W`. The soundmodem, hostmode TNCs, PACTOR modems, FlexNet and AXUDP for users are
+set up at the computer.
 :::
 
 ## Texts and lists {#texts}
@@ -144,15 +159,24 @@ What could shut the sysop out is first valid for 10 minutes when changed over th
 
 ```
 =>l 1 db0def >
-*** ok, on trial for 10 min: connect anew and enter SYSOP and OK to keep it
+*** ok, on trial for 10 min: connect anew and enter SYSOP and COMMIT to keep it
 ```
 
 1. Disconnect and connect to the node again.
 2. Log in with `SYSOP`.
-3. Enter `OK`; the answer is `*** kept`.
+3. Enter `COMMIT` (up to 4.0.4073 `OK`); the answer is `*** kept`.
 
-Without `OK` PaxNet restores the previous state when the time is over. `SET TIMEOUT`, texts, beacons, search ways and convers partners take
+Without `COMMIT` PaxNet restores the previous state when the time is over. `SET TIMEOUT`, texts, beacons, search ways and convers partners take
 effect at once.
+
+::: since 4.0.4074
+| Command | Effect |
+|---|---|
+| `PENDING` | shows the changes on trial as lines to type, with the callsign of the sysop, and the time left |
+| `ROLLBACK` | restores the previous state at once, without a new connection |
+
+If a port has to start anew or go for `ROLLBACK`, this happens after 20 s; until then PaxNet takes no changes on trial.
+:::
 
 ## Log {#log}
 

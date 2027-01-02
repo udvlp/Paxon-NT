@@ -12,6 +12,11 @@ geldt; de keuze van het soort staat onder [Apparaat kiezen](page:choose-device).
 
 **Eigenschappen** opent de instellingen opnieuw. Zonder vinkje blijft een apparaat in de lijst staan, maar is het uitgeschakeld.
 
+::: since 4.0.4074
+Bij KISS, 6PACK, SRP en Direwolf gelden TXDELAY, persistentie, slottime, TXTAIL en volledig duplex vanaf **Toepassen**; bestaande
+verbindingen blijven behouden.
+:::
+
 ## Status {#status}
 
 | Status | Betekenis |

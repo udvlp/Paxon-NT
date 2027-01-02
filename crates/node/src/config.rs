@@ -703,7 +703,7 @@ mod tests {
             "? DB0ABC",
             "Q DB0ABC",
             "sy DB0ABC",
-            "OK DB0ABC",
+            "COMMIT DB0ABC",
         ] {
             assert_eq!(OwnCommand::parse(none), None, "{none}");
         }

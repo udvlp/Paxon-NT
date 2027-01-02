@@ -383,29 +383,67 @@ DL1AAA> h
 |                              s ways of FIND, t transmitters,
 |                              v convers servers, x blocked
 | REAd r, Write r              boards of the mailbox (name [days] [S] text)
-| Ok                           keeps what is on trial
+| COMmit                       keeps what is on trial
+| PENDing                      shows what is on trial, and how long
+| ROLLback                     takes back what is on trial
 | Kill number                  ends a connection, USERS has the numbers
 | Reset port [call]            starts a port anew, or the link to a neighbour
 | CAl port [minutes]           calibrates the modem, 0 ends it
-| ATtach port kind host ...    a port over IP: AXUDP, AXIP or IPKISS
-| DETach port                  takes a port over IP away
+| ATtach port kind place ...   a port more: AXUDP, 6PACK, KISS and others
+| DETach port                  takes a port away
 |
 : =>
-DL1AAA> h ok
+DL1AAA> h commit
 |
-| OK, short O
-| Ok                           keeps what is on trial
+| COMMIT, short COM
+| COMmit                       keeps what is on trial
 |
 | What could shut you out is on trial for 10 minutes if changed over the air.
-| To keep it, disconnect, connect anew, log in with SYSOP and enter OK. Else
-| the node goes back to what was before.
+| To keep it, disconnect, connect anew, log in with SYSOP and enter COMMIT.
+| Else the node goes back to what was before, with ROLLBACK at once.
+|
+: =>
+DL1AAA> h attach
+|
+| ATTACH, short AT
+| ATtach                       the ports that came so, as they are typed here
+| ATtach ?                     the serial ports of the computer
+|
+| ATTACH port AXUDP host [Lport] [Dport] [name]
+| ATTACH port AXIP host [name]
+| ATTACH port IPKISS host [Lport] [Dport] [AXIP] [NOCRC|CRC] [name]
+| ATTACH port 6PACK|SRP serial [baud] [Kn] [name]
+| ATTACH port KISS serial [baud] [Kn] [SMACK|RMNC|NOCRC] [name]
+| ATTACH port TNC7MULTI serial [baud] [Rrate] [name]
+| ATTACH port PR430 serial [name]
+| ATTACH port AATIS [AS296|AS607] [baud] [name]
+| ATTACH port DIREWOLF|AGWPE host [Dport] [Kn] [name]
+| Port is the number in PARMS, 0 to 99. If a port of this kind has it already,
+| it gets what you type and keeps the rest, and the neighbours entered for the
+| number stay. Host is the name or address of the other station or the TNC,
+| serial a serial port: COM3, /dev/ttyUSB0.
+| L  the own UDP port             D  the UDP or TCP port there
+| K  which radio port of the TNC  R  the speed on the air
+| AXIP   IPKISS straight over IP  NOCRC  no checksum
+| A new port works at once, one that works starts anew 20 seconds later and its
+| links end. MODE port shows whether it works.
+| Over the air a change is on trial for 10 minutes, see HELP COMMIT.
+|
+: =>
+DL1AAA> h pending
+|
+| PENDING, short PEND
+| PENDing                      shows what is on trial, and how long
+|
+| Each change as it is typed, with the callsign of who has made it, and the time
+| left until the node goes back. See HELP COMMIT.
 |
 : =>
 DL1AAA> u
 |
 |     No Port Call       Since  To
-|      2    3 DL2BBB-7     22m  prompt
-|      4    3 DL1AAA        1m  prompt
+|      2    3 DL2BBB-7     23m  prompt
+|      4    3 DL1AAA        2m  prompt
 |
 : =>
 DL1AAA> talk dl2bbb are you there?
@@ -488,7 +526,7 @@ DL1AAA> my x
 | *** usage: MY call [low [high]]
 |
 : =>
-DL1AAA> ok
+DL1AAA> commit
 | (the answer of the core)
 |
 : =>
@@ -600,17 +638,17 @@ DL2BBB-7> /topic 73 & 55
 DL2BBB-7> /mode
 | *** modes of channel 5: none
 DL2BBB-7> /mode +t
-| *** (15:11) dl2bbb set the modes of channel 5: +t
+| *** (15:12) dl2bbb set the modes of channel 5: +t
 DL2BBB-7> /mode x
 | *** usage: /mode [channel] +-flags (s p t i m l) | o user
 DL2BBB-7> /time
-| *** it is 15:12
+| *** it is 15:13
 DL2BBB-7> /uptime
-| *** db0aaa is up 1h07m
+| *** db0aaa is up 1h08m
 DL2BBB-7> /version
 | *** db0aaa: pax-4.0, a convers of its own
 DL2BBB-7> /sysinfo
-| *** db0aaa: pax-4.0, up 1h08m
+| *** db0aaa: pax-4.0, up 1h09m
 DL2BBB-7> /width
 | *** width: 80 columns
 DL2BBB-7> /width 60
@@ -666,7 +704,7 @@ DL1AAA> conv 5
 |     73 & 55
 | *** tell the others your name and town: /personal Tom, Ulm
 |
-DL2BBB-7: | *** (15:21) dl1aaa@db0aaa joined channel 5
+DL2BBB-7: | *** (15:22) dl1aaa@db0aaa joined channel 5
 DL1AAA> hello Tom
 DL2BBB-7: | <dl1aaa>: hello Tom
 DL1AAA> /msg dl2bbb only for you
@@ -694,7 +732,7 @@ DL1AAA> /quit see you
 | *** 73 de db0aaa
 |
 : =>
-DL2BBB-7: | *** (15:24) dl1aaa@db0aaa left channel 5 ("see you")
+DL2BBB-7: | *** (15:25) dl1aaa@db0aaa left channel 5 ("see you")
 DL2BBB-7> help
 | *** /help shows the commands
 DL2BBB-7> quit
@@ -863,12 +901,12 @@ DL2BBB-7> l all
 |
 | Messages for ALL
 |  Nr Call   Date     Time   Bytes  Title
-|   1 DL2BBB 24.12.26 15:33     11  Neue Antenne
+|   1 DL2BBB 24.12.26 15:34     11  Neue Antenne
 |
 : (ALL) DL2BBB de DB0AAA>
 DL2BBB-7> r all 1
 |
-| DL2BBB > ALL 1   24.12.26 15:33   11 bytes
+| DL2BBB > ALL 1   24.12.26 15:34   11 bytes
 | Title: Neue Antenne
 |
 | Sie steht.
@@ -876,8 +914,8 @@ DL2BBB-7> r all 1
 : (ALL) DL2BBB de DB0AAA>
 DL2BBB-7> r all 1 +
 |
-| DL2BBB > ALL 1   24.12.26 15:33   11 bytes
-| Message 2, 24.12.26 14:33 UTC, lives 90 days
+| DL2BBB > ALL 1   24.12.26 15:34   11 bytes
+| Message 2, 24.12.26 14:34 UTC, lives 90 days
 | Title: Neue Antenne
 |
 | Sie steht.
@@ -981,7 +1019,7 @@ DL1AAA> e
 DL1AAA> u
 |
 | Call   Last login      Logins  Name
-| DL1AAA 24.12.26 15:40       1 <20>
+| DL1AAA 24.12.26 15:41       1 <20>
 | DL2BBB 24.12.26 15:27       2  Tom
 |
 : () DL1AAA de DB0AAA>
@@ -1007,7 +1045,7 @@ DL2BBB-7> l all 1-
 |
 | Messages for ALL
 |  Nr Call   Date     Time   Bytes  Title
-|   1 DL2BBB 24.12.26 15:33     11  Neue Antenne
+|   1 DL2BBB 24.12.26 15:34     11  Neue Antenne
 |
 : (ALL) DL2BBB de DB0AAA>
 DL2BBB-7> /who
@@ -1019,8 +1057,8 @@ DL2BBB-7> /who
 DL2BBB-7> u *
 |
 | Port Call       Since  To
-|    3 DL2BBB-7   1h09m  mailbox
-|    3 DL1AAA       48m  prompt
+|    3 DL2BBB-7   1h10m  mailbox
+|    3 DL1AAA       49m  prompt
 |
 : () DL2BBB de DB0AAA>
 DL2BBB-7> version
@@ -1039,7 +1077,7 @@ DL2BBB-7> l all
 |
 | Messages for ALL
 |  Nr Call   Date     Time   Bytes  Title
-|   1 DL2BBB 24.12.26 15:33     11  Neue Antenne
+|   1 DL2BBB 24.12.26 15:34     11  Neue Antenne
 |
 : (ALL) DL2BBB de DB0AAA>
 DL2BBB-7> /width 80

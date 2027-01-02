@@ -172,7 +172,8 @@ Befehle können auch aus einer Datei oder einem Skript kommen, zum Beispiel
 
 Ein Sysop kann das auch über Funk: `SYSOP` fragt nach einzelnen Zeichen aus
 `sysop_password`, danach nennt `H` die Befehle. Was den Sysop aussperren könnte, wird nach 10 Minuten
-zurückgenommen, wenn es nicht über eine neue Verbindung mit `OK` bestätigt wird.
+zurückgenommen, wenn es nicht über eine neue Verbindung mit `COMMIT` bestätigt wird; `ROLLBACK`
+nimmt es sofort zurück.
 
 ## 7. Ein Fenster auf einem anderen Rechner
 

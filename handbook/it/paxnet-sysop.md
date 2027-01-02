@@ -51,7 +51,7 @@ effetto subito e senza conferma.
 | `WRITE I` | sostituisce un testo o un elenco |
 | `KILL 12` | chiude una connessione, numero da `USERS` |
 | `RESET 2 DB0ABC` | ristabilisce il link con il vicino |
-| `OK` | conferma le modifiche in prova |
+| `COMMIT` | conferma le modifiche in prova (fino a 4.0.4073 `OK`) |
 
 Dopo l’accesso `H` elenca anche questi comandi.
 
@@ -102,18 +102,33 @@ Con KISS, 6PACK, SRP e Direwolf, `P T`, `P P` e `P W` hanno effetto subito e sen
 | `ATTACH 16 AXUDP 192.0.2.1 L1234 D2345 DB0ABC` | porta 16 via AXUDP verso questo indirizzo: porta UDP propria 1234, là 2345, nome DB0ABC |
 | `ATTACH 17 AXIP node.example.org` | porta 17 via AXIP |
 | `ATTACH 18 IPKISS 192.0.2.9` | porta 18 via IPKISS verso un TNC; seguito da `AXIP`: direttamente su IP, da `NOCRC`: il TNC non invia il checksum |
-| `ATTACH` | porte AXUDP, AXIP e IPKISS, ciascuna come riga da digitare |
+| `ATTACH 3 6PACK /dev/ttyUSB0 38400 K1 2m` | porta 3 con un TNC 6PACK su questa porta seriale: 38400 baud, TNC 1 nell’anello, nome 2m |
+| `ATTACH 4 KISS COM3 9600` | porta 4 con un TNC KISS |
+| `ATTACH 5 DIREWOLF localhost` | porta 5 via Direwolf sullo stesso computer |
+| `ATTACH` | le porte che `ATTACH` può creare, ciascuna come riga da digitare |
+| `ATTACH ?` | porte seriali del computer e le porte che le usano |
 | `DETACH 16` | rimuove la porta 16 |
 
-`L`, `D` e il nome si possono omettere; le porte UDP sono allora 10093 con AXUDP e 93 con IPKISS. Se il numero è già occupato, la porta
+| Dispositivo | Opzioni dopo la porta seriale o l’indirizzo |
+|---|---|
+| `6PACK`, `SRP` | velocità, `K`: numero del TNC nell’anello |
+| `KISS` | velocità, `K`: porta KISS, `SMACK`, `RMNC` o `NOCRC`: checksum |
+| `TNC7MULTI` | velocità, `R`: velocità sul canale |
+| `PR430` | nessuna |
+| `AATIS` | al posto della porta seriale `AS296` o `AS607`, si può omettere; velocità sul canale |
+| `DIREWOLF`, `AGWPE` | `D`: porta TCP, `K`: canale radio |
+
+Le opzioni e il nome si possono omettere; le porte UDP sono allora 10093 con AXUDP e 93 con IPKISS. Se il numero è già occupato, la porta
 riceve i nuovi valori e mantiene quelli non indicati, il suo numero e i suoi vicini. Una porta nuova funziona subito. Una in funzione si
-riavvia dopo 20 secondi, oppure termina allora; le sue connessioni cadono. Via radio entrambi i comandi sono prima [in prova](page:paxnet-sysop#trial). Dopo
-`DETACH` i vicini restano registrati per il numero; `L -` li rimuove.
+riavvia dopo 20 secondi, oppure termina allora; le sue connessioni cadono. Via radio entrambi i comandi sono prima [in
+prova](page:paxnet-sysop#trial). Dopo `DETACH` i vicini restano registrati per il numero; `L -` li rimuove.
 
 Sotto Linux il servizio ha bisogno di [permessi](page:paxnet-headless#rights) per AXIP e IPKISS, che si concedono solo al computer.
 Impostali prima del primo `ATTACH`: senza di essi la porta è registrata ma non funziona, e `MODE` mostra `down`.
 
-Gli altri dispositivi si configurano al computer.
+Un altro TNC nello stesso anello, o un’altra porta KISS dello stesso TNC, riprende la velocità e gli altri valori dal primo. TXDELAY,
+persistenza e slottime si impostano con `P T`, `P P` e `P W`. Il soundmodem, i TNC in hostmode, i modem PACTOR, FlexNet e AXUDP per utenti si
+configurano al computer.
 :::
 
 ## Testi ed elenchi {#texts}
@@ -145,15 +160,24 @@ Ciò che potrebbe chiudere fuori il sysop vale via radio dapprima per 10 minuti:
 
 ```
 =>l 1 db0def >
-*** ok, on trial for 10 min: connect anew and enter SYSOP and OK to keep it
+*** ok, on trial for 10 min: connect anew and enter SYSOP and COMMIT to keep it
 ```
 
 1. Chiudi la connessione e connetti di nuovo il nodo.
 2. Accedi con `SYSOP`.
-3. Inserisci `OK`; la risposta è `*** kept`.
+3. Inserisci `COMMIT` (fino a 4.0.4073 `OK`); la risposta è `*** kept`.
 
-Senza `OK` PaxNet ripristina alla scadenza lo stato precedente. Hanno effetto immediato `SET TIMEOUT`, testi, beacon, vie di ricerca e partner
+Senza `COMMIT` PaxNet ripristina alla scadenza lo stato precedente. Hanno effetto immediato `SET TIMEOUT`, testi, beacon, vie di ricerca e partner
 del convers.
+
+::: since 4.0.4074
+| Comando | Effetto |
+|---|---|
+| `PENDING` | mostra le modifiche in prova come righe da digitare, con il nominativo del sysop, e il tempo rimanente |
+| `ROLLBACK` | ripristina subito lo stato precedente, anche senza una nuova connessione |
+
+Se per `ROLLBACK` una porta deve riavviarsi o sparire, ciò avviene dopo 20 s; fino ad allora PaxNet non accetta modifiche in prova.
+:::
 
 ## Registro {#log}
 

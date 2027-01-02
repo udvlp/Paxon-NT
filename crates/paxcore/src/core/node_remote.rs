@@ -1,9 +1,9 @@
 //! The settings of the node changed by its sysop at the prompt ([`node::Change`]).
 //!
 //! What may shut the sysop out is on trial first: it applies, but is not written, and goes back
-//! after [`TRIAL`] unless the sysop connects anew and keeps it. A core that starts again has the
-//! settings from before, too. Texts, and what the program's own operator changes, are kept at
-//! once.
+//! after [`TRIAL`], or once the sysop takes it back, unless the sysop connects anew and keeps it.
+//! A core that starts again has the settings from before, too. Texts, and what the program's own
+//! operator changes, are kept at once.
 
 use std::collections::BTreeMap;
 
@@ -18,6 +18,7 @@ use node::{Rule, Text, Way};
 use paxtypes::ChannelAccess;
 
 use super::Core;
+use super::node_attach::is_same_but_access;
 use super::node_ports::Numbered;
 use super::transmitter::Shared;
 use crate::api::{Command, TestSignal};
@@ -45,6 +46,19 @@ pub(super) struct Trial {
     /// gets in.
     changed: u64,
     until: u64,
+    /// The sysop has taken it back: nothing is added to it or kept until then.
+    back: bool,
+    /// The changes, as PENDING shows them.
+    changes: Vec<TrialChange>,
+}
+
+/// A change on trial.
+struct TrialChange {
+    /// The port whose device it changes; None: the settings of the node.
+    port: Option<PortId>,
+    by: String,
+    /// The command that asks for it
+    text: String,
 }
 
 /// Who changes something.
@@ -60,6 +74,9 @@ pub(super) struct Sysop {
 impl Core {
     /// What the sysop asks for, and the answer.
     pub(super) fn node_change(&mut self, who: &Sysop, change: Change) {
+        if change == Change::ShowSerial {
+            return self.ask_serial_ports(who.link);
+        }
         let text = match self.change(who, &change) {
             Ok(text) => text,
             Err(e) => format!("*** {e}"),
@@ -72,6 +89,7 @@ impl Core {
 
     pub(super) fn change(&mut self, who: &Sysop, change: &Change) -> Result<String, String> {
         let now = self.time().ms;
+        self.trial.tidy();
         let ports = self.numbered();
         let Some(h) = &self.node else { return Err("no node".into()) };
         let s = h.settings();
@@ -81,9 +99,15 @@ impl Core {
             Change::Read(text) => return Ok(read(s, *text)),
             Change::ShowItems => return Ok(items_text(s)),
             Change::ShowAttached => return Ok(self.attached_text(&ports)),
+            Change::ShowTrial => return Ok(self.trial.text(who, now)),
+            _ if self.trial.is_on() && self.trial.back && change.may_shut_out() => {
+                let secs = self.trial.until.saturating_sub(now).div_ceil(1000);
+                return Err(format!("the settings from before apply again in {secs} s"));
+            }
             Change::Attach { port, device } => return self.attach(who, *port, device),
             Change::Detach(port) => return self.detach(who, *port),
             Change::Keep => return self.keep(who),
+            Change::Back => return self.take_back(who),
             Change::Access { port, item, value } => {
                 let p = by_number(&ports, *port)?.port;
                 return self.set_access(who, p, *item, *value);
@@ -118,6 +142,7 @@ impl Core {
         if trial {
             self.trial.node.get_or_insert(before);
             self.trial.start(now);
+            self.trial.add(None, who, change.typed());
         } else if let Some(kept) = &mut self.trial.node {
             // it is none of what is on trial (which may name the ports by other numbers: then
             // it goes with the trial)
@@ -159,7 +184,7 @@ impl Core {
             return Err("no such port".into());
         };
         if who.own && self.is_moved(port) {
-            return Err("this port is on trial: OK keeps it".into());
+            return Err("this port is on trial: COMMIT or ROLLBACK first".into());
         }
         let mut new = old.clone();
         let Some(place) = new.access_mut().map(|a| of_access(a, item)) else {
@@ -177,6 +202,7 @@ impl Core {
         }
         let number = self.device_number(port);
         self.log_change(who, &Change::Access { port: number, item, value }, !who.own);
+        let typed = Change::Access { port: number, item, value }.typed();
         let waits = self.reopen.iter().any(|r| r.1 == port);
         if let Some(access) = new.channel_access().filter(|_| !waits && self.runs(port)) {
             if who.own {
@@ -185,6 +211,7 @@ impl Core {
             } else {
                 self.trial.devices.entry(port).or_insert(Some(old));
                 self.trial.start(self.time().ms);
+                self.trial.add(Some(port), who, typed);
             }
             self.set_channel_access(port, &access);
             return Ok(answer(!who.own));
@@ -197,6 +224,7 @@ impl Core {
             let running = self.kinds.get(&port).cloned().unwrap_or(old);
             self.trial.devices.entry(port).or_insert(Some(running));
             self.trial.start(due);
+            self.trial.add(Some(port), who, typed);
         }
         self.reopen.retain(|r| r.1 != port);
         self.reopen.push((due, port, Some(new)));
@@ -292,7 +320,41 @@ impl Core {
         })
     }
 
-    /// OK: what is on trial is kept.
+    /// ROLLBACK: what is on trial is taken back, after the answer if ports start anew for it.
+    fn take_back(&mut self, who: &Sysop) -> Result<String, String> {
+        if !self.trial.is_on() {
+            return Err("nothing is on trial".into());
+        }
+        self.ext.sysop_change(&who.peer.to_string(), "ROLLBACK");
+        // (what has not applied yet does not any more)
+        self.reopen.retain(|r| !self.trial.devices.contains_key(&r.1));
+        let stays =
+            |(port, before): (&PortId, &Option<DeviceKind>)| match (before, self.kinds.get(port)) {
+                (Some(before), Some(now)) => {
+                    let access = before.channel_access().is_some() && self.runs(*port);
+                    before == now || access && is_same_but_access(before, now)
+                }
+                (before, now) => before.is_none() && now.is_none(),
+            };
+        if who.own || self.trial.devices.iter().all(stays) {
+            self.end_trial();
+            return Ok("*** taken back".into());
+        }
+        (self.trial.back, self.trial.until) = (true, self.time().ms + REOPEN);
+        let secs = REOPEN / 1000;
+        Ok(format!("*** taken back in {secs} s: ports start anew or go, their links end"))
+    }
+
+    /// What is on trial is over: the settings from before apply again.
+    fn end_trial(&mut self) {
+        let trial = std::mem::take(&mut self.trial);
+        if let Some(s) = trial.node {
+            self.set_node_settings(s);
+        }
+        self.devices_back(trial.devices);
+    }
+
+    /// COMMIT: what is on trial is kept.
     fn keep(&mut self, who: &Sysop) -> Result<String, String> {
         if !self.trial.is_on() {
             return Err("nothing is on trial".into());
@@ -329,7 +391,7 @@ impl Core {
         if !devices.is_empty() {
             self.ext.devices_changed(&who.peer.to_string(), devices);
         }
-        self.ext.sysop_change(&who.peer.to_string(), "OK");
+        self.ext.sysop_change(&who.peer.to_string(), "COMMIT");
         Ok("*** kept".into())
     }
 
@@ -357,12 +419,10 @@ impl Core {
         if !self.trial.is_on() || now < self.trial.until {
             return;
         }
-        let trial = std::mem::take(&mut self.trial);
-        self.ext.sysop_change("PaxNet", "not kept: the settings from before apply again");
-        if let Some(s) = trial.node {
-            self.set_node_settings(s);
+        if !self.trial.back {
+            self.ext.sysop_change("PaxNet", "not kept: the settings from before apply again");
         }
-        self.devices_back(trial.devices);
+        self.end_trial();
     }
 
     /// The time (ms) of what [`Core::run_node_changes`] has to do next.
@@ -512,6 +572,44 @@ impl Trial {
     pub(super) fn start(&mut self, changed: u64) {
         self.changed = self.changed.max(changed);
         self.until = self.changed + TRIAL;
+        self.back = false;
+    }
+
+    /// Another change for PENDING, of who is not the program's own operator.
+    pub(super) fn add(&mut self, port: Option<PortId>, who: &Sysop, text: String) {
+        if !who.own {
+            self.changes.push(TrialChange { port, by: who.peer.to_string(), text });
+        }
+    }
+
+    /// Forgets the changes of what is not on trial any more: a window, or the program's own
+    /// operator, has set it since.
+    fn tidy(&mut self) {
+        let (node, devices) = (self.node.is_some(), &self.devices);
+        self.changes.retain(|c| c.port.map_or(node, |p| devices.contains_key(&p)));
+    }
+
+    /// PENDING: the changes, the time left and what the sysop `who` has to do.
+    fn text(&self, who: &Sysop, now: u64) -> String {
+        if !self.is_on() {
+            return "*** nothing is on trial".into();
+        }
+        let left = node::duration(self.until.saturating_sub(now).div_ceil(1000) * 1000);
+        let mut out = match self.back {
+            true => format!("*** taken back in {left}:"),
+            false => format!("*** on trial, {left} left:"),
+        };
+        for c in &self.changes {
+            out.push_str(&format!("\r{:<9} {}", c.by, c.text));
+        }
+        out.push_str(match (self.back, who.own || who.since > self.changed) {
+            (true, _) => "",
+            (_, true) => "\r*** COMMIT keeps it, ROLLBACK takes it back",
+            (_, false) => {
+                "\r*** connect anew and enter SYSOP and COMMIT to keep it, or ROLLBACK at once"
+            }
+        });
+        out
     }
 }
 
@@ -519,7 +617,7 @@ pub(super) fn answer(trial: bool) -> String {
     let min = TRIAL / 60_000;
     match trial {
         true => format!(
-            "*** ok, on trial for {min} min: connect anew and enter SYSOP and OK to keep it"
+            "*** ok, on trial for {min} min: connect anew and enter SYSOP and COMMIT to keep it"
         ),
         false => "*** ok".into(),
     }
@@ -637,8 +735,11 @@ fn apply(change: &Change, s: &mut NodeSettings, ports: &[Numbered]) -> Result<()
         | Change::Attach { .. }
         | Change::Detach(_)
         | Change::ShowAttached
+        | Change::ShowSerial
+        | Change::ShowTrial
         | Change::Calibrate { .. }
         | Change::Keep
+        | Change::Back
         | Change::ShowModes(_)
         | Change::Read(_)
         | Change::ShowItems => {}

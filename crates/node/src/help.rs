@@ -28,7 +28,7 @@ fn sysop_list() -> String {
 }
 
 /// What a change over the air has in common with others.
-const TRIAL: &str = "Over the air a change is on trial for 10 minutes, see HELP OK.\r";
+const TRIAL: &str = "Over the air a change is on trial for 10 minutes, see HELP COMMIT.\r";
 
 impl Command {
     /// What the command does, for everybody; for those of the sysop only what they do for him.
@@ -212,22 +212,30 @@ RESET port                   closes the port and opens it anew, for a TNC that\r
             }
             Command::Attach => {
                 "\
-ATTACH                       the ports over IP, as they are typed here\r\
+ATTACH                       the ports that came so, as they are typed here\r\
+ATTACH ?                     the serial ports of the computer\r\
 ATTACH port AXUDP host [Lport] [Dport] [name]\r\
 ATTACH port AXIP host [name]\r\
 ATTACH port IPKISS host [Lport] [Dport] [AXIP] [NOCRC|CRC] [name]\r\
+ATTACH port 6PACK|SRP serial [baud] [Kn] [name]\r\
+ATTACH port KISS serial [baud] [Kn] [SMACK|RMNC|NOCRC] [name]\r\
+ATTACH port TNC7MULTI serial [baud] [Rrate] [name]\r\
+ATTACH port PR430 serial [name]\r\
+ATTACH port AATIS [AS296|AS607] [baud] [name]\r\
+ATTACH port DIREWOLF|AGWPE host [Dport] [Kn] [name]\r\
 Port is the number in PARMS, 0 to 99. If a port of this kind has it already,\r\
 it gets what you type and keeps the rest, and the neighbours entered for the\r\
-number stay. Host is the name or address of the other station or the TNC.\r\
-L  the own UDP port             D  the UDP port there, both 10093 with AXUDP\r\
-\x20                                and 93 with IPKISS if you name none\r\
-AXIP   IPKISS straight over IP  NOCRC  the TNC sends no checksum\r\
+number stay. Host is the name or address of the other station or the TNC,\r\
+serial a serial port: COM3, /dev/ttyUSB0.\r\
+L  the own UDP port             D  the UDP or TCP port there\r\
+K  which radio port of the TNC  R  the speed on the air\r\
+AXIP   IPKISS straight over IP  NOCRC  no checksum\r\
 A new port works at once, one that works starts anew 20 seconds later and its\r\
 links end. MODE port shows whether it works.\r"
             }
             Command::Detach => {
                 "\
-DETACH port                  takes an AXUDP, AXIP or IPKISS port away\r\
+DETACH port                  takes a port of ATTACH away\r\
 It goes 20 seconds later and its links end, yours too. The neighbours entered\r\
 for its number stay, for a port attached with it later; L - removes them.\r"
             }
@@ -287,14 +295,26 @@ s  ways of FIND          port [digipeaters]\r\
 t  one transmitter       port port ... [baud]\r\
 v  convers servers       [port:]call [digipeaters] or host[:port]\r\
 x  blocked               [port:]pattern [connects allowed]\r\
-Over the air t and x are on trial for 10 minutes, see HELP OK.\r"
+Over the air t and x are on trial for 10 minutes, see HELP COMMIT.\r"
             }
             Command::Keep => {
                 "\
-OK                           keeps what is on trial\r\
+COMMIT                       keeps what is on trial\r\
 What could shut you out is on trial for 10 minutes if changed over the air.\r\
-To keep it, disconnect, connect anew, log in with SYSOP and enter OK. Else\r\
-the node goes back to what was before.\r"
+To keep it, disconnect, connect anew, log in with SYSOP and enter COMMIT.\r\
+Else the node goes back to what was before, with ROLLBACK at once.\r"
+            }
+            Command::Pending => {
+                "\
+PENDING                      shows what is on trial, and how long\r\
+Each change as it is typed, with the callsign of who has made it, and the time\r\
+left until the node goes back. See HELP COMMIT.\r"
+            }
+            Command::Back => {
+                "\
+ROLLBACK                     takes back what is on trial\r\
+All changes that are not kept yet go, without waiting for the 10 minutes. If\r\
+ports have to start anew for it, they do so after 20 s. See HELP COMMIT.\r"
             }
         }
     }

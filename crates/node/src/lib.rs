@@ -57,7 +57,7 @@ use jiff::civil::DateTime;
 
 pub use ::convers::Profile as ConversProfile;
 pub use ::mailbox;
-pub use attach::{Attach, IpKind};
+pub use attach::{Attach, AttachKind, Checksum};
 pub use beacon::Beacon;
 pub use commands::duration;
 pub use config::{

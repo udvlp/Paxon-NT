@@ -45,6 +45,8 @@ pub(crate) enum Command {
     Read,
     Write,
     Keep,
+    Back,
+    Pending,
     /// Into the mailbox, if the settings have one.
     Mail,
     /// The columns of the visitor's screen.
@@ -70,6 +72,8 @@ impl Command {
                 | Command::Read
                 | Command::Write
                 | Command::Keep
+                | Command::Back
+                | Command::Pending
         )
     }
 }
@@ -77,7 +81,7 @@ impl Command {
 /// The words with what HELP says of each, in the order of its list. Behind a word the letters
 /// that are enough for it. "M" is the mailbox, "MY" MYCALL and "MH" MHEARD, also at a node
 /// without a mailbox, where "M" is no command.
-pub(crate) const WORDS: [Word<Command>; 43] = [
+pub(crate) const WORDS: [Word<Command>; 45] = [
     Word::new(
         "CONNECT",
         1,
@@ -207,8 +211,12 @@ READ letter, WRITE letter    a news, b beacons, c greeting, h help, i info,\r\
 READ r, WRITE r              boards of the mailbox (name [days] [S] text)\r",
     ),
     Word::new("WRITE", 1, Command::Write, ""),
-    Word::new("OK", 1, Command::Keep, "")
-        .sysop("OK                           keeps what is on trial\r"),
+    Word::new("COMMIT", 3, Command::Keep, "")
+        .sysop("COMMIT                       keeps what is on trial\r"),
+    Word::new("PENDING", 4, Command::Pending, "")
+        .sysop("PENDING                      shows what is on trial, and how long\r"),
+    Word::new("ROLLBACK", 4, Command::Back, "")
+        .sysop("ROLLBACK                     takes back what is on trial\r"),
     Word::new("KILL", 1, Command::Kill, "")
         .sysop("KILL number                  ends a connection, USERS has the numbers\r"),
     Word::new("RESET", 1, Command::Reset, "")
@@ -216,9 +224,9 @@ READ r, WRITE r              boards of the mailbox (name [days] [S] text)\r",
     Word::new("CAL", 2, Command::Calibrate, "")
         .sysop("CAL port [minutes]           calibrates the modem, 0 ends it\r"),
     Word::new("ATTACH", 2, Command::Attach, "")
-        .sysop("ATTACH port kind host ...    a port over IP: AXUDP, AXIP or IPKISS\r"),
+        .sysop("ATTACH port kind place ...   a port more: AXUDP, 6PACK, KISS and others\r"),
     Word::new("DETACH", 3, Command::Detach, "")
-        .sysop("DETACH port                  takes a port over IP away\r"),
+        .sysop("DETACH port                  takes a port away\r"),
 ];
 
 /// The stations MHEARD shows at most.
@@ -812,11 +820,13 @@ mod tests {
             ("tr", Command::Monitor),
             ("se", Command::Set),
             ("w", Command::Write),
-            ("o", Command::Keep),
+            ("com", Command::Keep),
+            ("roll", Command::Back),
+            ("pend", Command::Pending),
         ] {
             assert_eq!(Command::find(word), Some(command), "{word}");
         }
-        for none in ["", "connects", "x", "mm"] {
+        for none in ["", "connects", "x", "mm", "ok", "rol"] {
             assert_eq!(Command::find(none), None, "{none}");
         }
         assert_eq!(airtext::faults(&WORDS), Vec::<String>::new());

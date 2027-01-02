@@ -12,6 +12,11 @@ dispositivo; a escolha do tipo está em [Escolha do dispositivo](page:choose-dev
 
 **Propriedades** volta a abrir as definições. Desmarcado, um dispositivo continua na lista, mas está desligado.
 
+::: since 4.0.4074
+Com KISS, 6PACK, SRP e Direwolf, TXDELAY, persistência, slottime, TXTAIL e full duplex valem a partir de **Aplicar**; as ligações
+existentes mantêm-se.
+:::
+
 ## Estado {#status}
 
 | Estado | Significado |

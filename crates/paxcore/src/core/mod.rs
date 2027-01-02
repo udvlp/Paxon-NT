@@ -246,6 +246,8 @@ pub(crate) enum Input {
     Hardware(crate::api::RequestId, Hardware),
     /// From the worker: its serial ports ([`Command::SerialPorts`]).
     SerialPorts(crate::api::RequestId, Vec<String>),
+    /// ... for the sysop of the node on this link.
+    NodeSerialPorts(::node::LinkId, Vec<String>),
     /// From the worker: the protocols that send a file ([`Command::SendFile`]) on the
     /// connection `serial`.
     FilesReady {
@@ -881,6 +883,7 @@ impl Core {
             Input::Hardware(request, hardware) => {
                 self.events.push(Event::Hardware { request, hardware })
             }
+            Input::NodeSerialPorts(link, ports) => self.serial_ports_found(link, &ports),
             Input::SerialPorts(request, ports) => {
                 self.events.push(Event::SerialPorts { request, ports })
             }

@@ -1,6 +1,6 @@
 es/aatis 418cff85caa39c3e
 es/agwpe a5533886b189e219
-es/ax25 240698a98d71b72c
+es/ax25 e80c66c7027f67bf
 es/axip 25ae750de04e244a
 es/axudp be7cce8cf7e59b76
 es/axudp-users 1e0a6ebb9e9bbd0c
@@ -11,7 +11,7 @@ es/choose-device b4757ee8c0795233
 es/connecting 6c226b18e41ebcd4
 es/convers aa974fc45630f308
 es/convers-partners 3b00baecb67c42a1
-es/devices cfb3764fe13122c6
+es/devices a137854ef4af8c76
 es/direwolf d1688d200ed29c36
 es/first-connection 80f01a52c74c2050
 es/first-start 0f9d080f17918e1d
@@ -43,7 +43,7 @@ es/paxnet-operation 93061573f2340b43
 es/paxnet-overview 41ed73874f779c58
 es/paxnet-ports b04d7831cd9aaa60
 es/paxnet-setup 87ce8a6c5e53edfc
-es/paxnet-sysop a7950a28256da5ba
+es/paxnet-sysop 380a091db5abbb2e
 es/paxnet-visitor d1fb0075738644d9
 es/pgp 78e2880e051e2c43
 es/pr430 0e72a9cb665a7e7f
@@ -69,7 +69,7 @@ es/without-window d029dad3196b1eda
 es/working-remotely b47ad9ed1df479a0
 fr/aatis 418cff85caa39c3e
 fr/agwpe a5533886b189e219
-fr/ax25 240698a98d71b72c
+fr/ax25 e80c66c7027f67bf
 fr/axip 25ae750de04e244a
 fr/axudp be7cce8cf7e59b76
 fr/axudp-users 1e0a6ebb9e9bbd0c
@@ -80,7 +80,7 @@ fr/choose-device b4757ee8c0795233
 fr/connecting 6c226b18e41ebcd4
 fr/convers aa974fc45630f308
 fr/convers-partners 3b00baecb67c42a1
-fr/devices cfb3764fe13122c6
+fr/devices a137854ef4af8c76
 fr/direwolf d1688d200ed29c36
 fr/first-connection 80f01a52c74c2050
 fr/first-start 0f9d080f17918e1d
@@ -112,7 +112,7 @@ fr/paxnet-operation 93061573f2340b43
 fr/paxnet-overview 41ed73874f779c58
 fr/paxnet-ports b04d7831cd9aaa60
 fr/paxnet-setup 87ce8a6c5e53edfc
-fr/paxnet-sysop a7950a28256da5ba
+fr/paxnet-sysop 380a091db5abbb2e
 fr/paxnet-visitor d1fb0075738644d9
 fr/pgp 78e2880e051e2c43
 fr/pr430 0e72a9cb665a7e7f
@@ -138,7 +138,7 @@ fr/without-window d029dad3196b1eda
 fr/working-remotely b47ad9ed1df479a0
 it/aatis 418cff85caa39c3e
 it/agwpe a5533886b189e219
-it/ax25 240698a98d71b72c
+it/ax25 e80c66c7027f67bf
 it/axip 25ae750de04e244a
 it/axudp be7cce8cf7e59b76
 it/axudp-users 1e0a6ebb9e9bbd0c
@@ -149,7 +149,7 @@ it/choose-device b4757ee8c0795233
 it/connecting 6c226b18e41ebcd4
 it/convers aa974fc45630f308
 it/convers-partners 3b00baecb67c42a1
-it/devices cfb3764fe13122c6
+it/devices a137854ef4af8c76
 it/direwolf d1688d200ed29c36
 it/first-connection 80f01a52c74c2050
 it/first-start 0f9d080f17918e1d
@@ -181,7 +181,7 @@ it/paxnet-operation 93061573f2340b43
 it/paxnet-overview 41ed73874f779c58
 it/paxnet-ports b04d7831cd9aaa60
 it/paxnet-setup 87ce8a6c5e53edfc
-it/paxnet-sysop a7950a28256da5ba
+it/paxnet-sysop 380a091db5abbb2e
 it/paxnet-visitor d1fb0075738644d9
 it/pgp 78e2880e051e2c43
 it/pr430 0e72a9cb665a7e7f
@@ -207,7 +207,7 @@ it/without-window d029dad3196b1eda
 it/working-remotely b47ad9ed1df479a0
 nl/aatis 418cff85caa39c3e
 nl/agwpe a5533886b189e219
-nl/ax25 240698a98d71b72c
+nl/ax25 e80c66c7027f67bf
 nl/axip 25ae750de04e244a
 nl/axudp be7cce8cf7e59b76
 nl/axudp-users 1e0a6ebb9e9bbd0c
@@ -218,7 +218,7 @@ nl/choose-device b4757ee8c0795233
 nl/connecting 6c226b18e41ebcd4
 nl/convers aa974fc45630f308
 nl/convers-partners 3b00baecb67c42a1
-nl/devices cfb3764fe13122c6
+nl/devices a137854ef4af8c76
 nl/direwolf d1688d200ed29c36
 nl/first-connection 80f01a52c74c2050
 nl/first-start 0f9d080f17918e1d
@@ -250,7 +250,7 @@ nl/paxnet-operation 93061573f2340b43
 nl/paxnet-overview 41ed73874f779c58
 nl/paxnet-ports b04d7831cd9aaa60
 nl/paxnet-setup 87ce8a6c5e53edfc
-nl/paxnet-sysop a7950a28256da5ba
+nl/paxnet-sysop 380a091db5abbb2e
 nl/paxnet-visitor d1fb0075738644d9
 nl/pgp 78e2880e051e2c43
 nl/pr430 0e72a9cb665a7e7f
@@ -276,7 +276,7 @@ nl/without-window d029dad3196b1eda
 nl/working-remotely b47ad9ed1df479a0
 pt/aatis 418cff85caa39c3e
 pt/agwpe a5533886b189e219
-pt/ax25 240698a98d71b72c
+pt/ax25 e80c66c7027f67bf
 pt/axip 25ae750de04e244a
 pt/axudp be7cce8cf7e59b76
 pt/axudp-users 1e0a6ebb9e9bbd0c
@@ -287,7 +287,7 @@ pt/choose-device b4757ee8c0795233
 pt/connecting 6c226b18e41ebcd4
 pt/convers aa974fc45630f308
 pt/convers-partners 3b00baecb67c42a1
-pt/devices cfb3764fe13122c6
+pt/devices a137854ef4af8c76
 pt/direwolf d1688d200ed29c36
 pt/first-connection 80f01a52c74c2050
 pt/first-start 0f9d080f17918e1d
@@ -319,7 +319,7 @@ pt/paxnet-operation 93061573f2340b43
 pt/paxnet-overview 41ed73874f779c58
 pt/paxnet-ports b04d7831cd9aaa60
 pt/paxnet-setup 87ce8a6c5e53edfc
-pt/paxnet-sysop a7950a28256da5ba
+pt/paxnet-sysop 380a091db5abbb2e
 pt/paxnet-visitor d1fb0075738644d9
 pt/pgp 78e2880e051e2c43
 pt/pr430 0e72a9cb665a7e7f

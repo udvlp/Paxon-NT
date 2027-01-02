@@ -12,6 +12,11 @@ elegir uno se explica en [Elegir el dispositivo](page:choose-device).
 
 **Propiedades** vuelve a abrir los ajustes. Sin su marca, un dispositivo sigue en la lista, pero está desactivado.
 
+::: since 4.0.4074
+Con KISS, 6PACK, SRP y Direwolf, TXDELAY, persistencia, slottime, TXTAIL y dúplex completo valen desde **Aplicar**; las conexiones
+existentes se conservan.
+:::
+
 ## Estado {#status}
 
 | Estado | Significado |

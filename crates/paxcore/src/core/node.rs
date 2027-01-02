@@ -2236,7 +2236,7 @@ mod tests {
         line.net.advance(SEC * 5);
         let say = |text: &str| typed(&line, &line.caller, text);
         for locked in
-            ["my db0xyz\n", "mode 1 -\n", "write i\n", "l 1 db0abc\n", "set alias x\n", "ok\n"]
+            ["my db0xyz\n", "mode 1 -\n", "write i\n", "l 1 db0abc\n", "set alias x\n", "commit\n"]
         {
             assert!(say(locked).contains("*** sysop only"), "{locked}");
         }
@@ -2347,7 +2347,7 @@ mod tests {
         let say = |text: &str| typed(&line, &line.caller, text);
         let before = now(&line);
         log_in(&line, "DB0NOD");
-        assert!(say("ok\n").contains("nothing is on trial"));
+        assert!(say("commit\n").contains("nothing is on trial"));
         assert!(say("my db0new 0 3\n").contains("on trial"));
         assert_eq!((now(&line).call.as_str(), now(&line).ssid_high), ("DB0NEW", 3));
         // a text meanwhile is kept, the call is not
@@ -2356,7 +2356,7 @@ mod tests {
         let kept = NodeSettings { news: "news".into(), ..before.clone() };
         assert_eq!(changes.written(), std::slice::from_ref(&kept));
         // the old link shows nothing
-        assert!(say("ok\n").contains("connect anew"));
+        assert!(say("commit\n").contains("connect anew"));
         line.net.advance(SEC * 60 * 11);
         assert_eq!(now(&line), kept);
         assert!(changes.written().is_empty());
@@ -2367,7 +2367,7 @@ mod tests {
         say("my db0new\n");
         leave(&line);
         log_in(&line, "DB0NEW");
-        assert!(say("ok\n").contains("*** kept"));
+        assert!(say("commit\n").contains("*** kept"));
         assert_eq!(changes.written(), [NodeSettings { call: "DB0NEW".into(), ..kept }]);
         line.net.advance(SEC * 60 * 11);
         assert_eq!(now(&line).call, "DB0NEW");
@@ -2459,7 +2459,7 @@ mod tests {
         assert_eq!(delay(), Some(other(40)));
         leave(&line);
         log_in(&line, "DB0NOD");
-        assert!(say("ok\n").contains("*** kept"));
+        assert!(say("commit\n").contains("*** kept"));
         let all = std::mem::take(&mut *changes.0.lock().unwrap());
         assert_eq!(all, [("DG1FAZ".to_string(), vec![(PortId(2), other(40))])]);
     }
@@ -2484,7 +2484,7 @@ mod tests {
         log_in(&line, "DB0NOD");
         let _ = built();
         assert!(typed(&line, &line.caller, "p t 30 2\n").contains("starts anew"));
-        assert!(typed(&line, &line.node, "ok\n").contains("*** kept"));
+        assert!(typed(&line, &line.node, "commit\n").contains("*** kept"));
         let all = std::mem::take(&mut *changes.0.lock().unwrap());
         assert_eq!(all, [("DL1OWN".to_string(), vec![(port, kiss(30))])]);
         line.net.advance(SEC * 60 * 11);
@@ -2556,7 +2556,7 @@ mod tests {
         assert_eq!(row(), "+ 25 127 5 ok");
         leave(&line);
         log_in(&line, "DB0NOD");
-        assert!(say("ok\n").contains("*** kept"));
+        assert!(say("commit\n").contains("*** kept"));
         let all = std::mem::take(&mut *changes.0.lock().unwrap());
         assert_eq!(all, [("DG1FAZ".to_string(), vec![(port, tnc(25, 127, 5))])]);
     }
@@ -2586,6 +2586,19 @@ mod tests {
             ready_text: a.name.clone(),
             ..Default::default()
         })
+    }
+
+    /// A device that cannot be opened.
+    struct Unplugged;
+
+    impl crate::Port for Unplugged {
+        fn open(&mut self, _: crate::PortSink) -> Result<PortInfo, crate::PortError> {
+            Err(crate::PortError::Lost)
+        }
+
+        fn send(&mut self, _: &[u8]) {}
+
+        fn close(&mut self) {}
     }
 
     /// The caller's node with its sysop, and the ports it may attach.
@@ -2672,7 +2685,7 @@ mod tests {
         t.say("attach 16 axudp 192.0.2.1 l1234 d2345 Berg\n");
         t.back();
         t.0.node.take_events();
-        assert!(t.say("ok\n").contains("*** kept"));
+        assert!(t.say("commit\n").contains("*** kept"));
         // (for a window that has forgotten the state of a port in no settings)
         let works = |e: &Event| matches!(e, Event::PortStatus { port: p, status: DeviceStatus::Ready, .. } if *p == port);
         assert!(t.0.node.take_events().iter().any(works));
@@ -2695,9 +2708,9 @@ mod tests {
         t.say("attach 16 axudp 192.0.2.1 l1234 d2345 Berg\n");
         t.back();
         t.say("l 16 db0abc flexnet\n");
-        t.say("ok\n");
+        t.say("commit\n");
         t.back();
-        assert!(t.say("ok\n").contains("*** kept"));
+        assert!(t.say("commit\n").contains("*** kept"));
         let channel = "AXUDP1234 Berg".to_string();
         let text = "hello".to_string();
         let beacon = config::BeaconSettings { channel, text, ..Default::default() };
@@ -2731,7 +2744,7 @@ mod tests {
         t.say("attach 16 axudp 192.0.2.9 Tal\n");
         t.0.net.advance(SEC * 30);
         t.back();
-        assert!(t.say("ok\n").contains("*** kept"));
+        assert!(t.say("commit\n").contains("*** kept"));
         let [kept] = &t.ports_written()[..] else { panic!() };
         assert_eq!(kept.changed.len(), 1);
         assert_eq!(kept.renamed, [("AXUDP1234 Berg".to_string(), "AXUDP1234 Tal".to_string())]);
@@ -2754,7 +2767,7 @@ mod tests {
         t.say("detach 16\n");
         t.0.net.advance(SEC * 30);
         t.back();
-        assert!(t.say("ok\n").contains("*** kept"));
+        assert!(t.say("commit\n").contains("*** kept"));
         let [kept] = &t.ports_written()[..] else { panic!() };
         assert_eq!(kept.removed, [port]);
         t.0.net.advance(SEC * ON_TRIAL);
@@ -2835,7 +2848,7 @@ mod tests {
         assert!(a.contains("ATTACH 17 IPKISS 192.0.2.9 L93 D93 NOCRC TNC\n"), "{a}");
         assert!(t.say("attach 18 axip 192.0.2.1\n").contains("has this address"));
         t.back();
-        assert!(t.say("ok\n").contains("*** kept"));
+        assert!(t.say("commit\n").contains("*** kept"));
         assert_eq!(t.ports_written()[0].added.len(), 2);
 
         // another TNC; its channel access and the checksum stay
@@ -2863,10 +2876,173 @@ mod tests {
         t.say("detach 17\n");
         t.0.net.advance(SEC * 30);
         t.back();
-        assert!(t.say("ok\n").contains("*** kept"));
+        assert!(t.say("commit\n").contains("*** kept"));
         assert_eq!((kind(axip), kind(ipkiss)), (None, None));
         let [kept] = &t.ports_written()[..] else { panic!() };
         assert_eq!(kept.removed, [axip, ipkiss]);
+    }
+
+    /// ROLLBACK takes back at once what needs no start of a port, over any connection, also one
+    /// through what goes.
+    #[test]
+    fn the_sysop_takes_back_what_is_on_trial() {
+        let (line, changes) = with_sysop();
+        let say = |text: &str| typed(&line, &line.caller, text);
+        let before = now(&line);
+        log_in(&line, "DB0NOD");
+        assert!(say("rollback\n").contains("nothing is on trial"));
+        say("my db0new\n");
+        say("set alias giess\n");
+        leave(&line);
+        log_in(&line, "DB0NEW");
+        let a = say("rollback\n");
+        assert!(a.contains("*** taken back\n") && a.contains("=>"), "{a}");
+        assert_eq!(now(&line), before);
+        assert!(say("commit\n").contains("nothing is on trial"));
+        assert!(changes.written().is_empty());
+    }
+
+    /// A port that has to start anew or to go does so after the answer; meanwhile nothing is
+    /// added to what goes, nor kept. What has not applied yet never does.
+    #[test]
+    fn the_sysop_takes_back_ports() {
+        let t = Attaching::new();
+        let port = t.next();
+        log_in(&t.0, "DB0NOD");
+        let before = now(&t.0);
+        t.ready(port, 1234, "Berg");
+        t.say("attach 16 axudp 192.0.2.1 l1234 Berg\n");
+        let a = t.say("rollback\n");
+        assert!(a.contains("*** taken back in 20 s"), "{a}");
+        assert!(t.host(port).is_some(), "the answer may go out over it");
+        for line in ["commit\n", "detach 16\n", "set alias x\n", "rollback\n"] {
+            assert!(t.say(line).contains("the settings from before apply again in"), "{line}");
+        }
+        t.0.net.advance(SEC * 30);
+        assert_eq!((t.host(port), t.row(), now(&t.0)), (None, None, before));
+        assert!(t.say("rollback\n").contains("nothing is on trial"));
+        assert!(t.ports_written().is_empty() && t.1.written().is_empty());
+
+        // another trial is one of its own
+        let port = t.next();
+        t.ready(port, 1234, "Berg");
+        t.say("attach 16 axudp 192.0.2.1 l1234 Berg\n");
+        t.back();
+        assert!(t.say("commit\n").contains("*** kept"));
+        t.ports_written();
+        t.1.written();
+        assert!(t.say("detach 16\n").contains("on trial"));
+        assert!(t.say("rollback\n").contains("*** taken back\n"));
+        t.0.net.advance(SEC * ON_TRIAL);
+        assert_eq!(t.host(port).as_deref(), Some("192.0.2.1"));
+        assert_eq!(t.row().as_deref(), Some("Berg"));
+        assert!(t.ports_written().is_empty());
+    }
+
+    /// PENDING shows each change on trial as it is typed, and the time left.
+    #[test]
+    fn the_sysop_sees_what_is_on_trial() {
+        let t = Attaching::new();
+        let port = t.next();
+        log_in(&t.0, "DB0NOD");
+        assert!(t.say("pending\n").contains("*** nothing is on trial\n"));
+        t.say("my db0new 0 3\n");
+        t.say("set alias giess\n");
+        t.say("set timeout 30\n");
+        t.ready(port, 1234, "Berg");
+        t.say("attach 16 axudp 192.0.2.1 l1234 Berg\n");
+        t.0.net.advance(SEC * 100);
+        let a = t.say("pending\n");
+        let lines: Vec<&str> = a.lines().skip_while(|l| !l.starts_with("***")).collect();
+        assert!(lines[0].starts_with("*** on trial, 00:08:"), "{a}");
+        assert_eq!(
+            lines[1..5],
+            [
+                "DG1FAZ    MY DB0NEW 0 3",
+                "DG1FAZ    SET ALIAS giess",
+                "DG1FAZ    ATTACH 16 AXUDP 192.0.2.1 L1234 D10093 Berg",
+                "*** connect anew and enter SYSOP and COMMIT to keep it, or ROLLBACK at once",
+            ]
+        );
+        leave(&t.0);
+        log_in(&t.0, "DB0NEW");
+        assert!(t.say("pending\n").contains("\n*** COMMIT keeps it, ROLLBACK takes it back\n"));
+        // a window sets the node anew: the port that is in no settings goes with it
+        add_node(&t.0.node, now(&t.0));
+        assert!(t.say("pending\n").contains("*** nothing is on trial\n"));
+        t.ready(port, 1234, "Berg");
+        t.say("attach 16 axudp 192.0.2.1 l1234 Berg\n");
+        t.say("rollback\n");
+        let a = t.say("pending\n");
+        assert!(a.contains("*** taken back in 00:00:") && a.contains(" ATTACH 16 AXUDP"), "{a}");
+        assert!(!a.contains("MY DB0NEW"), "{a}");
+    }
+
+    /// TNCs on serial ports, modems on the USB and programs over TCP: what is not typed is as
+    /// by default, or as with another port of the same TNC.
+    #[test]
+    fn the_sysop_attaches_tncs() {
+        use config::DeviceKind;
+        let t = Attaching::new();
+        t.0.node.devices().set_info(|kind| {
+            let what = format!("{kind:?}");
+            let id = format!("{}:{}", what.split('(').next()?, kind.device_id());
+            Some(PortInfo { name: id.clone(), id, ..Default::default() })
+        });
+        t.0.node.devices().set_hardware(crate::Hardware {
+            serial_ports: vec!["/dev/ttyUSB0".into(), "/dev/ttyUSB1".into()],
+            ..Default::default()
+        });
+        let kind = |port| t.0.node.with_core(move |c| c.kinds.get(&port).cloned());
+        log_in(&t.0, "DB0NOD");
+        let attach = |line: &str, answer: &str| {
+            let port = t.next();
+            let params = ax25::Params::default();
+            let _ = t.0.node.devices().add_port(port, Box::new(Unplugged), params, Vec::new());
+            let a = t.say(&format!("attach {line}\n"));
+            assert!(a.contains(&format!("\nATTACH {answer}\n")), "{line}: {a}");
+            kind(port).unwrap()
+        };
+        let tnc = attach("10 6pack /dev/ttyUSB0 38400", "10 6PACK /dev/ttyUSB0 38400");
+        let DeviceKind::Sixpack(t0) = tnc else { panic!() };
+        assert_eq!((t0.baudrate, t0.tx_delay, t0.kiss_port), (38400, 15, 0));
+        // the next TNC of the ring is on the same line
+        let tnc = attach("11 6pack /dev/ttyUSB0 k1 2m", "11 6PACK /dev/ttyUSB0 38400 K1 2m");
+        let DeviceKind::Sixpack(t1) = tnc else { panic!() };
+        assert_eq!((t1.baudrate, t1.kiss_port, t1.name.as_str()), (38400, 1, "2m"));
+        for (line, error) in [
+            ("12 6pack /dev/ttyUSB0", "another port has this address"),
+            ("12 kiss /dev/ttyUSB0", "another port has this serial port"),
+            ("12 6pack /dev/ttyUSB1 k7", "out of range"),
+            ("12 kiss /dev/ttyUSB1 k9 smack", "out of range"),
+            ("12 aatis as296 300", "out of range"),
+            ("12 tnc7multi /dev/ttyUSB1 r300", "out of range"),
+            ("12 soundmodem x", "*** usage: ATTACH"),
+            ("10 kiss /dev/ttyUSB1", "the port is 6PACK now"),
+        ] {
+            assert!(t.say(&format!("attach {line}\n")).contains(error), "{line}");
+        }
+        let a = t.say("attach ?\n");
+        assert!(a.contains("/dev/ttyUSB0         port 10, 11\n/dev/ttyUSB1\n"), "{a}");
+
+        attach("12 kiss com3 smack", "12 KISS COM3 9600 SMACK");
+        attach("13 srp com4 k1", "13 SRP COM4 9600 K1");
+        attach("14 tnc7multi com5 r19200 70cm", "14 TNC7MULTI COM5 460800 R19200 70cm");
+        attach("15 pr430 com6 K5", "15 PR430 COM6 K5");
+        attach("16 aatis", "16 AATIS 9600");
+        let DeviceKind::Aatis(m) = attach("17 aatis as296(2) 1200", "17 AATIS AS296(2) 1200")
+        else {
+            panic!()
+        };
+        assert_eq!(m.port, "AS296 (2)");
+        attach("18 direwolf localhost", "18 DIREWOLF localhost D8001");
+        attach("19 agwpe 192.0.2.5 k2", "19 AGWPE 192.0.2.5 D8000 K2");
+        let list = t.say("attach\n");
+        assert_eq!(list.lines().filter(|l| l.starts_with("ATTACH ")).count(), 12, "{list}");
+        t.back();
+        assert!(t.say("commit\n").contains("*** kept"));
+        let [kept] = &t.ports_written()[..] else { panic!() };
+        assert_eq!(kept.added.len(), 10);
     }
 
     /// Settings of a window end the trial: what is not in them goes.
@@ -2971,10 +3147,10 @@ mod tests {
         // kept over a new connection
         say("p t 40 2\n");
         line.net.advance(SEC);
-        assert!(say("ok\n").contains("connect anew"));
+        assert!(say("commit\n").contains("connect anew"));
         leave(&line);
         log_in(&line, "DB0NOD");
-        assert!(say("ok\n").contains("*** kept"));
+        assert!(say("commit\n").contains("*** kept"));
         let all = std::mem::take(&mut *changes.0.lock().unwrap());
         assert_eq!(all, [("DG1FAZ".to_string(), vec![(port, kiss(40, 3))])]);
         // a window

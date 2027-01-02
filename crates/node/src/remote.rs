@@ -9,7 +9,7 @@ use crate::commands::Command;
 use crate::{Action, ConversLink, LinkConfig, LinkId, Node};
 
 /// How ATTACH is written.
-const ATTACH: &str = "ATTACH port AXUDP|AXIP|IPKISS host [Lport] [Dport] [name]";
+const ATTACH: &str = "ATTACH port kind place [options] [name], see HELP ATTACH";
 
 /// The longest text the sysop writes, in bytes.
 const MAX_TEXT: usize = 8000;
@@ -36,22 +36,28 @@ pub enum Text {
 }
 
 impl Text {
-    /// The letter of WRITE: FlexNet's, and six more.
+    /// Each with its letter of WRITE: FlexNet's, and six more.
+    const ALL: [(char, Text); 11] = [
+        ('A', Text::News),
+        ('B', Text::Beacons),
+        ('C', Text::Greeting),
+        ('H', Text::Help),
+        ('I', Text::Info),
+        ('M', Text::Commands),
+        ('R', Text::Boards),
+        ('S', Text::Search),
+        ('T', Text::Shared),
+        ('V', Text::Convers),
+        ('X', Text::Blocked),
+    ];
+
     fn of(word: &str) -> Option<Text> {
-        Some(match word.to_ascii_lowercase().as_str() {
-            "a" => Text::News,
-            "b" => Text::Beacons,
-            "c" => Text::Greeting,
-            "h" => Text::Help,
-            "i" => Text::Info,
-            "m" => Text::Commands,
-            "r" => Text::Boards,
-            "s" => Text::Search,
-            "t" => Text::Shared,
-            "v" => Text::Convers,
-            "x" => Text::Blocked,
-            _ => return None,
-        })
+        let is = |(c, _): &&(char, Text)| word.eq_ignore_ascii_case(c.encode_utf8(&mut [0; 4]));
+        Text::ALL.iter().find(is).map(|(_, t)| *t)
+    }
+
+    fn letter(self) -> char {
+        Text::ALL.iter().find(|(_, t)| *t == self).map_or('?', |(c, _)| *c)
     }
 }
 
@@ -166,12 +172,12 @@ pub enum Change {
     },
     /// Nothing is changed: the port is closed and opened anew.
     Restart(u32),
-    /// A port over IP comes, or the one with this number has another partner.
+    /// A port comes, or the one with this number has another partner or place.
     Attach {
         port: u32,
         device: Attach,
     },
-    /// A port over IP goes.
+    /// A port goes.
     Detach(u32),
     Mode {
         port: u32,
@@ -192,6 +198,8 @@ pub enum Change {
     NoPartner(String),
     /// Keeps what is on trial.
     Keep,
+    /// Takes back what is on trial.
+    Back,
     /// Nothing is changed: the modem of a port calibrates; 0 ends it.
     Calibrate {
         port: u32,
@@ -199,8 +207,12 @@ pub enum Change {
     },
     /// The modes of one port or of all are shown ...
     ShowModes(Option<u32>),
-    /// ... the ports over IP as ATTACH takes them ...
+    /// ... the ports as ATTACH takes them ...
     ShowAttached,
+    /// ... the serial ports of the computer ...
+    ShowSerial,
+    /// ... what is on trial ...
+    ShowTrial,
     /// ... a text ...
     Read(Text),
     /// ... the values of SET.
@@ -218,6 +230,51 @@ impl Change {
             | Change::Calibrate { .. }
             | Change::Restart(_) => false,
             _ => true,
+        }
+    }
+
+    /// The command that asks for the change, of a text that of WRITE alone.
+    pub fn typed(&self) -> String {
+        match self {
+            Change::Calls { call, low, high } => format!("MY {call} {low} {high}"),
+            Change::Link(line) => format!("L {line}"),
+            Change::Unlink { port: Some(port), call } => format!("L - {port} {call}"),
+            Change::Unlink { port: None, call } => format!("L - {call}"),
+            Change::Number { port, number } => format!("P N {number} {port}"),
+            Change::Access { port, item, value } => {
+                let letter = match item {
+                    Access::TxDelay => 'T',
+                    Access::Persistence => 'P',
+                    Access::SlotTime => 'W',
+                };
+                format!("P {letter} {value} {port}")
+            }
+            Change::Restart(port) => format!("RESET {port}"),
+            // (the core knows the device)
+            Change::Attach { port, device } => {
+                format!("ATTACH {port} {} {}", device.kind.name(), device.place)
+            }
+            Change::Detach(port) => format!("DETACH {port}"),
+            Change::Mode { port, mode } => format!("MODE {port} {mode}"),
+            Change::Set { item, value } => {
+                let name = Item::ALL.iter().find(|(_, i)| i == item).map_or("", |(n, _)| n);
+                format!("SET {name} {value}").trim_end().to_string()
+            }
+            Change::Write { text, .. } => format!("WRITE {}", text.letter()),
+            Change::Partner(link) => format!("/links + {link}"),
+            Change::NoPartner(name) => format!("/links - {name}"),
+            Change::Keep => "COMMIT".into(),
+            Change::Back => "ROLLBACK".into(),
+            Change::Calibrate { port, minutes } => format!("CAL {port} {minutes}"),
+            Change::ShowModes(port) => match port {
+                Some(port) => format!("MODE {port}"),
+                None => "MODE".into(),
+            },
+            Change::ShowAttached => "ATTACH".into(),
+            Change::ShowSerial => "ATTACH ?".into(),
+            Change::ShowTrial => "PENDING".into(),
+            Change::Read(text) => format!("READ {}", text.letter()),
+            Change::ShowItems => "SET".into(),
         }
     }
 
@@ -281,7 +338,10 @@ impl Change {
                 _ => Err("READ a|b|c|h|i|m|r|s|t|v|x"),
             },
             Command::Keep => Ok(Change::Keep),
+            Command::Back => Ok(Change::Back),
+            Command::Pending => Ok(Change::ShowTrial),
             Command::Attach if args.is_empty() => Ok(Change::ShowAttached),
+            Command::Attach if args == ["?"] => Ok(Change::ShowSerial),
             Command::Attach => {
                 let device = Attach::parse(&args[1..]);
                 let change = |(port, device)| Change::Attach { port, device };
@@ -460,17 +520,28 @@ mod tests {
             ("read x", Change::Read(Text::Blocked)),
             ("read m", Change::Read(Text::Commands)),
             ("read r", Change::Read(Text::Boards)),
-            ("ok", Change::Keep),
+            ("commit", Change::Keep),
+            ("com", Change::Keep),
+            ("rollback", Change::Back),
+            ("roll", Change::Back),
             ("cal 2", Change::Calibrate { port: 2, minutes: 1 }),
             ("cal 2 5", Change::Calibrate { port: 2, minutes: 5 }),
             ("ca 2 0", Change::Calibrate { port: 2, minutes: 0 }),
             ("attach", Change::ShowAttached),
+            ("attach ?", Change::ShowSerial),
+            ("pending", Change::ShowTrial),
+            ("pend", Change::ShowTrial),
             ("det 16", Change::Detach(16)),
             ("at 16 axudp 192.0.2.1 l1234 Berg", {
                 let device = Attach::parse(&["AXUDP", "192.0.2.1", "L1234", "Berg"]).unwrap();
                 Change::Attach { port: 16, device }
             }),
         ] {
+            let typed = change.typed();
+            // (of a device the core knows more, and adds it)
+            if !matches!(change, Change::Attach { .. }) {
+                assert_eq!(of(&typed), Some(Ok(change.clone())), "{typed}");
+            }
             assert_eq!(of(line), Some(Ok(change)), "{line}");
         }
         for wrong in [
@@ -481,7 +552,7 @@ mod tests {
             "cal 2 1 1",
             "attach 16",
             "attach axudp 192.0.2.1",
-            "attach 16 kiss com1",
+            "attach 16 kiss x",
             "detach",
             "detach x",
             "detach 1 2",

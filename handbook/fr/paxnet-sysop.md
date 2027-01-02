@@ -52,7 +52,7 @@ prennent effet immédiatement et sans confirmation.
 | `WRITE I` | remplacer un texte ou une liste |
 | `KILL 12` | couper une connexion, numéro donné par `USERS` |
 | `RESET 2 DB0ABC` | rétablir la liaison avec le voisin |
-| `OK` | conserver les modifications à l’essai |
+| `COMMIT` | conserver les modifications à l’essai (jusqu’à 4.0.4073 `OK`) |
 
 Après l’identification, `H` énumère aussi ces commandes.
 
@@ -103,18 +103,34 @@ Avec KISS, 6PACK, SRP et Direwolf, `P T`, `P P` et `P W` prennent effet aussitô
 | `ATTACH 16 AXUDP 192.0.2.1 L1234 D2345 DB0ABC` | port 16 par AXUDP vers cette adresse : port UDP local 1234, distant 2345, nom DB0ABC |
 | `ATTACH 17 AXIP node.example.org` | port 17 par AXIP |
 | `ATTACH 18 IPKISS 192.0.2.9` | port 18 par IPKISS vers un TNC ; suivi de `AXIP` : directement sur IP, de `NOCRC` : le TNC n’envoie pas de somme de contrôle |
-| `ATTACH` | ports AXUDP, AXIP et IPKISS, chacun sous forme de ligne à saisir |
+| `ATTACH 3 6PACK /dev/ttyUSB0 38400 K1 2m` | port 3 avec un TNC 6PACK sur ce port série : 38400 bauds, TNC 1 de l’anneau, nom 2m |
+| `ATTACH 4 KISS COM3 9600` | port 4 avec un TNC KISS |
+| `ATTACH 5 DIREWOLF localhost` | port 5 par Direwolf sur le même ordinateur |
+| `ATTACH` | les ports que `ATTACH` peut créer, chacun sous forme de ligne à saisir |
+| `ATTACH ?` | ports série de l’ordinateur et ports qui les utilisent |
 | `DETACH 16` | supprime le port 16 |
 
-`L`, `D` et le nom sont facultatifs ; sans indication, les ports UDP sont 10093 pour AXUDP et 93 pour IPKISS. Si le numéro est déjà pris, le
-port reçoit les nouvelles valeurs et conserve celles qui ne sont pas citées, son numéro et ses voisins. Un nouveau port fonctionne aussitôt.
-Un port en service redémarre au bout de 20 secondes, ou s’arrête alors ; ses connexions prennent fin. Par radio, les deux commandes sont
-d’abord [à l’essai](page:paxnet-sysop#trial). Après `DETACH`, les voisins restent inscrits pour ce numéro ; `L -` les supprime.
+| Périphérique | Options après le port série ou l’adresse |
+|---|---|
+| `6PACK`, `SRP` | vitesse, `K` : numéro du TNC dans l’anneau |
+| `KISS` | vitesse, `K` : port KISS, `SMACK`, `RMNC` ou `NOCRC` : somme de contrôle |
+| `TNC7MULTI` | vitesse, `R` : vitesse sur le canal |
+| `PR430` | aucune |
+| `AATIS` | `AS296` ou `AS607` au lieu du port série, facultatif ; vitesse sur le canal |
+| `DIREWOLF`, `AGWPE` | `D` : port TCP, `K` : canal radio |
+
+Les options et le nom sont facultatifs ; sans indication, les ports UDP sont 10093 pour AXUDP et 93 pour IPKISS. Si le numéro est déjà pris,
+le port reçoit les nouvelles valeurs et conserve celles qui ne sont pas citées, son numéro et ses voisins. Un nouveau port fonctionne
+aussitôt. Un port en service redémarre au bout de 20 secondes, ou s’arrête alors ; ses connexions prennent fin. Par radio, les deux
+commandes sont d’abord [à l’essai](page:paxnet-sysop#trial). Après `DETACH`, les voisins restent inscrits pour ce numéro ; `L -` les
+supprime.
 
 Sous Linux, le service a besoin de [droits](page:paxnet-headless#rights) pour AXIP et IPKISS, qui ne s’accordent que sur l’ordinateur.
 Configurez-les avant le premier `ATTACH` : sans eux, le port est bien inscrit mais ne fonctionne pas, et `MODE` affiche `down`.
 
-Les autres périphériques se configurent sur l’ordinateur.
+Un autre TNC du même anneau, ou un autre port KISS du même TNC, reprend la vitesse et les autres valeurs du premier. TXDELAY, persistance et
+slottime se règlent avec `P T`, `P P` et `P W`. Le soundmodem, les TNC en hostmode, les modems PACTOR, FlexNet et AXUDP pour utilisateurs se
+configurent sur l’ordinateur.
 :::
 
 ## Textes et listes {#texts}
@@ -146,15 +162,24 @@ Par radio, ce qui pourrait exclure le sysop ne vaut d’abord que 10 minutes :
 
 ```
 =>l 1 db0def >
-*** ok, on trial for 10 min: connect anew and enter SYSOP and OK to keep it
+*** ok, on trial for 10 min: connect anew and enter SYSOP and COMMIT to keep it
 ```
 
 1. Déconnectez-vous, puis reconnectez-vous au nœud.
 2. Identifiez-vous avec `SYSOP`.
-3. Entrez `OK` ; la réponse est `*** kept`.
+3. Entrez `COMMIT` (jusqu’à 4.0.4073 `OK`) ; la réponse est `*** kept`.
 
-Sans `OK`, PaxNet rétablit l’état précédent à l’expiration du délai. `SET TIMEOUT`, les textes, les balises, les chemins de recherche et
+Sans `COMMIT`, PaxNet rétablit l’état précédent à l’expiration du délai. `SET TIMEOUT`, les textes, les balises, les chemins de recherche et
 les partenaires du convers prennent effet immédiatement.
+
+::: since 4.0.4074
+| Commande | Effet |
+|---|---|
+| `PENDING` | affiche les modifications à l’essai sous forme de lignes à saisir, avec l’indicatif du sysop, et le temps restant |
+| `ROLLBACK` | rétablit aussitôt l’état précédent, même sans nouvelle connexion |
+
+Si un port doit redémarrer ou disparaître pour `ROLLBACK`, cela se fait après 20 s ; d’ici là, PaxNet n’accepte aucune modification à l’essai.
+:::
 
 ## Journal {#log}
 

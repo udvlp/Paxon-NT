@@ -51,7 +51,7 @@ hier meteen en zonder bevestiging.
 | `WRITE I` | tekst of lijst vervangen |
 | `KILL 12` | verbinding verbreken, nummer uit `USERS` |
 | `RESET 2 DB0ABC` | link naar de buur opnieuw opbouwen |
-| `OK` | wijzigingen op proef overnemen |
+| `COMMIT` | wijzigingen op proef overnemen (t/m 4.0.4073 `OK`) |
 
 `H` toont na de aanmelding ook deze commando’s.
 
@@ -102,18 +102,33 @@ Bij KISS, 6PACK, SRP en Direwolf werken `P T`, `P P` en `P W` meteen en zonder h
 | `ATTACH 16 AXUDP 192.0.2.1 L1234 D2345 DB0ABC` | poort 16 via AXUDP naar dit adres: eigen UDP-poort 1234, daar 2345, naam DB0ABC |
 | `ATTACH 17 AXIP node.example.org` | poort 17 via AXIP |
 | `ATTACH 18 IPKISS 192.0.2.9` | poort 18 via IPKISS naar een TNC; gevolgd door `AXIP`: rechtstreeks over IP, door `NOCRC`: de TNC zendt geen controlesom |
-| `ATTACH` | AXUDP-, AXIP- en IPKISS-poorten, elk als regel om in te typen |
+| `ATTACH 3 6PACK /dev/ttyUSB0 38400 K1 2m` | poort 3 met een 6PACK-TNC aan deze seriële poort: 38400 baud, TNC 1 in de ring, naam 2m |
+| `ATTACH 4 KISS COM3 9600` | poort 4 met een KISS-TNC |
+| `ATTACH 5 DIREWOLF localhost` | poort 5 via Direwolf op dezelfde computer |
+| `ATTACH` | de poorten die `ATTACH` kan aanmaken, elk als regel om in te typen |
+| `ATTACH ?` | seriële poorten van de computer en de poorten daaraan |
 | `DETACH 16` | verwijdert poort 16 |
 
-`L`, `D` en de naam mogen ontbreken; de UDP-poorten zijn dan 10093 bij AXUDP en 93 bij IPKISS. Is het nummer al bezet, dan krijgt de poort
-de nieuwe waarden en behoudt hij de niet genoemde, zijn nummer en zijn buren. Een nieuwe poort werkt meteen. Een werkende poort start na
-20 seconden opnieuw of stopt dan; zijn verbindingen eindigen daarbij. Via de radio gelden beide commando’s eerst [op proef](page:paxnet-sysop#trial). Na
-`DETACH` blijven de buren voor het nummer ingevoerd; `L -` verwijdert ze.
+| Apparaat | Opties na de seriële poort of het adres |
+|---|---|
+| `6PACK`, `SRP` | baudrate, `K`: nummer van de TNC in de ring |
+| `KISS` | baudrate, `K`: KISS-poort, `SMACK`, `RMNC` of `NOCRC`: controlesom |
+| `TNC7MULTI` | baudrate, `R`: snelheid op het kanaal |
+| `PR430` | geen |
+| `AATIS` | in plaats van de seriële poort `AS296` of `AS607`, mag ontbreken; baudrate op het kanaal |
+| `DIREWOLF`, `AGWPE` | `D`: TCP-poort, `K`: radiokanaal |
+
+De opties en de naam mogen ontbreken; de UDP-poorten zijn dan 10093 bij AXUDP en 93 bij IPKISS. Is het nummer al bezet, dan krijgt de poort
+de nieuwe waarden en behoudt hij de niet genoemde, zijn nummer en zijn buren. Een nieuwe poort werkt meteen. Een werkende poort start na 20
+seconden opnieuw of stopt dan; zijn verbindingen eindigen daarbij. Via de radio gelden beide commando’s eerst [op
+proef](page:paxnet-sysop#trial). Na `DETACH` blijven de buren voor het nummer ingevoerd; `L -` verwijdert ze.
 
 Onder Linux heeft de service voor AXIP en IPKISS [rechten](page:paxnet-headless#rights) nodig, die alleen op de computer worden toegekend.
 Stel ze in vóór de eerste `ATTACH`: zonder die rechten is de poort wel ingevoerd, maar werkt hij niet, en toont `MODE` `down`.
 
-Andere apparaten stel je in op de computer.
+Een volgende TNC in dezelfde ring, of een andere KISS-poort van dezelfde TNC, neemt de baudrate en de overige waarden over van de eerste.
+TXDELAY, persistentie en slottime stel je in met `P T`, `P P` en `P W`. De soundmodem, hostmode-TNC’s, PACTOR-modems, FlexNet en AXUDP voor
+gebruikers stel je in op de computer.
 :::
 
 ## Teksten en lijsten {#texts}
@@ -144,14 +159,23 @@ Wat de sysop zou kunnen buitensluiten, geldt via de radio eerst 10 minuten:
 
 ```
 =>l 1 db0def >
-*** ok, on trial for 10 min: connect anew and enter SYSOP and OK to keep it
+*** ok, on trial for 10 min: connect anew and enter SYSOP and COMMIT to keep it
 ```
 
 1. Verbreek de verbinding en connect de node opnieuw.
 2. Meld je aan met `SYSOP`.
-3. Voer `OK` in; het antwoord is `*** kept`.
+3. Voer `COMMIT` (t/m 4.0.4073 `OK`) in; het antwoord is `*** kept`.
 
-Zonder `OK` herstelt PaxNet na afloop de oude toestand. Meteen gelden `SET TIMEOUT`, teksten, bakens, zoekwegen en convers-partners.
+Zonder `COMMIT` herstelt PaxNet na afloop de oude toestand. Meteen gelden `SET TIMEOUT`, teksten, bakens, zoekwegen en convers-partners.
+
+::: since 4.0.4074
+| Commando | Werking |
+|---|---|
+| `PENDING` | toont de wijzigingen op proef als regels om in te typen, met de roepnaam van de sysop, en de resterende tijd |
+| `ROLLBACK` | herstelt meteen de oude toestand, ook zonder nieuwe verbinding |
+
+Moet voor `ROLLBACK` een poort opnieuw starten of verdwijnen, dan gebeurt dat na 20 s; tot dan neemt PaxNet geen wijzigingen op proef aan.
+:::
 
 ## Logbestand {#log}
 
