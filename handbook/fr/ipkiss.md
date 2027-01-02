@@ -29,7 +29,7 @@ Les TNC série derrière un adaptateur réseau parlent en revanche KISS sur TCP 
 |---|---|
 | **Transport** | `AXUDP` avec le port UDP 93, ou `AXIP` |
 | **Vérifier la somme de contrôle des trames** | à désactiver si le TNC fonctionne avec `ipkiss -c` |
-| **TXDELAY**, **Persistance**, **Slottime**, **TXTAIL**, **Duplex intégral** | transmis au TNC pour chaque port radio, une fois par minute et après un reset |
+| **TXDELAY**, **Persistance**, **Slottime**, **Duplex intégral** | transmis au TNC pour chaque port radio, une fois par minute et après un reset |
 
 ## Droits {#rights}
 

@@ -157,7 +157,7 @@ impl Default for TncParams {
             tx_delay: 25,
             persistence: 63,
             slot_time: 10,
-            tx_tail: 3,
+            tx_tail: 0,
             full_duplex: false,
             kiss_port: 0,
             checksum: KissChecksum::None,
@@ -256,10 +256,10 @@ impl TncParams {
 
     /// Takes another channel access ([`Device::set_access`]).
     pub fn set_access(&mut self, access: ChannelAccess) {
-        let ChannelAccess { tx_delay, persistence, slot_time, tx_tail, .. } = access;
+        let ChannelAccess { tx_delay, persistence, slot_time, .. } = access;
         let ChannelAccess { full_duplex, send_params, level, emphasis, .. } = access;
         (self.tx_delay, self.persistence, self.slot_time) = (tx_delay, persistence, slot_time);
-        (self.tx_tail, self.full_duplex, self.send_params) = (tx_tail, full_duplex, send_params);
+        (self.full_duplex, self.send_params) = (full_duplex, send_params);
         if let Some(s) = &mut self.sound {
             (s.level, s.emphasis) = (level, emphasis);
         }

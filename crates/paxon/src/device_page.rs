@@ -2297,7 +2297,6 @@ impl DeviceDialog for IpkissSettings {
         set_text(form, ipkiss::TX_DELAY, &self.tx_delay.to_string());
         set_text(form, ipkiss::PERSIST, &self.persistence.to_string());
         set_text(form, ipkiss::SLOT_TIME, &self.slot_time.to_string());
-        set_text(form, ipkiss::TX_TAIL, &self.tx_tail.to_string());
         set_checked(form, ipkiss::FULL_DUPLEX, self.full_duplex);
         set_checked(form, ipkiss::CRC, self.crc);
         show_ax25(form, &self.parameters);
@@ -2313,7 +2312,6 @@ impl DeviceDialog for IpkissSettings {
         self.tx_delay = byte(ipkiss::TX_DELAY, self.tx_delay);
         self.persistence = byte(ipkiss::PERSIST, self.persistence);
         self.slot_time = byte(ipkiss::SLOT_TIME, self.slot_time);
-        self.tx_tail = byte(ipkiss::TX_TAIL, self.tx_tail);
         self.full_duplex = checked(dialog, ipkiss::FULL_DUPLEX).unwrap_or(self.full_duplex);
         self.crc = checked(dialog, ipkiss::CRC).unwrap_or(self.crc);
         self.parameters = read_ax25(dialog, &self.parameters);
@@ -2466,16 +2464,11 @@ impl DeviceDialog for TncSettings {
         set_text(form, tnc::TX_DELAY, &self.tx_delay.to_string());
         set_text(form, tnc::PERSIST, &self.persistence.to_string());
         set_text(form, tnc::SLOT_TIME, &self.slot_time.to_string());
-        set_text(form, tnc::TX_TAIL, &self.tx_tail.to_string());
         set_checked(form, tnc::FULL_DUPLEX, self.full_duplex);
         set_text(form, tnc::KISS_PORT, &self.kiss_port.to_string());
         set_checked(form, tnc::SEND_PARAMS, self.send_params);
-        // TX tail is for KISS and SRP, sending the parameters or not and the checksum are KISS
-        // only; the KISS port is the number of the TNC in the ring for 6PACK, the port of the
+        // sending the parameters or not and the checksum are KISS only; the KISS port is the number of the TNC in the ring for 6PACK, the port of the
         // ring for SRP
-        for c in [tnc::TX_TAIL_LABEL, tnc::TX_TAIL] {
-            set_visible(form, c, kiss || srp);
-        }
         for c in [tnc::SEND_PARAMS, tnc::CHECKSUM_LABEL, tnc::CHECKSUM, tnc::ACK] {
             set_visible(form, c, kiss);
         }
@@ -2540,7 +2533,6 @@ impl DeviceDialog for TncSettings {
         self.tx_delay = byte(tnc::TX_DELAY, self.tx_delay);
         self.persistence = byte(tnc::PERSIST, self.persistence);
         self.slot_time = byte(tnc::SLOT_TIME, self.slot_time);
-        self.tx_tail = byte(tnc::TX_TAIL, self.tx_tail);
         self.full_duplex = checked(dialog, tnc::FULL_DUPLEX).unwrap_or(self.full_duplex);
         let max = max_tnc_number(class);
         self.kiss_port = read_number(dialog, tnc::KISS_PORT, self.kiss_port as i64, 0, max) as u32;
@@ -2679,7 +2671,6 @@ impl DeviceDialog for DirewolfSettings {
         set_text(form, tnc::TX_DELAY, &self.tx_delay.to_string());
         set_text(form, tnc::PERSIST, &self.persistence.to_string());
         set_text(form, tnc::SLOT_TIME, &self.slot_time.to_string());
-        set_text(form, tnc::TX_TAIL, &self.tx_tail.to_string());
         set_checked(form, tnc::FULL_DUPLEX, self.full_duplex);
         set_text(form, tnc::KISS_PORT, &self.kiss_port.to_string());
         set_checked(form, tnc::SEND_PARAMS, self.send_params);
@@ -2717,7 +2708,6 @@ impl DeviceDialog for DirewolfSettings {
         self.tx_delay = byte(tnc::TX_DELAY, self.tx_delay);
         self.persistence = byte(tnc::PERSIST, self.persistence);
         self.slot_time = byte(tnc::SLOT_TIME, self.slot_time);
-        self.tx_tail = byte(tnc::TX_TAIL, self.tx_tail);
         self.full_duplex = checked(dialog, tnc::FULL_DUPLEX).unwrap_or(self.full_duplex);
         self.kiss_port = read_number(dialog, tnc::KISS_PORT, self.kiss_port as i64, 0, 15) as u32;
         self.send_params = checked(dialog, tnc::SEND_PARAMS).unwrap_or(self.send_params);
@@ -3004,7 +2994,6 @@ impl DeviceDialog for SoundmodemSettings {
         set_text(form, soundmodem::TX_DELAY, &self.tx_delay.to_string());
         set_text(form, soundmodem::PERSIST, &self.persistence.to_string());
         set_text(form, soundmodem::SLOT_TIME, &self.slot_time.to_string());
-        set_text(form, soundmodem::TX_TAIL, &self.tx_tail.to_string());
         set_checked(form, soundmodem::FULL_DUPLEX, self.full_duplex);
         show_ax25(form, &self.parameters);
     }
@@ -3035,7 +3024,6 @@ impl DeviceDialog for SoundmodemSettings {
         self.tx_delay = byte(soundmodem::TX_DELAY, self.tx_delay);
         self.persistence = byte(soundmodem::PERSIST, self.persistence);
         self.slot_time = byte(soundmodem::SLOT_TIME, self.slot_time);
-        self.tx_tail = byte(soundmodem::TX_TAIL, self.tx_tail);
         self.full_duplex = checked(dialog, soundmodem::FULL_DUPLEX).unwrap_or(self.full_duplex);
         self.parameters = read_ax25(dialog, &self.parameters);
     }

@@ -95,7 +95,7 @@ impl Default for IpkissParams {
             tx_delay: 25,
             persistence: 63,
             slot_time: 10,
-            tx_tail: 3,
+            tx_tail: 0,
             full_duplex: false,
             ax25: DEFAULT_AX25_PARAMS.to_string(),
         }
@@ -404,7 +404,7 @@ mod tests {
             command(TX_DELAY, 250),
             command(PERSISTENCE, 63),
             command(SLOT_TIME, 100),
-            command(TX_TAIL, 30),
+            command(TX_TAIL, 0),
             command(FULL_DUPLEX, 1),
             command(DAMA, 0),
             command(ASK | BAUD_RATE, 0),

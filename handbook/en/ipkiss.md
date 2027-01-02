@@ -28,7 +28,7 @@ Serial TNCs on a network adapter, by contrast, speak KISS over TCP and belong to
 |---|---|
 | **Transport** | `AXUDP` with UDP port 93, or `AXIP` |
 | **Check the checksum of frames** | to be switched off if the TNC runs with `ipkiss -c` |
-| **TXDELAY**, **Persistence**, **Slottime**, **TXTAIL**, **Full duplex** | transferred to the TNC once a minute per radio port and after a reset |
+| **TXDELAY**, **Persistence**, **Slottime**, **Full duplex** | transferred to the TNC once a minute per radio port and after a reset |
 
 ## Permission {#rights}
 

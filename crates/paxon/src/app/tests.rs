@@ -1174,9 +1174,9 @@ fn a_tnc_takes_another_channel_access_without_a_restart() {
             close(d, &mut dialog, &props, DialogResult::Ok);
             d.apply(&mut dialog, config)
         };
-        let ops = enter(&mut d, &mut config, tnc::TX_TAIL, "1");
+        let ops = enter(&mut d, &mut config, tnc::TX_DELAY, "30");
         let access = config.devices[0].kind.channel_access().unwrap();
-        assert_eq!((access.tx_delay, access.tx_tail), (25, 1));
+        assert_eq!(access.tx_delay, 30);
         if sets_access {
             assert_eq!(ops, [DeviceOp::SetAccess { port: PortId(0), access }]);
         } else {
@@ -1294,7 +1294,7 @@ fn device_numbers_keep_the_old_value_or_are_limited() {
     // the fields of a TNC
     let tnc = FORMS.load(crate::forms::tnc_device::id::FORM, &fonts).unwrap();
     use crate::forms::tnc_device::id as tnc_id;
-    for name in [tnc_id::TX_DELAY, tnc_id::TX_TAIL, tnc_id::KISS_PORT, tnc_id::MAX_LINKS] {
+    for name in [tnc_id::TX_DELAY, tnc_id::KISS_PORT, tnc_id::MAX_LINKS] {
         let Kind::Edit(e) = &tnc.find(name).unwrap().kind else { panic!("{name}") };
         assert!(e.numbers_only, "{name}");
     }
@@ -1315,7 +1315,6 @@ fn sixpack_tnc_number() {
     let visible = |props: &Control, name: &str| props.find(name).unwrap().visible;
     assert!(visible(&props, tnc_id::KISS_PORT));
     assert!(visible(&props, tnc_id::KISS_PORT_LABEL));
-    assert!(!visible(&props, tnc_id::TX_TAIL));
     assert!(!visible(&props, tnc_id::SEND_PARAMS));
     let label = props.find(tnc_id::KISS_PORT_LABEL).unwrap().caption();
     assert_eq!(label, i18n::tr!(i18n::form::tnc_device::TNC_NUMBER_LABEL));
@@ -1342,7 +1341,7 @@ fn srp_ring_port() {
     let mut props = shown(click(&mut d, &mut dialog, dev::PROPERTIES, &fonts));
     let visible = |name: &str| props.find(name).unwrap().visible;
     assert!(visible(tnc_id::KISS_PORT) && visible(tnc_id::KISS_PORT_LABEL));
-    assert!(visible(tnc_id::TX_TAIL) && visible(tnc_id::RTS_CTS));
+    assert!(visible(tnc_id::RTS_CTS));
     assert!(!visible(tnc_id::SEND_PARAMS) && !visible(tnc_id::CHECKSUM));
     let label = props.find(tnc_id::KISS_PORT_LABEL).unwrap().caption();
     assert_eq!(label, i18n::tr!(i18n::form::tnc_device::RING_PORT_LABEL));
@@ -1361,11 +1360,11 @@ fn srp_ring_port() {
     assert!(!props.find(tnc_id::DATA_BAND).unwrap().visible);
     d.modal_event(&mut props, &Event::Click(tnc_id::FILL_IN.into()));
     crate::controls::set_text(&mut props, tnc_id::KISS_PORT, "99");
-    crate::controls::set_text(&mut props, tnc_id::TX_TAIL, "7");
+    crate::controls::set_text(&mut props, tnc_id::TX_DELAY, "7");
     close(&mut d, &mut dialog, &props, DialogResult::Ok);
     d.apply(&mut dialog, &mut config);
     let config::DeviceKind::Srp(t) = &config.devices[0].kind else { panic!("SRP") };
-    assert_eq!((t.kiss_port, t.tx_tail), (15, 7));
+    assert_eq!((t.kiss_port, t.tx_delay, t.tx_tail), (15, 7, 0));
     assert!(t.kiss_init == ["@K"] && t.kiss_leave && t.kiss_exit.is_empty());
 }
 

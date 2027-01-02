@@ -1038,7 +1038,6 @@ impl DeviceKind {
                     tx_delay: byte($of.tx_delay),
                     persistence: byte($of.persistence),
                     slot_time: byte($of.slot_time),
-                    tx_tail: byte($of.tx_tail),
                     full_duplex: $of.full_duplex,
                     send_params: $of.send_params,
                     ..ChannelAccess::default()
@@ -1052,7 +1051,6 @@ impl DeviceKind {
                 tx_delay: byte(s.tx_delay),
                 persistence: byte(s.persistence),
                 slot_time: byte(s.slot_time),
-                tx_tail: byte(s.tx_tail),
                 full_duplex: s.full_duplex,
                 send_params: true,
                 level: byte(s.level.clamp(1, 100)),
@@ -1084,7 +1082,6 @@ impl DeviceKind {
                 $of.tx_delay = access.tx_delay.into();
                 $of.persistence = access.persistence.into();
                 $of.slot_time = access.slot_time.into();
-                $of.tx_tail = access.tx_tail.into();
                 $of.full_duplex = access.full_duplex;
                 $of.send_params = access.send_params;
             }};
@@ -1096,7 +1093,6 @@ impl DeviceKind {
                 s.tx_delay = access.tx_delay.into();
                 s.persistence = access.persistence.into();
                 s.slot_time = access.slot_time.into();
-                s.tx_tail = access.tx_tail.into();
                 s.full_duplex = access.full_duplex;
                 s.level = access.level.clamp(1, 100).into();
                 s.emphasis = access.emphasis.into();
@@ -1125,7 +1121,7 @@ impl DeviceKind {
                 t.tx_delay = t.tx_delay.min(255);
                 t.persistence = t.persistence.min(255);
                 t.slot_time = t.slot_time.min(255);
-                t.tx_tail = t.tx_tail.min(255);
+                t.tx_tail = TX_TAIL;
                 t.kiss_port = t.kiss_port.min(15);
                 t.kiss_checksum = t.kiss_checksum.for_port(t.kiss_port);
                 t.kiss_ack &= t.kiss_checksum.is_none();
@@ -1147,7 +1143,7 @@ impl DeviceKind {
                 d.tx_delay = d.tx_delay.min(255);
                 d.persistence = d.persistence.min(255);
                 d.slot_time = d.slot_time.min(255);
-                d.tx_tail = d.tx_tail.min(255);
+                d.tx_tail = TX_TAIL;
                 d.kiss_port = d.kiss_port.min(15);
             }
             DeviceKind::Agwpe(a) => {
@@ -1189,7 +1185,8 @@ impl DeviceKind {
                         *port = IPKISS_DEFAULT_PORT;
                     }
                 }
-                for v in [&mut i.tx_delay, &mut i.persistence, &mut i.slot_time, &mut i.tx_tail] {
+                i.tx_tail = TX_TAIL;
+                for v in [&mut i.tx_delay, &mut i.persistence, &mut i.slot_time] {
                     *v = (*v).min(255);
                 }
             }
@@ -1241,7 +1238,7 @@ impl DeviceKind {
                 s.tx_delay = s.tx_delay.min(255);
                 s.persistence = s.persistence.min(255);
                 s.slot_time = s.slot_time.min(255);
-                s.tx_tail = s.tx_tail.min(255);
+                s.tx_tail = TX_TAIL;
             }
             DeviceKind::Addon(v) => {
                 v.gpio = v.gpio.clamp(1, 8);
@@ -1398,7 +1395,7 @@ pub struct TncSettings {
     pub persistence: u32,
     /// Wait between checks of the channel, 10 ms, 0..255, default 10
     pub slot_time: u32,
-    /// Hold of the transmitter after the data (KISS, SRP), 10 ms, 0..255, default 3
+    /// Always [`TX_TAIL`]
     pub tx_tail: u32,
     /// Send without waiting for a free channel, default false
     pub full_duplex: bool,
@@ -1437,6 +1434,11 @@ impl TncSettings {
     }
 }
 
+/// The TXTAIL of every device, which is no setting any more: a TNC knows itself when the last bit has
+/// gone out (the description of KISS calls the command obsolete), and the soundmodem releases the
+/// PTT once the sound card has played all. The files keep the key for versions before 4.0.4074.
+pub const TX_TAIL: u32 = 0;
+
 /// The lines of [`TncSettings::kiss_init`] and [`TncSettings::kiss_exit`] at most, and their
 /// characters.
 const MAX_KISS_LINES: usize = 32;
@@ -1462,7 +1464,7 @@ impl Default for TncSettings {
             tx_delay: 25,
             persistence: 63,
             slot_time: 10,
-            tx_tail: 3,
+            tx_tail: TX_TAIL,
             full_duplex: false,
             kiss_port: 0,
             kiss_checksum: KissChecksum::None,
@@ -1499,7 +1501,7 @@ pub struct DirewolfSettings {
     pub persistence: u32,
     /// Wait between checks of the channel, 10 ms, 0..255, default 10
     pub slot_time: u32,
-    /// Hold of the transmitter after the data, 10 ms, 0..255, default 10
+    /// Always [`TX_TAIL`]
     pub tx_tail: u32,
     /// Send without waiting for a free channel, default false
     pub full_duplex: bool,
@@ -1525,7 +1527,7 @@ impl Default for DirewolfSettings {
             tx_delay: 30,
             persistence: 63,
             slot_time: 10,
-            tx_tail: 10,
+            tx_tail: TX_TAIL,
             full_duplex: false,
             send_params: false,
             parameters: DEFAULT_AX25_PARAMETERS.into(),
@@ -1960,7 +1962,7 @@ pub struct SoundmodemSettings {
     pub persistence: u32,
     /// Wait between checks of the channel, 10 ms, 0..255, default 10
     pub slot_time: u32,
-    /// Flags after the data, 10 ms, 0..255, default 3
+    /// Always [`TX_TAIL`]
     pub tx_tail: u32,
     /// Send without waiting for a free channel, and listen while sending, default false
     pub full_duplex: bool,
@@ -2081,7 +2083,7 @@ impl Default for SoundmodemSettings {
             tx_delay: 30,
             persistence: 63,
             slot_time: 10,
-            tx_tail: 3,
+            tx_tail: TX_TAIL,
             full_duplex: false,
             parameters: DEFAULT_AX25_PARAMETERS.into(),
             civ: None,
@@ -2293,7 +2295,7 @@ pub struct IpkissSettings {
     pub persistence: u32,
     /// Wait between checks of the channel, 10 ms, 0..255, default 10
     pub slot_time: u32,
-    /// Hold of the transmitter after the data, 10 ms, 0..255, default 3
+    /// Always [`TX_TAIL`]
     pub tx_tail: u32,
     /// Send without waiting for a free channel, default false
     pub full_duplex: bool,
@@ -2313,7 +2315,7 @@ impl Default for IpkissSettings {
             tx_delay: 25,
             persistence: 63,
             slot_time: 10,
-            tx_tail: 3,
+            tx_tail: TX_TAIL,
             full_duplex: false,
             parameters: DEFAULT_AX25_PARAMETERS.into(),
         }

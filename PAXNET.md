@@ -426,7 +426,7 @@ A TNC4e on the network, one device for each of its radio ports.
 | `axip` | AXIP instead of AXUDP, as `ipkiss` was started on the TNC; default `false` |
 | `remote_port`, `local_port` | UDP port of the TNC and the own one, to which it sends (AXUDP); default 93 |
 | `crc` | the TNC sends checksums; `false` for `ipkiss -c`; default `true` |
-| `tx_delay`, `persistence`, `slot_time`, `tx_tail`, `full_duplex` | as with `kiss`; default 25, 63, 10, 3, `false` |
+| `tx_delay`, `persistence`, `slot_time`, `tx_tail`, `full_duplex` | as with `kiss`; default 25, 63, 10, 0, `false` |
 | `parameters` | layer 2 parameters |
 
 ### `sixpack`, `kiss`, `srp`
@@ -444,7 +444,7 @@ and transmit state in real time, and the core notices whether it answers.
 | `tx_delay` | from keying to the data; default 25, `--setup-paxnet` suggests 15 for 6PACK |
 | `persistence` | chance of sending on a free channel, 0 to 255; default 63 |
 | `slot_time` | wait between looks at the channel; default 10 |
-| `tx_tail` | hold of the transmitter after the data; default 3 |
+| `tx_tail` | always 0, another value has no effect |
 | `full_duplex` | send without waiting for a free channel; default `false` |
 | `send_params` | send these values to the TNC (KISS); default `true` |
 | `kiss_checksum` | `"none"`, `"smack"` or `"rmnc"`; default `"none"` |
@@ -462,7 +462,7 @@ and transmit state in real time, and the core notices whether it answers.
 | `name` | short name |
 | `kiss_port` | radio channel of Direwolf; default 0 |
 | `send_params` | send the times below, instead of Direwolf's own; default `false` |
-| `tx_delay`, `persistence`, `slot_time`, `tx_tail`, `full_duplex` | as with `kiss`; default 30, 63, 10, 10, `false` |
+| `tx_delay`, `persistence`, `slot_time`, `tx_tail`, `full_duplex` | as with `kiss`; default 30, 63, 10, 0, `false` |
 | `start` | start Direwolf if it does not run; default `false` |
 | `program`, `config_file` | what is started then; default `"direwolf"` and its own configuration |
 | `parameters` | layer 2 parameters |
@@ -504,7 +504,7 @@ is needed on both ([Experiments](#experiments)):
 | `gpio` | pin of the CM108, 1 to 8; default 3 |
 | `civ` | keying over Icom's CI-V, `{ address = 164, own = 224, baudrate = 19200 }` |
 | `level` | transmit level in percent; default 50 |
-| `tx_delay`, `persistence`, `slot_time`, `tx_tail`, `full_duplex` | as with `kiss`; default 30, 63, 10, 3, `false` |
+| `tx_delay`, `persistence`, `slot_time`, `tx_tail`, `full_duplex` | as with `kiss`; default 30, 63, 10, 0, `false` |
 | `emphasis` | at 1200 bit/s: send 2200 Hz louder than 1200 Hz, in dB, -12 to 12; default 0 |
 | `number` | tells soundmodems with one recording device apart; default 0 |
 | `parameters` | layer 2 parameters |

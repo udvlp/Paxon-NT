@@ -36,7 +36,7 @@ En cuanto los TNC las comunican, el estado indica la versión y la velocidad del
 | Ajuste | Significado |
 |---|---|
 | **Puerto del anillo** | puerto de radio en el anillo, desde 0 |
-| **TXDELAY**, **Persistencia**, **Slottime**, **TXTAIL** | se transfieren al TNC para cada puerto de radio |
+| **TXDELAY**, **Persistencia**, **Slottime** | se transfieren al TNC para cada puerto de radio |
 
 ## Solución de problemas {#trouble}
 

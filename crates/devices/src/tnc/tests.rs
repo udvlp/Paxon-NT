@@ -1359,7 +1359,6 @@ fn another_channel_access_outlasts_a_reopen() {
         tx_delay: 40,
         persistence: 127,
         slot_time: 8,
-        tx_tail: 1,
         full_duplex: false,
         send_params: true,
         ..Default::default()

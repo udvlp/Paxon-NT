@@ -826,7 +826,6 @@ mod tests {
             tx_delay,
             persistence: 255,
             slot_time: 5,
-            tx_tail: 2,
             send_params: true,
             level,
             ..Default::default()

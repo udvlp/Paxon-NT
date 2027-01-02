@@ -662,12 +662,12 @@ mod tests {
 
     #[test]
     fn init_bytes() {
-        // the defaults of Paxon: TXDELAY 25, persistence 63, slot time 10, TXTAIL 3, half duplex
+        // the defaults of Paxon: TXDELAY 25, persistence 63, slot time 10, TXTAIL 0, half duplex
         let p = TncParams::default();
         assert_eq!(
             init_sequence(&p),
             [
-                0xC0, 0x01, 25, 0xC0, 0xC0, 0x02, 63, 0xC0, 0xC0, 0x03, 10, 0xC0, 0xC0, 0x04, 3,
+                0xC0, 0x01, 25, 0xC0, 0xC0, 0x02, 63, 0xC0, 0xC0, 0x03, 10, 0xC0, 0xC0, 0x04, 0,
                 0xC0, 0xC0, 0x05, 0, 0xC0
             ]
         );
@@ -787,11 +787,10 @@ mod tests {
     #[test]
     fn another_channel_access_while_it_runs() {
         let now = Instant::now();
-        let access = |tx_tail, send_params| ChannelAccess {
-            tx_delay: 30,
+        let access = |tx_delay, send_params| ChannelAccess {
+            tx_delay,
             persistence: 100,
             slot_time: 5,
-            tx_tail,
             full_duplex: false,
             send_params,
             ..Default::default()
@@ -801,8 +800,8 @@ mod tests {
             k.set_access(a, &mut out);
             out.write
         };
-        let all = |tail: u8| {
-            [[0xC0, 1, 30, 0xC0], [0xC0, 2, 100, 0xC0], [0xC0, 3, 5, 0xC0], [0xC0, 4, tail, 0xC0]]
+        let all = |delay: u8| {
+            [[0xC0, 1, delay, 0xC0], [0xC0, 2, 100, 0xC0], [0xC0, 3, 5, 0xC0], [0xC0, 4, 0, 0xC0]]
                 .into_iter()
                 .chain([[0xC0, 5, 0, 0xC0]])
                 .flatten()
@@ -1026,9 +1025,9 @@ mod tests {
         r.kiss.close(r.now, &mut r.out);
         assert_eq!(r.kiss.pending(r.now), Pending::Sending);
         assert!(!r.kiss.waiting(r.now));
-        // 1320 bits at 1200 bit/s, 280 ms around them
+        // 1320 bits at 1200 bit/s, 250 ms around them
         let steps = r.steps(60_000);
-        assert_eq!(steps, [(1380, LEAVE.to_vec()), (1880, b"TN 0,0\r".to_vec())]);
+        assert_eq!(steps, [(1350, LEAVE.to_vec()), (1850, b"TN 0,0\r".to_vec())]);
         assert_eq!(r.kiss.pending(r.now), Pending::Nothing);
 
         let mut r = Run::new(&[], &[], true);

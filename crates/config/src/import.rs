@@ -361,7 +361,7 @@ fn device(k: &RegKey) -> Option<Device> {
 }
 
 /// KISS and 6PACK: Port, Parameters (REG_SZ, lines ending in CR LF); Baudrate, TxDelay,
-/// Persistence, SlotTime, TxTail, KissPort (REG_DWORD); RtsCts, FullDuplex, SendParams
+/// Persistence, SlotTime, KissPort (REG_DWORD); RtsCts, FullDuplex, SendParams
 /// (REG_DWORD 0/1).
 fn tnc(k: &RegKey) -> TncSettings {
     let d = TncSettings::default();
@@ -373,7 +373,7 @@ fn tnc(k: &RegKey) -> TncSettings {
         tx_delay: k.int("TxDelay").map_or(d.tx_delay, |v| v.clamp(0, 255) as u32),
         persistence: k.int("Persistence").map_or(d.persistence, |v| v.clamp(0, 255) as u32),
         slot_time: k.int("SlotTime").map_or(d.slot_time, |v| v.clamp(0, 255) as u32),
-        tx_tail: k.int("TxTail").map_or(d.tx_tail, |v| v.clamp(0, 255) as u32),
+        tx_tail: d.tx_tail,
         full_duplex: k.bool("FullDuplex").unwrap_or(d.full_duplex),
         kiss_port: k.int("KissPort").map_or(d.kiss_port, |v| v.clamp(0, 15) as u32),
         kiss_checksum: d.kiss_checksum,

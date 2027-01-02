@@ -23,7 +23,7 @@ es/hostmode f340e5cff5b613a2
 es/incoming 2235e01ec041d1d8
 es/index b7a9670e29f6802e
 es/install c0a9087a8e28dc57
-es/ipkiss 4df1790256431264
+es/ipkiss 5850173ac461cdee
 es/kiss c0a52c2dae9688f0
 es/lan 142bb245221621ad
 es/look-sound 7f3ed62abfebacbb
@@ -59,7 +59,7 @@ es/server ddabac1882bae768
 es/seven-plus b08c6ecab9426937
 es/sixpack a0d3b605e1ec6b94
 es/soundmodem 916bade0b70886e7
-es/srp b92879fd198068b5
+es/srp fa65aeb47dc502c3
 es/stations f0fc00b1e2cbb646
 es/texts fedcfe6f41f78815
 es/tnc7multi ec25121656ea715c
@@ -92,7 +92,7 @@ fr/hostmode f340e5cff5b613a2
 fr/incoming 2235e01ec041d1d8
 fr/index b7a9670e29f6802e
 fr/install c0a9087a8e28dc57
-fr/ipkiss 4df1790256431264
+fr/ipkiss 5850173ac461cdee
 fr/kiss c0a52c2dae9688f0
 fr/lan 142bb245221621ad
 fr/look-sound 7f3ed62abfebacbb
@@ -128,7 +128,7 @@ fr/server ddabac1882bae768
 fr/seven-plus b08c6ecab9426937
 fr/sixpack a0d3b605e1ec6b94
 fr/soundmodem 916bade0b70886e7
-fr/srp b92879fd198068b5
+fr/srp fa65aeb47dc502c3
 fr/stations f0fc00b1e2cbb646
 fr/texts fedcfe6f41f78815
 fr/tnc7multi ec25121656ea715c
@@ -161,7 +161,7 @@ it/hostmode f340e5cff5b613a2
 it/incoming 2235e01ec041d1d8
 it/index b7a9670e29f6802e
 it/install c0a9087a8e28dc57
-it/ipkiss 4df1790256431264
+it/ipkiss 5850173ac461cdee
 it/kiss c0a52c2dae9688f0
 it/lan 142bb245221621ad
 it/look-sound 7f3ed62abfebacbb
@@ -197,7 +197,7 @@ it/server ddabac1882bae768
 it/seven-plus b08c6ecab9426937
 it/sixpack a0d3b605e1ec6b94
 it/soundmodem 916bade0b70886e7
-it/srp b92879fd198068b5
+it/srp fa65aeb47dc502c3
 it/stations f0fc00b1e2cbb646
 it/texts fedcfe6f41f78815
 it/tnc7multi ec25121656ea715c
@@ -230,7 +230,7 @@ nl/hostmode f340e5cff5b613a2
 nl/incoming 2235e01ec041d1d8
 nl/index b7a9670e29f6802e
 nl/install c0a9087a8e28dc57
-nl/ipkiss 4df1790256431264
+nl/ipkiss 5850173ac461cdee
 nl/kiss c0a52c2dae9688f0
 nl/lan 142bb245221621ad
 nl/look-sound 7f3ed62abfebacbb
@@ -266,7 +266,7 @@ nl/server ddabac1882bae768
 nl/seven-plus b08c6ecab9426937
 nl/sixpack a0d3b605e1ec6b94
 nl/soundmodem 916bade0b70886e7
-nl/srp b92879fd198068b5
+nl/srp fa65aeb47dc502c3
 nl/stations f0fc00b1e2cbb646
 nl/texts fedcfe6f41f78815
 nl/tnc7multi ec25121656ea715c
@@ -299,7 +299,7 @@ pt/hostmode f340e5cff5b613a2
 pt/incoming 2235e01ec041d1d8
 pt/index b7a9670e29f6802e
 pt/install c0a9087a8e28dc57
-pt/ipkiss 4df1790256431264
+pt/ipkiss 5850173ac461cdee
 pt/kiss c0a52c2dae9688f0
 pt/lan 142bb245221621ad
 pt/look-sound 7f3ed62abfebacbb
@@ -335,7 +335,7 @@ pt/server ddabac1882bae768
 pt/seven-plus b08c6ecab9426937
 pt/sixpack a0d3b605e1ec6b94
 pt/soundmodem 916bade0b70886e7
-pt/srp b92879fd198068b5
+pt/srp fa65aeb47dc502c3
 pt/stations f0fc00b1e2cbb646
 pt/texts fedcfe6f41f78815
 pt/tnc7multi ec25121656ea715c

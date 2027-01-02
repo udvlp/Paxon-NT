@@ -36,7 +36,7 @@ Appena i TNC le comunicano, lo stato indica versione e baud rate del modem.
 | Impostazione | Significato |
 |---|---|
 | **Porta dell’anello** | porta radio nell’anello, da 0 |
-| **TXDELAY**, **Persistenza**, **Slottime**, **TXTAIL** | vengono trasferiti al TNC per ogni porta radio |
+| **TXDELAY**, **Persistenza**, **Slottime** | vengono trasferiti al TNC per ogni porta radio |
 
 ## Risoluzione dei problemi {#trouble}
 

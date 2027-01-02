@@ -30,7 +30,7 @@ DE/follow ddf2f8f72ab6929b 127ce439cd4d1b1f
 DE/general 79309962dd783ec6 20de6775eb887eb9
 DE/hostmode_device 1e20073d835e584d 97d84c6cd87b9388
 DE/info 820e4b83ef4392d8 397bb07e075bbf60
-DE/ipkiss_device 35b5797fba321148 2683fd23649b6a7d
+DE/ipkiss_device 3bab1aa6ffba8c55 e58a0de443626f4b
 DE/languages 86ca0cd38851de09 01d5886553be3e75
 DE/link_inspector 5e723338043b137a 94f410e28cb97d28
 DE/main ae672ed12320525d df1cc9e9d0b4ba48
@@ -65,7 +65,7 @@ DE/settings-6 ceabdb0a26b76c55 e750f33b7afc9ce6
 DE/settings-7 5630706d4e01e1a2 36ff79788d60f02c
 DE/settings-8 a1cf3ed4fd54fd62 0cd30ad8d778cb1f
 DE/sound_settings 6716c427fb010a72 d3c730af5e8f3862
-DE/soundmodem_device 74f8ed849aceeea4 08c011713a97a7a8
+DE/soundmodem_device 5381c561934a1668 85a492f790854a52
 DE/sounds 4690f80173be6843 4c5834fc51503bfe
 DE/splash c64b166670aac806 55e735e085dd916c
 DE/station_edit ed3bb992c78f1702 e797e857bbe7f58e
@@ -75,7 +75,7 @@ DE/stations ab6622b5289ec4b5 a46dbaf6f52c5e5f
 DE/text_settings 72413cbcf487a57f e875fbbc88e3a8d2
 DE/texts e953e9a701a54be4 d8bccf2930a15f6a
 DE/tnc7multi_device 13c73584c9e2c41e 5b4096e05a9b3c37
-DE/tnc_device 10a20c1d1d44995c db2a911007e77cd5
+DE/tnc_device 0ba5d6d87b48843f 57aa2a5d33b103da
 DE/unhandled_exception 3abba67b114a39c5 8d2a5c58413d23c8
 DE/waterfall 3986cf388475974b 235b84fc5f8ad410
 EN/add_device 857b489bee42fbe7 1ed0056a6763ee0e
@@ -107,7 +107,7 @@ EN/follow ae6895f67e8b8211 127ce439cd4d1b1f
 EN/general 28c3e559655efafd 20de6775eb887eb9
 EN/hostmode_device bce53d260911f8f2 97d84c6cd87b9388
 EN/info 820e4b83ef4392d8 397bb07e075bbf60
-EN/ipkiss_device ca70d8367846e48a 2683fd23649b6a7d
+EN/ipkiss_device a59d8ddaf5c54ead e58a0de443626f4b
 EN/languages 86ca0cd38851de09 01d5886553be3e75
 EN/link_inspector e8ae755f92b117d1 94f410e28cb97d28
 EN/main b0fa7a5055eeee0a df1cc9e9d0b4ba48
@@ -142,7 +142,7 @@ EN/settings-6 9bd0e1456737b9b7 e750f33b7afc9ce6
 EN/settings-7 ff97662216ef7f2a 36ff79788d60f02c
 EN/settings-8 bc2af9b7e60370b4 0cd30ad8d778cb1f
 EN/sound_settings b29c529ac44bbe4e d3c730af5e8f3862
-EN/soundmodem_device d98532d362661a17 08c011713a97a7a8
+EN/soundmodem_device dfe5be6dbe6eed31 85a492f790854a52
 EN/sounds 10378d2ecc9df4ed 4c5834fc51503bfe
 EN/splash c64b166670aac806 55e735e085dd916c
 EN/station_edit 5b7f9b263e37a8b4 e797e857bbe7f58e
@@ -152,7 +152,7 @@ EN/stations ef48158a19a38b83 a46dbaf6f52c5e5f
 EN/text_settings 66d3d2d85c3e0d0b e875fbbc88e3a8d2
 EN/texts c522a915621c6a0d d8bccf2930a15f6a
 EN/tnc7multi_device 2785c86f51004701 5b4096e05a9b3c37
-EN/tnc_device a77f8bf3397e9b8b db2a911007e77cd5
+EN/tnc_device 6c825d07ee5aa156 57aa2a5d33b103da
 EN/unhandled_exception 9b818bfc6a5fc74e 8d2a5c58413d23c8
 EN/waterfall 4ae52c7c95b10552 235b84fc5f8ad410
 ES/add_device 9146da392452c761 1ed0056a6763ee0e
@@ -184,7 +184,7 @@ ES/follow 9adb88ca4e754d8b 127ce439cd4d1b1f
 ES/general 7ca38c1f951d452e 20de6775eb887eb9
 ES/hostmode_device ddd26f16c534e46b 97d84c6cd87b9388
 ES/info 914b7f540c0568db 397bb07e075bbf60
-ES/ipkiss_device ea360df0d6f2e2b0 2683fd23649b6a7d
+ES/ipkiss_device b5c1928acde67e27 e58a0de443626f4b
 ES/languages 86ca0cd38851de09 01d5886553be3e75
 ES/link_inspector 6dfd0ff8b5ca0d16 94f410e28cb97d28
 ES/main cbb1d5677aca9dc2 df1cc9e9d0b4ba48
@@ -219,7 +219,7 @@ ES/settings-6 320774961fb4ffee e750f33b7afc9ce6
 ES/settings-7 a50b3eb2c418a419 36ff79788d60f02c
 ES/settings-8 9e40997557cdb5b8 0cd30ad8d778cb1f
 ES/sound_settings 6fe7df6da961628d d3c730af5e8f3862
-ES/soundmodem_device a26e47410ff093e9 08c011713a97a7a8
+ES/soundmodem_device 347168d1d974fa01 85a492f790854a52
 ES/sounds 87d8cd4d47a5dcd2 6aca95fb47adb9e0
 ES/splash c64b166670aac806 55e735e085dd916c
 ES/station_edit 1e726f8877c8c8a0 e797e857bbe7f58e
@@ -229,7 +229,7 @@ ES/stations abdc23c45799dff7 a46dbaf6f52c5e5f
 ES/text_settings 9c9ca1584e408e26 e875fbbc88e3a8d2
 ES/texts ea54a9b5723eb070 d8bccf2930a15f6a
 ES/tnc7multi_device 2e5bc9f02976118c 5b4096e05a9b3c37
-ES/tnc_device c6ae0e174f8a825d db2a911007e77cd5
+ES/tnc_device 81461b8d00b79862 57aa2a5d33b103da
 ES/unhandled_exception 8e21e20db21b396b 8d2a5c58413d23c8
 ES/waterfall 642b5619f3c4a724 235b84fc5f8ad410
 FR/add_device a553a3dae9cad290 1ed0056a6763ee0e
@@ -261,7 +261,7 @@ FR/follow 106bbcffb953e1d2 127ce439cd4d1b1f
 FR/general 9da3a4b6ac73465c 20de6775eb887eb9
 FR/hostmode_device 607e827817a40137 97d84c6cd87b9388
 FR/info a648c895fd586754 397bb07e075bbf60
-FR/ipkiss_device ff4972cbfa2223db 2683fd23649b6a7d
+FR/ipkiss_device b6496ae50ec11fc6 e58a0de443626f4b
 FR/languages 86ca0cd38851de09 01d5886553be3e75
 FR/link_inspector e468d5ce7e362a24 94f410e28cb97d28
 FR/main 1cc153b804231b01 df1cc9e9d0b4ba48
@@ -296,7 +296,7 @@ FR/settings-6 f91a47edec3ef412 e750f33b7afc9ce6
 FR/settings-7 f1c54e7f8f7d73ad 36ff79788d60f02c
 FR/settings-8 ab44d5b03c6a2033 0cd30ad8d778cb1f
 FR/sound_settings 525b75d0f079176a d3c730af5e8f3862
-FR/soundmodem_device 6b1f15d507ff1ab6 08c011713a97a7a8
+FR/soundmodem_device 4b76128c0420d1a2 85a492f790854a52
 FR/sounds 0f741205733751e6 b12eae5d0c2784de
 FR/splash c64b166670aac806 55e735e085dd916c
 FR/station_edit 907cb374bf089466 e797e857bbe7f58e
@@ -306,7 +306,7 @@ FR/stations f6a9b9381df34b16 a46dbaf6f52c5e5f
 FR/text_settings f5b489cf50670605 e875fbbc88e3a8d2
 FR/texts 0d8e5b4cb0bdec0c d8bccf2930a15f6a
 FR/tnc7multi_device 4e1b2be8df347832 5b4096e05a9b3c37
-FR/tnc_device e62729584b94ae5a db2a911007e77cd5
+FR/tnc_device dff54b29918cfa33 57aa2a5d33b103da
 FR/unhandled_exception e571ab7815eb6385 8d2a5c58413d23c8
 FR/waterfall cd4f6fa3201d3201 235b84fc5f8ad410
 IT/add_device 24acd1af52f1a3c1 1ed0056a6763ee0e
@@ -338,7 +338,7 @@ IT/follow cd7717657d461cc7 127ce439cd4d1b1f
 IT/general 15a12731d71c65e7 20de6775eb887eb9
 IT/hostmode_device 90ff23fa7c906038 97d84c6cd87b9388
 IT/info 726e97dbae966914 397bb07e075bbf60
-IT/ipkiss_device dc91957093cb5dee 2683fd23649b6a7d
+IT/ipkiss_device cce2ff1fb919bd99 e58a0de443626f4b
 IT/languages 86ca0cd38851de09 01d5886553be3e75
 IT/link_inspector 9c8372276f80dbd8 94f410e28cb97d28
 IT/main e6724aac2fe2fa30 df1cc9e9d0b4ba48
@@ -373,7 +373,7 @@ IT/settings-6 069eef396cf8762f e750f33b7afc9ce6
 IT/settings-7 77f6f39c9bac9386 36ff79788d60f02c
 IT/settings-8 e6c7b0856b0dbffe 0cd30ad8d778cb1f
 IT/sound_settings b83cd7d498bd2c99 d3c730af5e8f3862
-IT/soundmodem_device 71a6b61ecd43301d 08c011713a97a7a8
+IT/soundmodem_device a50cf392750c97a9 85a492f790854a52
 IT/sounds 3410163463efc62a 6aca95fb47adb9e0
 IT/splash c64b166670aac806 55e735e085dd916c
 IT/station_edit a1a0cbf2768f2b0e e797e857bbe7f58e
@@ -383,7 +383,7 @@ IT/stations 8c9f2ae39ae8e6b7 a46dbaf6f52c5e5f
 IT/text_settings 35ba34c882dd1c76 e875fbbc88e3a8d2
 IT/texts c58fdc6ae52c958b d8bccf2930a15f6a
 IT/tnc7multi_device 5cbb745eb65a075d 5b4096e05a9b3c37
-IT/tnc_device 02c36c185217bc9a db2a911007e77cd5
+IT/tnc_device b7eacd663fe4ec8b 57aa2a5d33b103da
 IT/unhandled_exception 0b979cfd11833407 8d2a5c58413d23c8
 IT/waterfall 5da6b9c816a134ec 235b84fc5f8ad410
 NL/add_device 25b5f62e8e1d348b 1ed0056a6763ee0e
@@ -415,7 +415,7 @@ NL/follow 9efbd5875ef3c9fb 127ce439cd4d1b1f
 NL/general 9b45663cd6ab96c5 20de6775eb887eb9
 NL/hostmode_device cce8bd497408de3c 97d84c6cd87b9388
 NL/info 83cc0ae7f7353cd8 397bb07e075bbf60
-NL/ipkiss_device 8673ea9b04c96411 2683fd23649b6a7d
+NL/ipkiss_device e738758417467d0a e58a0de443626f4b
 NL/languages 86ca0cd38851de09 01d5886553be3e75
 NL/link_inspector ae3ac5a672b054e9 94f410e28cb97d28
 NL/main 1a131f7c0d0710fb df1cc9e9d0b4ba48
@@ -450,7 +450,7 @@ NL/settings-6 0241da142371bee0 e750f33b7afc9ce6
 NL/settings-7 c009210f28fcb905 36ff79788d60f02c
 NL/settings-8 6deeb36f078d062a 0cd30ad8d778cb1f
 NL/sound_settings d323367de575a15a d3c730af5e8f3862
-NL/soundmodem_device 6dfc3c8851a8c85f 08c011713a97a7a8
+NL/soundmodem_device 6ce47fb9760957db 85a492f790854a52
 NL/sounds 506574377cab171e 593685f8c434dceb
 NL/splash c64b166670aac806 55e735e085dd916c
 NL/station_edit 2bb26cdf2fcd9777 e797e857bbe7f58e
@@ -460,7 +460,7 @@ NL/stations 0ec37bcdc69e7fb2 a46dbaf6f52c5e5f
 NL/text_settings 5e2ad7fab5349f7f e875fbbc88e3a8d2
 NL/texts 3f51d18ee5895d50 d8bccf2930a15f6a
 NL/tnc7multi_device 3c2f757410f6c995 5b4096e05a9b3c37
-NL/tnc_device 455e7fe1902423ce db2a911007e77cd5
+NL/tnc_device 49522372f05325b7 57aa2a5d33b103da
 NL/unhandled_exception a67450fda560d1f4 8d2a5c58413d23c8
 NL/waterfall 669fcc1168fc0e21 235b84fc5f8ad410
 PT/add_device e45cf243d90d6125 1ed0056a6763ee0e
@@ -492,7 +492,7 @@ PT/follow 00d85228e0950848 127ce439cd4d1b1f
 PT/general b349a0d86a406904 20de6775eb887eb9
 PT/hostmode_device ad33e8bac10bf4d8 97d84c6cd87b9388
 PT/info 1c839d5a37fc8ceb 397bb07e075bbf60
-PT/ipkiss_device 556dd46841322f4c 2683fd23649b6a7d
+PT/ipkiss_device 7cc10b3199a1ee9b e58a0de443626f4b
 PT/languages 86ca0cd38851de09 01d5886553be3e75
 PT/link_inspector 99e4c5bf0accf812 94f410e28cb97d28
 PT/main 17495e90b611a8aa df1cc9e9d0b4ba48
@@ -527,7 +527,7 @@ PT/settings-6 8fe15bf34cab4726 e750f33b7afc9ce6
 PT/settings-7 22db1041833d73e4 36ff79788d60f02c
 PT/settings-8 519a54a4c9f7f742 0cd30ad8d778cb1f
 PT/sound_settings 02a77f2b0cfa5c3d d3c730af5e8f3862
-PT/soundmodem_device 558e9b1d3db378ae 08c011713a97a7a8
+PT/soundmodem_device ba0e8f05a29522aa 85a492f790854a52
 PT/sounds cb45eb72bddc2bcb 6aca95fb47adb9e0
 PT/splash c64b166670aac806 55e735e085dd916c
 PT/station_edit 4f199bf136c1190f e797e857bbe7f58e
@@ -537,6 +537,6 @@ PT/stations 76b071dc7e4b923b a46dbaf6f52c5e5f
 PT/text_settings a46fb75fa86cbbb4 e875fbbc88e3a8d2
 PT/texts 54cd4e47310839a5 d8bccf2930a15f6a
 PT/tnc7multi_device 13702a4d17a1ad58 5b4096e05a9b3c37
-PT/tnc_device aed88bb304c532ec db2a911007e77cd5
+PT/tnc_device 779126eb610e3e5d 57aa2a5d33b103da
 PT/unhandled_exception 381d0df837a4ca2a 8d2a5c58413d23c8
 PT/waterfall cb917690c924c1f4 235b84fc5f8ad410

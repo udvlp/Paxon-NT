@@ -49,8 +49,6 @@ pub mod id {
     pub const PERSIST: &str = "persist";
     pub const SLOT_TIME_LABEL: &str = "slot_time_label";
     pub const SLOT_TIME: &str = "slot_time";
-    pub const TX_TAIL_LABEL: &str = "tx_tail_label";
-    pub const TX_TAIL: &str = "tx_tail";
     pub const FULL_DUPLEX: &str = "full_duplex";
     pub const HINT: &str = "hint";
     pub const SIGNAL_PAGE: &str = "signal_page";
@@ -217,8 +215,6 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                         .at(112, 279, 80, 13),
                     label_for(id::SLOT_TIME_LABEL, t::SLOT_TIME_LABEL, id::SLOT_TIME)
                         .at(198, 279, 92, 13),
-                    label_for(id::TX_TAIL_LABEL, t::TX_TAIL_LABEL, id::TX_TAIL)
-                        .at(296, 279, 80, 13),
                     label(id::HINT, tr(t::HINT)).transparent().wrap().at(12, 326, 355, 52),
                     // in place of the hint while the PTT goes over CI-V
                     label_for(id::CIV_ADDRESS_LABEL, t::CIV_ADDRESS_LABEL, id::CIV_ADDRESS)
@@ -252,7 +248,6 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     edit(id::TX_DELAY).numbers().at(12, 298, 50, 21).tab(12),
                     edit(id::PERSIST).numbers().at(112, 298, 50, 21).tab(13),
                     edit(id::SLOT_TIME).numbers().at(198, 298, 50, 21).tab(14),
-                    edit(id::TX_TAIL).numbers().at(296, 298, 50, 21).tab(15),
                 ])
                 .children(super::shared::device_name(tr(t::NAME_LABEL), (12, 386), 355, 19)),
             super::shared::ax25_page(lang, &AX25_TEXTS),

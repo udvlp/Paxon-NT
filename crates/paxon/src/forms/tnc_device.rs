@@ -18,14 +18,12 @@ pub mod id {
     pub const TX_DELAY_LABEL: &str = "tx_delay_label";
     pub const PERSIST_LABEL: &str = "persist_label";
     pub const SLOT_TIME_LABEL: &str = "slot_time_label";
-    pub const TX_TAIL_LABEL: &str = "tx_tail_label";
     pub const KISS_PORT_LABEL: &str = "kiss_port_label";
     pub const PORT: &str = "port";
     pub const BAUD_RATE: &str = "baud_rate";
     pub const TX_DELAY: &str = "tx_delay";
     pub const PERSIST: &str = "persist";
     pub const SLOT_TIME: &str = "slot_time";
-    pub const TX_TAIL: &str = "tx_tail";
     pub const FULL_DUPLEX: &str = "full_duplex";
     pub const RTS_CTS: &str = "rts_cts";
     pub const SEND_PARAMS: &str = "send_params";
@@ -195,10 +193,6 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                         .transparent()
                         .focus(id::SLOT_TIME)
                         .at(198, 95, 92, 13),
-                    label(id::TX_TAIL_LABEL, tr(t::TX_TAIL_LABEL))
-                        .transparent()
-                        .focus(id::TX_TAIL)
-                        .at(296, 95, 80, 13),
                     label(id::KISS_PORT_LABEL, tr(t::KISS_PORT_LABEL))
                         .transparent()
                         .focus(id::KISS_PORT)
@@ -208,7 +202,6 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     edit(id::TX_DELAY).numbers().at(12, 114, 50, 21).tab(2),
                     edit(id::PERSIST).numbers().at(112, 114, 50, 21).tab(3),
                     edit(id::SLOT_TIME).numbers().at(198, 114, 50, 21).tab(4),
-                    edit(id::TX_TAIL).numbers().at(296, 114, 50, 21).tab(5),
                     check(id::FULL_DUPLEX, tr(t::FULL_DUPLEX)).at(12, 146, 169, 17).tab(6),
                     check(id::RTS_CTS, tr(t::RTS_CTS)).at(198, 146, 169, 17).tab(7),
                     check(id::SEND_PARAMS, tr(t::SEND_PARAMS)).at(12, 170, 169, 17).tab(8),

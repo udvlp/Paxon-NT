@@ -32,8 +32,6 @@ pub mod id {
     pub const PERSIST: &str = "persist";
     pub const SLOT_TIME_LABEL: &str = "slot_time_label";
     pub const SLOT_TIME: &str = "slot_time";
-    pub const TX_TAIL_LABEL: &str = "tx_tail_label";
-    pub const TX_TAIL: &str = "tx_tail";
     pub const FULL_DUPLEX: &str = "full_duplex";
     pub const CRC: &str = "crc";
     pub const HINT: &str = "hint";
@@ -85,11 +83,9 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     text(id::PERSIST_LABEL, tnc::PERSIST_LABEL, id::PERSIST).at(112, 144, 80, 13),
                     text(id::SLOT_TIME_LABEL, tnc::SLOT_TIME_LABEL, id::SLOT_TIME)
                         .at(198, 144, 92, 13),
-                    text(id::TX_TAIL_LABEL, tnc::TX_TAIL_LABEL, id::TX_TAIL).at(296, 144, 80, 13),
                     edit(id::TX_DELAY).numbers().at(12, 163, 50, 21).tab(4),
                     edit(id::PERSIST).numbers().at(112, 163, 50, 21).tab(5),
                     edit(id::SLOT_TIME).numbers().at(198, 163, 50, 21).tab(6),
-                    edit(id::TX_TAIL).numbers().at(296, 163, 50, 21).tab(7),
                     check(id::FULL_DUPLEX, tr(tnc::FULL_DUPLEX)).at(12, 195, 355, 17).tab(8),
                     check(id::CRC, tr(t::CRC)).at(12, 219, 355, 17).tab(9),
                     label(id::HINT, tr(t::HINT)).transparent().wrap().at(12, 298, 355, 96),

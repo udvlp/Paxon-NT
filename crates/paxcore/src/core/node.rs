@@ -3172,7 +3172,7 @@ mod tests {
         }
 
         fn set_access(&mut self, access: crate::ChannelAccess) {
-            self.1.lock().unwrap().push(format!("{} {}", access.tx_delay, access.tx_tail));
+            self.1.lock().unwrap().push(format!("{} {}", access.tx_delay, access.slot_time));
         }
     }
 
@@ -3183,8 +3183,8 @@ mod tests {
         let (line, changes) = with_sysop();
         let say = |text: &str| typed(&line, &line.caller, text);
         let port = PortId(2);
-        let kiss = |tx_delay, tx_tail| {
-            let t = config::TncSettings { tx_delay, tx_tail, ..Default::default() };
+        let kiss = |tx_delay, slot_time| {
+            let t = config::TncSettings { tx_delay, slot_time, ..Default::default() };
             config::DeviceKind::Kiss(t)
         };
         let told = Arc::new(Mutex::new(Vec::new()));

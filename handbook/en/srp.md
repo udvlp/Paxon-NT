@@ -36,7 +36,7 @@ The status names version and baud rate of the modem as soon as the TNCs report t
 | Setting | Meaning |
 |---|---|
 | **Ring port** | radio port in the ring, from 0 |
-| **TXDELAY**, **Persistence**, **Slottime**, **TXTAIL** | transferred to the TNC per radio port |
+| **TXDELAY**, **Persistence**, **Slottime** | transferred to the TNC per radio port |
 
 ## Troubleshooting {#trouble}
 

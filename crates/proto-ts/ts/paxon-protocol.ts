@@ -737,8 +737,6 @@ export interface ChannelAccess {
 	persistence?: number;
 	/** 10 ms */
 	slot_time?: number;
-	/** 10 ms */
-	tx_tail?: number;
 	full_duplex?: boolean;
 	/** The TNC is told these values (KISS); otherwise it keeps its own. */
 	send_params?: boolean;
@@ -996,7 +994,7 @@ export interface TncSettings {
 	persistence?: number;
 	/** Wait between checks of the channel, 10 ms, 0..255, default 10 */
 	slot_time?: number;
-	/** Hold of the transmitter after the data (KISS, SRP), 10 ms, 0..255, default 3 */
+	/** Always `TX_TAIL` */
 	tx_tail?: number;
 	/** Send without waiting for a free channel, default false */
 	full_duplex?: boolean;
@@ -1142,7 +1140,7 @@ export interface DirewolfSettings {
 	persistence?: number;
 	/** Wait between checks of the channel, 10 ms, 0..255, default 10 */
 	slot_time?: number;
-	/** Hold of the transmitter after the data, 10 ms, 0..255, default 10 */
+	/** Always `TX_TAIL` */
 	tx_tail?: number;
 	/** Send without waiting for a free channel, default false */
 	full_duplex?: boolean;
@@ -1208,7 +1206,7 @@ export interface SoundmodemSettings {
 	persistence?: number;
 	/** Wait between checks of the channel, 10 ms, 0..255, default 10 */
 	slot_time?: number;
-	/** Flags after the data, 10 ms, 0..255, default 3 */
+	/** Always `TX_TAIL` */
 	tx_tail?: number;
 	/** Send without waiting for a free channel, and listen while sending, default false */
 	full_duplex?: boolean;
@@ -1298,7 +1296,7 @@ export interface IpkissSettings {
 	persistence?: number;
 	/** Wait between checks of the channel, 10 ms, 0..255, default 10 */
 	slot_time?: number;
-	/** Hold of the transmitter after the data, 10 ms, 0..255, default 3 */
+	/** Always `TX_TAIL` */
 	tx_tail?: number;
 	/** Send without waiting for a free channel, default false */
 	full_duplex?: boolean;

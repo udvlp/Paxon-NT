@@ -777,7 +777,6 @@ fn commands() -> Vec<Command> {
                 tx_delay: 25,
                 persistence: 63,
                 slot_time: 10,
-                tx_tail: 1,
                 full_duplex: false,
                 send_params: true,
                 level: 50,

@@ -36,7 +36,7 @@ Sobald die TNCs sie melden, nennt der Status Version und Modem-Baudrate.
 | Einstellung | Bedeutung |
 |---|---|
 | **Ringport** | Funkport im Ring, ab 0 |
-| **TXDELAY**, **Persistenz**, **Slottime**, **TXTAIL** | werden je Funkport an den TNC übertragen |
+| **TXDELAY**, **Persistenz**, **Slottime** | werden je Funkport an den TNC übertragen |
 
 ## Fehlersuche {#trouble}
 

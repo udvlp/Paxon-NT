@@ -36,7 +36,7 @@ Assim que os TNC os comunicarem, o estado indica a versão e a velocidade do mod
 | Definição | Significado |
 |---|---|
 | **Porta do anel** | porta de rádio no anel, a partir de 0 |
-| **TXDELAY**, **Persistência**, **Slottime**, **TXTAIL** | transmitidos ao TNC por porta de rádio |
+| **TXDELAY**, **Persistência**, **Slottime** | transmitidos ao TNC por porta de rádio |
 
 ## Resolução de problemas {#trouble}
 

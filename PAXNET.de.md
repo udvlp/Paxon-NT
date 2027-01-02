@@ -433,7 +433,7 @@ Ein TNC4e im Netzwerk, für jeden seiner Funkports ein Gerät.
 | `axip` | AXIP statt AXUDP, je nachdem, wie `ipkiss` auf dem TNC gestartet wurde; Vorgabe `false` |
 | `remote_port`, `local_port` | UDP-Port des TNC und der eigene, an den es sendet (AXUDP); Vorgabe 93 |
 | `crc` | das TNC sendet Prüfsummen; `false` bei `ipkiss -c`; Vorgabe `true` |
-| `tx_delay`, `persistence`, `slot_time`, `tx_tail`, `full_duplex` | wie bei `kiss`; Vorgabe 25, 63, 10, 3, `false` |
+| `tx_delay`, `persistence`, `slot_time`, `tx_tail`, `full_duplex` | wie bei `kiss`; Vorgabe 25, 63, 10, 0, `false` |
 | `parameters` | Parameter von Layer 2 |
 
 ### `sixpack`, `kiss`, `srp`
@@ -451,7 +451,7 @@ Sendezustand in Echtzeit, und der Core erkennt, ob es antwortet.
 | `tx_delay` | vom Tasten bis zu den Daten; Vorgabe 25, `--setup-paxnet` schlägt bei 6PACK 15 vor |
 | `persistence` | Chance, auf freiem Kanal zu senden, 0 bis 255; Vorgabe 63 |
 | `slot_time` | Pause zwischen zwei Blicken auf den Kanal; Vorgabe 10 |
-| `tx_tail` | Nachlauf des Senders; Vorgabe 3 |
+| `tx_tail` | immer 0, ein anderer Wert hat keine Wirkung |
 | `full_duplex` | senden, ohne auf freien Kanal zu warten; Vorgabe `false` |
 | `send_params` | diese Werte an das TNC senden (KISS); Vorgabe `true` |
 | `kiss_checksum` | `"none"`, `"smack"` oder `"rmnc"`; Vorgabe `"none"` |
@@ -469,7 +469,7 @@ Sendezustand in Echtzeit, und der Core erkennt, ob es antwortet.
 | `name` | Kurzname |
 | `kiss_port` | Funkkanal von Direwolf; Vorgabe 0 |
 | `send_params` | die Zeiten unten senden, statt der von Direwolf; Vorgabe `false` |
-| `tx_delay`, `persistence`, `slot_time`, `tx_tail`, `full_duplex` | wie bei `kiss`; Vorgabe 30, 63, 10, 10, `false` |
+| `tx_delay`, `persistence`, `slot_time`, `tx_tail`, `full_duplex` | wie bei `kiss`; Vorgabe 30, 63, 10, 0, `false` |
 | `start` | Direwolf starten, wenn es nicht läuft; Vorgabe `false` |
 | `program`, `config_file` | was dann gestartet wird; Vorgabe `"direwolf"` mit seiner eigenen Konfiguration |
 | `parameters` | Parameter von Layer 2 |
@@ -511,7 +511,7 @@ Der Funkport, den ein Paxon auf einem anderen Rechner verleiht (dort `lent = tru
 | `gpio` | Pin des CM108, 1 bis 8; Vorgabe 3 |
 | `civ` | Tasten über Icoms CI-V, `{ address = 164, own = 224, baudrate = 19200 }` |
 | `level` | Sendepegel in Prozent; Vorgabe 50 |
-| `tx_delay`, `persistence`, `slot_time`, `tx_tail`, `full_duplex` | wie bei `kiss`; Vorgabe 30, 63, 10, 3, `false` |
+| `tx_delay`, `persistence`, `slot_time`, `tx_tail`, `full_duplex` | wie bei `kiss`; Vorgabe 30, 63, 10, 0, `false` |
 | `emphasis` | bei 1200 Bit/s: 2200 Hz lauter als 1200 Hz senden, in dB, -12 bis 12; Vorgabe 0 |
 | `number` | unterscheidet Soundmodems mit demselben Aufnahmegerät; Vorgabe 0 |
 | `parameters` | Parameter von Layer 2 |

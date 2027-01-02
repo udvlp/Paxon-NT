@@ -28,7 +28,7 @@ Já os TNC série num adaptador de rede falam KISS sobre TCP e pertencem ao tipo
 |---|---|
 | **Transporte** | `AXUDP` com a porta UDP 93 ou `AXIP` |
 | **Verificar a soma de verificação** | a desativar se o TNC funcionar com `ipkiss -c` |
-| **TXDELAY**, **Persistência**, **Slottime**, **TXTAIL**, **Full duplex** | transmitidos ao TNC, por porta de rádio, uma vez por minuto e após um reset |
+| **TXDELAY**, **Persistência**, **Slottime**, **Full duplex** | transmitidos ao TNC, por porta de rádio, uma vez por minuto e após um reset |
 
 ## Permissão {#rights}
 

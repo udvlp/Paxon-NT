@@ -13,9 +13,12 @@ under [Choosing a device](page:choose-device).
 **Properties** opens the settings again. Without its check mark a device stays in the list but is switched off.
 
 ::: since 4.0.4074
-TXDELAY, persistence, slot time, TXTAIL, full duplex and the parameters of the page **AX.25** apply from **Apply** on; existing connections
+TXDELAY, persistence, slot time, full duplex and the parameters of the page **AX.25** apply from **Apply** on; existing connections
 are kept. With the soundmodem this goes for the **Transmit level** and the boost of 2200 Hz as well. An AATiS modem and a TNC with IPKISS are
 opened anew for TXDELAY, persistence and slot time, and their connections end.
+
+No device has a field for TXTAIL any more; the hold after the last frame is always 0. A TNC knows itself when the last bit has been sent, and
+the soundmodem releases the PTT as soon as the sound card has played everything.
 :::
 
 ## Status {#status}

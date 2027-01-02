@@ -538,9 +538,9 @@ mod tests {
         let mut out = Output::default();
         s.start(now, &mut out);
         out.write.clear();
-        let access = |tx_delay| ChannelAccess { tx_delay, tx_tail: 1, ..Default::default() };
+        let access = |tx_delay| ChannelAccess { tx_delay, ..Default::default() };
         let all = |delay| -> Vec<u8> {
-            let codes = [[1, delay], [2, 0], [3, 0], [4, 1], [5, 0], [6, 0]];
+            let codes = [[1, delay], [2, 0], [3, 0], [4, 0], [5, 0], [6, 0]];
             codes.iter().flat_map(|c| encode(1, c[0], &c[1..])).collect()
         };
         s.set_access(access(30), &mut out);
@@ -560,7 +560,7 @@ mod tests {
         s.start(now, &mut out);
         assert!(!s.started());
         let answer = encode_state(2);
-        let all: Vec<u8> = [[1, 1, 25], [1, 2, 63], [1, 3, 10], [1, 4, 3], [1, 5, 1], [1, 6, 0]]
+        let all: Vec<u8> = [[1, 1, 25], [1, 2, 63], [1, 3, 10], [1, 4, 0], [1, 5, 1], [1, 6, 0]]
             .iter()
             .flat_map(|c| encode(c[0], c[1], &c[2..]))
             .collect();
@@ -760,9 +760,9 @@ mod tests {
         };
         let mut s = closed(true);
         assert_eq!(s.pending(now), Pending::Sending);
-        // 1320 bits at 1200 bit/s, 280 ms around them
+        // 1320 bits at 1200 bit/s, 250 ms around them
         let all = steps(&mut s, now, Duration::from_millis(2300));
-        assert_eq!(all, [(1380, LEAVE.to_vec()), (1880, b"RESTART\r".to_vec())]);
+        assert_eq!(all, [(1350, LEAVE.to_vec()), (1850, b"RESTART\r".to_vec())]);
         service(&mut s, now + Duration::from_millis(2380));
         assert_eq!(s.pending(now), Pending::Nothing);
         assert_eq!(closed(false).pending(now), Pending::Nothing);

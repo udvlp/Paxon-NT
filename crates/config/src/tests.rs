@@ -222,7 +222,7 @@ fn imports_every_group() {
     assert!(k.rts_cts && !k.full_duplex && !k.send_params);
     assert_eq!(
         (k.tx_delay, k.persistence, k.slot_time, k.tx_tail, k.kiss_port),
-        (255, 64, 5, 2, 1)
+        (255, 64, 5, 0, 1)
     );
     assert_eq!(k.parameters, "O 4\nF 500");
     let s = &c.devices[0].saved_connections;
@@ -727,6 +727,8 @@ fn a_file_without_version_is_written_back_with_the_version_only() {
              ask_at_exit = true\n",
             1,
         )
+        // (TXTAIL is no setting any more)
+        .replacen("tx_tail = 2\n", "tx_tail = 0\n", 1)
         .replacen(
             "\n[[devices]]\n",
             "\n[notifications]\nconnected_in = true\nring = true\n\n[[devices]]\n",

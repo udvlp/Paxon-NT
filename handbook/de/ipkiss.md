@@ -28,7 +28,7 @@ Serielle TNCs an einem Netzwerkadapter sprechen dagegen KISS über TCP und gehö
 |---|---|
 | **Übertragung** | `AXUDP` mit UDP-Port 93 oder `AXIP` |
 | **Prüfsumme der Frames auswerten** | auszuschalten, wenn der TNC mit `ipkiss -c` läuft |
-| **TXDELAY**, **Persistenz**, **Slottime**, **TXTAIL**, **Vollduplex** | werden je Funkport einmal je Minute und nach einem Reset an den TNC übertragen |
+| **TXDELAY**, **Persistenz**, **Slottime**, **Vollduplex** | werden je Funkport einmal je Minute und nach einem Reset an den TNC übertragen |
 
 ## Berechtigung {#rights}
 

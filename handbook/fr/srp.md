@@ -37,7 +37,7 @@ Dès que les TNC les communiquent, l’état indique la version et le débit du 
 | Réglage | Signification |
 |---|---|
 | **Port de l’anneau** | port radio dans l’anneau, à partir de 0 |
-| **TXDELAY**, **Persistance**, **Slottime**, **TXTAIL** | transmis au TNC pour chaque port radio |
+| **TXDELAY**, **Persistance**, **Slottime** | transmis au TNC pour chaque port radio |
 
 ## Dépannage {#trouble}
 

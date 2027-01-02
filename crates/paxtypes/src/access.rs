@@ -11,8 +11,6 @@ pub struct ChannelAccess {
     pub persistence: u8,
     /// 10 ms
     pub slot_time: u8,
-    /// 10 ms
-    pub tx_tail: u8,
     pub full_duplex: bool,
     /// The TNC is told these values (KISS); otherwise it keeps its own.
     pub send_params: bool,

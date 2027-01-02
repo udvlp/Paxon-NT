@@ -37,7 +37,7 @@ Zodra de TNC’s ze melden, noemt de status versie en modembaudrate.
 | Instelling | Betekenis |
 |---|---|
 | **Ringpoort** | radiopoort in de ring, vanaf 0 |
-| **TXDELAY**, **Persistentie**, **Slottime**, **TXTAIL** | worden per radiopoort naar de TNC gestuurd |
+| **TXDELAY**, **Persistentie**, **Slottime** | worden per radiopoort naar de TNC gestuurd |
 
 ## Problemen oplossen {#trouble}
 

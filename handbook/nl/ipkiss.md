@@ -29,7 +29,7 @@ Seriële TNC’s aan een netwerkadapter spreken daarentegen KISS via TCP en hore
 |---|---|
 | **Transport** | `AXUDP` met UDP-poort 93 of `AXIP` |
 | **Checksum van de frames controleren** | uit te schakelen als de TNC met `ipkiss -c` draait |
-| **TXDELAY**, **Persistentie**, **Slottime**, **TXTAIL**, **Volledig duplex** | worden per radiopoort eens per minuut en na een reset naar de TNC gestuurd |
+| **TXDELAY**, **Persistentie**, **Slottime**, **Volledig duplex** | worden per radiopoort eens per minuut en na een reset naar de TNC gestuurd |
 
 ## Recht {#rights}
 

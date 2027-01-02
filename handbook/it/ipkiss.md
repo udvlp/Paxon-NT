@@ -28,7 +28,7 @@ I TNC seriali su un adattatore di rete parlano invece KISS su TCP e appartengono
 |---|---|
 | **Trasporto** | `AXUDP` con porta UDP 93 o `AXIP` |
 | **Verifica il checksum dei frame** | da disattivare se il TNC gira con `ipkiss -c` |
-| **TXDELAY**, **Persistenza**, **Slottime**, **TXTAIL**, **Full duplex** | vengono trasferiti al TNC per ogni porta radio una volta al minuto e dopo un reset |
+| **TXDELAY**, **Persistenza**, **Slottime**, **Full duplex** | vengono trasferiti al TNC per ogni porta radio una volta al minuto e dopo un reset |
 
 ## Permesso {#rights}
 
