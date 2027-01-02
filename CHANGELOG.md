@@ -7,6 +7,36 @@ but now runs on Linux, macOS and Windows. Each release with its changes, the new
 in the release notes on GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Paxon NT 4.0.4074 (Build 4074, 2027-01-02)
+
+Changes since 4.0.4073.
+
+- PaxNet: the sysop adds ports at the prompt with `ATTACH` and takes them away with `DETACH`, over the
+  air too: AXUDP, AXIP, IPKISS, 6PACK, KISS, SRP, TNC7multi, PR430, AATiS modems, Direwolf and AGWPE.
+  `ATTACH ?` lists the serial ports of the computer.
+- PaxNet: changes on trial are kept with `COMMIT`, which replaces `OK`. `ROLLBACK` takes them back at
+  once, and `PENDING` lists them with the time left.
+- AXUDP user access: stations can be made to log in with callsign and password (properties of the
+  device, page Login; off by default). Until its `LOGIN` a station has the prompt of PaxNet only: no
+  connects onwards, no digipeating, no convers, no mailbox.
+- PaxNet: when one side of a connect through the node goes away, the other one is held until it has the
+  rest. What it sent meanwhile was acknowledged and lost before.
+- TXDELAY, persistence, slot time and full duplex can be changed without ending connections, with
+  `P T`, `P P` and `P W` of PaxNet too; with the soundmodem the transmit level as well. Only an AATiS
+  modem and a TNC with IPKISS are still opened anew. Changed AX.25 parameters apply to existing
+  connections too.
+- Two devices on one radio channel no longer disturb each other: one answers, the other listens, and
+  steps in when the first does not hear the remote station. There is nothing to set.
+- TXTAIL is no setting any more and always 0; a value set before is ignored.
+- 6PACK: a new device starts with a TXDELAY of 150 ms instead of 250 ms. Existing devices keep theirs.
+- KISS: a template for the built-in TNC of the Kenwood TS-2000, not tried on the radio yet: reports are
+  welcome.
+- Sound cards, sound chips for the PTT and AATiS modems plugged in while the properties of a device are
+  open appear in the list by themselves.
+- On connections you have set up yourself, the answer to `//echo` begins with `> `, so that a mailbox
+  does not take it for a command.
+- Linux: the packages for 32-bit ARM run on Debian 12 and Raspberry Pi OS "bookworm" as well.
+
 ## Paxon NT 4.0.4073 (Build 4073, 2027-01-01)
 
 Changes since 4.0.4072.

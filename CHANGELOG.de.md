@@ -7,6 +7,36 @@ Paxon, läuft jetzt aber unter Linux, macOS und Windows. Jede Version mit ihren 
 neueste zuerst, wie in den (englischen) Release-Notizen auf GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Paxon NT 4.0.4074 (Build 4074, 2027-01-02)
+
+Änderungen seit 4.0.4073.
+
+- PaxNet: Der Sysop legt am Prompt mit `ATTACH` Ports an und entfernt sie mit `DETACH`, auch über Funk:
+  AXUDP, AXIP, IPKISS, 6PACK, KISS, SRP, TNC7multi, PR430, AATiS-Modems, Direwolf und AGWPE.
+  `ATTACH ?` zeigt die seriellen Schnittstellen des Rechners.
+- PaxNet: Änderungen auf Probe übernimmt `COMMIT`, das `OK` ersetzt. `ROLLBACK` nimmt sie sofort zurück,
+  `PENDING` zeigt sie mit der Restzeit.
+- AXUDP-Userzugang: Auf Wunsch melden sich Stationen mit Rufzeichen und Passwort an (Eigenschaften des
+  Geräts, Seite Anmeldung; ab Werk aus). Bis zum `LOGIN` hat eine Station nur den Prompt von PaxNet:
+  keine Connects weiter, kein Digipeating, kein Convers, keine Mailbox.
+- PaxNet: Fällt bei einem Connect durch den Node eine Seite weg, hält er die andere an, bis sie den Rest
+  hat. Was sie in dieser Zeit sendete, wurde bisher quittiert und ging verloren.
+- TXDELAY, Persistenz, Slottime und Vollduplex lassen sich ändern, ohne dass Verbindungen enden, auch
+  mit `P T`, `P P` und `P W` von PaxNet; beim Soundmodem gilt das auch für den Sendepegel. Nur ein
+  AATiS-Modem und ein TNC mit IPKISS werden weiterhin neu geöffnet. Geänderte AX.25-Parameter gelten
+  auch für bestehende Verbindungen.
+- Zwei Geräte auf einem Funkkanal stören sich nicht mehr: Eines antwortet, das andere hört mit und
+  springt ein, wenn das erste die Gegenstation nicht hört. Einzustellen ist nichts.
+- TXTAIL ist keine Einstellung mehr und immer 0; ein früher gesetzter Wert gilt nicht mehr.
+- 6PACK: Ein neues Gerät beginnt mit 150 statt 250 ms TXDELAY. Vorhandene Geräte behalten ihren Wert.
+- KISS: eine Vorlage für den eingebauten TNC des Kenwood TS-2000, am Funkgerät noch nicht erprobt,
+  Rückmeldungen sind willkommen.
+- Soundkarten, Soundchips für die PTT und AATiS-Modems, die du bei offenen Eigenschaften eines Geräts
+  ansteckst, erscheinen von selbst in der Liste.
+- Auf Verbindungen, die du selbst aufgebaut hast, beginnt die Antwort auf `//echo` mit `> `, damit eine
+  Mailbox sie nicht als Befehl versteht.
+- Linux: Die Pakete für 32-Bit-ARM laufen auch unter Debian 12 und Raspberry Pi OS „bookworm“.
+
 ## Paxon NT 4.0.4073 (Build 4073, 2027-01-01)
 
 Änderungen seit 4.0.4072.
