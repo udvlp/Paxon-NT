@@ -73,7 +73,11 @@ pub struct TestDevices {
     waiting: Mutex<HashMap<PortId, VecDeque<BuiltDevice>>>,
     /// What [`DeviceFactory::hardware`] finds.
     hardware: Mutex<Hardware>,
+    info: Mutex<Option<InfoOf>>,
 }
+
+/// What a device tells about itself ([`DeviceFactory::info`]).
+type InfoOf = fn(&DeviceKind) -> Option<PortInfo>;
 
 impl TestDevices {
     pub fn new() -> TestDevices {
@@ -83,6 +87,11 @@ impl TestDevices {
     /// From now on the computer has these devices.
     pub fn set_hardware(&self, hardware: Hardware) {
         *self.hardware.lock().unwrap_or_else(PoisonError::into_inner) = hardware;
+    }
+
+    /// From now on [`DeviceFactory::info`] is what `info` says; before that it is nothing.
+    pub fn set_info(&self, info: InfoOf) {
+        *self.info.lock().unwrap_or_else(PoisonError::into_inner) = Some(info);
     }
 
     fn put(&self, port: PortId, device: BuiltDevice) {
@@ -120,6 +129,11 @@ impl DeviceFactory for TestDevices {
     fn build(&self, port: PortId, _device: &DeviceKind) -> Option<BuiltDevice> {
         let mut waiting = self.waiting.lock().unwrap_or_else(PoisonError::into_inner);
         waiting.get_mut(&port).and_then(VecDeque::pop_front)
+    }
+
+    fn info(&self, device: &DeviceKind) -> Option<PortInfo> {
+        let info = *self.info.lock().unwrap_or_else(PoisonError::into_inner);
+        info.and_then(|info| info(device))
     }
 
     fn hardware(&self) -> Hardware {

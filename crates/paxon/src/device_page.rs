@@ -1671,7 +1671,7 @@ impl DevicePage {
             let id = old.node_id();
             let mut now = self.entries.iter().filter_map(|e| channel_of(&e.device.kind));
             let shared = now.any(|other| other.node_id() == id);
-            changed |= crate::node_form::rename_port(n, &old, &new, shared);
+            changed |= paxcore::rename_port(n, &old, &new, shared);
         }
         changed
     }

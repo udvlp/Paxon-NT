@@ -94,6 +94,28 @@ Wat voor `P T` geldt, geldt ook voor `P P` en `P W`. Ook bij `RESET 2` start een
 poort meteen. Is die poort je enige weg naar de node, dan sluit een mislukte herstart je buiten.
 :::
 
+::: since 4.0.4074
+Bij KISS, 6PACK, SRP en Direwolf werken `P T`, `P P` en `P W` meteen en zonder herstart; de verbindingen blijven behouden.
+
+| Commando | Werking |
+|---|---|
+| `ATTACH 16 AXUDP 192.0.2.1 L1234 D2345 DB0ABC` | poort 16 via AXUDP naar dit adres: eigen UDP-poort 1234, daar 2345, naam DB0ABC |
+| `ATTACH 17 AXIP node.example.org` | poort 17 via AXIP |
+| `ATTACH 18 IPKISS 192.0.2.9` | poort 18 via IPKISS naar een TNC; gevolgd door `AXIP`: rechtstreeks over IP, door `NOCRC`: de TNC zendt geen controlesom |
+| `ATTACH` | AXUDP-, AXIP- en IPKISS-poorten, elk als regel om in te typen |
+| `DETACH 16` | verwijdert poort 16 |
+
+`L`, `D` en de naam mogen ontbreken; de UDP-poorten zijn dan 10093 bij AXUDP en 93 bij IPKISS. Is het nummer al bezet, dan krijgt de poort
+de nieuwe waarden en behoudt hij de niet genoemde, zijn nummer en zijn buren. Een nieuwe poort werkt meteen. Een werkende poort start na
+20 seconden opnieuw of stopt dan; zijn verbindingen eindigen daarbij. Via de radio gelden beide commando’s eerst [op proef](page:paxnet-sysop#trial). Na
+`DETACH` blijven de buren voor het nummer ingevoerd; `L -` verwijdert ze.
+
+Onder Linux heeft de service voor AXIP en IPKISS [rechten](page:paxnet-headless#rights) nodig, die alleen op de computer worden toegekend.
+Stel ze in vóór de eerste `ATTACH`: zonder die rechten is de poort wel ingevoerd, maar werkt hij niet, en toont `MODE` `down`.
+
+Andere apparaten stel je in op de computer.
+:::
+
 ## Teksten en lijsten {#texts}
 
 | Aanduiding | Inhoud |

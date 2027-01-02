@@ -4,6 +4,7 @@ use config::{BeaconSettings, NodeSettings};
 use node::{Beacon, ConversLink, LinkConfig, OwnCommand, Rule, Way};
 
 use super::transmitter::Shared;
+use crate::PortInfo;
 use crate::beacon_text::beacon_files;
 use crate::text;
 
@@ -65,6 +66,46 @@ pub fn node_lines(s: &NodeSettings) -> impl Iterator<Item = NodeLine<'_>> {
         let there = lines.iter().filter(|l| !l.trim().is_empty());
         there.map(move |line| NodeLine { list, line, ports: read(line) })
     })
+}
+
+/// The channel of a device was `old` and is `new` now (renamed, another partner or port): the
+/// lists of PaxNet's settings that had it have it still. `shared`: another device has the old
+/// name too. Whether something changed.
+pub fn rename_port(n: &mut NodeSettings, old: &PortInfo, new: &PortInfo, shared: bool) -> bool {
+    let (old_id, new_id) = (old.node_id(), new.node_id());
+    let mut changed = false;
+    if old_id == new_id {
+        return changed;
+    }
+    for list in [
+        &mut n.ports_off,
+        &mut n.closed_ports,
+        &mut n.find_ports,
+        &mut n.netrom_ports,
+        &mut n.dama_ports,
+        &mut n.only_ports,
+    ] {
+        if !old.is_in(list) {
+            continue;
+        }
+        let before = list.clone();
+        if !shared {
+            list.retain(|p| *p != old_id);
+        }
+        // (the radio ID alone means it as well, unless that is another one now)
+        if !new.is_in(list) {
+            list.push(new_id.clone());
+        }
+        changed |= *list != before;
+    }
+    // (with two of the old name the number stays with it)
+    if let Some(number) = n.port_number(&old_id)
+        && !shared
+    {
+        n.set_port_number(&new_id, number);
+        changed = true;
+    }
+    changed
 }
 
 #[cfg(test)]

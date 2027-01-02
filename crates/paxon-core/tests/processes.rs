@@ -536,6 +536,56 @@ fn the_sysop_of_a_node_changes_its_settings_from_afar() {
     assert_eq!(kept().alias, "");
 }
 
+/// PaxNet's own operator attaches an AXUDP port at the prompt and takes it away again.
+#[test]
+fn a_port_attached_goes_into_the_settings() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = settings(dir.path(), "TEST2", free_port(), free_port());
+    let mut c = config::Config::load(&path).unwrap();
+    let paxnet = config::NodeSettings { call: "DB0NOD".into(), ..Default::default() };
+    c.devices.push(config::Device::new(config::DeviceKind::Node(paxnet)));
+    let off = config::Device { disabled: true, ..axudp(free_port(), free_port()) };
+    c.devices.push(off);
+    c.save(&path).unwrap();
+    let core = Core::start(path.clone());
+    let mut w = Client::window(&core);
+    w.send(Command::Connect {
+        request: RequestId(1),
+        channel: Some(ch(1)),
+        port: PortId(1),
+        radio: None,
+        my_call: "TEST2".into(),
+        path: "DB0NOD".into(),
+    });
+    w.wait_text(1, "=>");
+    let say = |w: &mut Client, text: String, answer: &str| {
+        w.log.clear();
+        w.send(Command::SendText { channel: ch(1), text });
+        w.wait_text(1, answer);
+        w.received(1)
+    };
+    let devices = |w: &mut Client, count: usize| {
+        w.wait("the change", |e| {
+            matches!(e, Event::CoreSettingsChanged { device_numbers: Some(n), .. } if n.len() == count)
+        });
+        config::Config::load(&path).unwrap().devices
+    };
+    let (local, remote) = (free_port(), free_port());
+    // (the number of the device that is switched off)
+    let taken = format!("attach 2 axudp 127.0.0.1 l{local} d{remote}\n");
+    say(&mut w, taken, "switched off at the computer");
+    say(&mut w, format!("attach 16 axudp 127.0.0.1 l{local} d{remote} Berg\n"), "*** ok");
+    let all = devices(&mut w, 4);
+    let config::DeviceKind::Axudp(a) = &all[3].kind else { panic!("{all:?}") };
+    let ports = (a.local_port, a.remote_port);
+    assert_eq!((a.name.as_str(), ports), ("Berg", (local.into(), remote.into())));
+    let parms = say(&mut w, "p\n".into(), "\n  16 Berg ");
+    assert!(parms.contains("\n   0 "), "{parms}");
+    say(&mut w, "detach 16\n".into(), "*** ok");
+    assert_eq!(devices(&mut w, 3).len(), 3);
+    assert!(!say(&mut w, "p\n".into(), "=>").contains("  16 "));
+}
+
 /// A device gets another name while it runs, which does not start it anew: the node goes on
 /// finding its port in its settings, which name it so from then on (number, what it does there).
 #[test]

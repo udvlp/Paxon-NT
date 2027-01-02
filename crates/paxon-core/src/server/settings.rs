@@ -5,8 +5,9 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use config::{Config, DeviceKind};
-use paxcore::{Command, Event, PortId, RequestId};
+use paxcore::{Command, Event, PortId, PortsChanged, RequestId};
 use paxon_base::log;
+use paxon_engine::host;
 use paxon_engine::state::Change;
 use paxon_link::transport::listen_address;
 
@@ -36,6 +37,16 @@ struct Ports {
     file: Option<Numbers>,
     /// Those a client has told since; None: another client's settings came first.
     told: BTreeMap<u64, Option<Numbers>>,
+}
+
+impl Ports {
+    /// The ports of the devices in the file; `now`: those told last.
+    fn numbers_of_file(&self, now: &Option<Numbers>) -> Option<Numbers> {
+        match self.told.values().any(Option::is_some) {
+            true => self.file.clone(),
+            false => now.clone(),
+        }
+    }
 }
 
 /// Settings that are as good as those of the file.
@@ -220,6 +231,7 @@ impl Hub {
         let c = c.value;
         self.core.devices_written(by_port(&c.devices, self.device_numbers.as_deref()));
         self.core.lent_written(lent(&c.devices, self.device_numbers.as_deref()));
+        self.core.disabled_written(host::disabled_devices(&c));
         self.core.programs_written(c.programs);
         // the texts to stations in the language now set
         if let Some(l) = i18n::Language::from_code(&c.general.language) {
@@ -272,6 +284,8 @@ impl Hub {
     pub(super) fn settings_changed(&mut self, by: String, change: Change) {
         let Some(p) = self.settings.path.as_deref() else { return };
         let mut accepted = Vec::new();
+        let moved = matches!(change, Change::Ports(_));
+        let renamed = matches!(&change, Change::Ports(c) if !c.renamed.is_empty());
         let written = match change {
             Change::Devices(devices) => {
                 let before = read_settings(p).ok();
@@ -279,6 +293,17 @@ impl Hub {
                 // (a window that has tuned a transceiver may have written it as well)
                 if written.as_ref().ok() == before.as_ref() && before.is_some() {
                     return;
+                }
+                written
+            }
+            Change::Ports(ports) => {
+                // (not those a window has told for settings still to come)
+                let mut numbers = self.settings.ports.numbers_of_file(&self.device_numbers);
+                let written = write_ports(p, ports, &mut numbers);
+                if written.is_ok() {
+                    self.settings.ports.told.values_mut().for_each(|n| *n = None);
+                    self.settings.ports.file.clone_from(&numbers);
+                    self.device_numbers = numbers;
                 }
                 written
             }
@@ -299,6 +324,14 @@ impl Hub {
                 self.settings.accepted = None;
                 for base in accepted {
                     self.settings.accept(base, config::revision(&settings));
+                }
+                if moved && let Ok(c) = Config::from_toml_tolerant(&settings) {
+                    // (their places)
+                    self.core.disabled_written(host::disabled_devices(&c.value));
+                    // (the servers for other programs stay on their ports)
+                    if renamed {
+                        self.core.programs_written(c.value.programs);
+                    }
                 }
                 // (no client has the number 0: all are told)
                 self.tell_changed(settings, 0);
@@ -353,9 +386,10 @@ impl Hub {
 
 /// What the core has changed at its end, into the settings file `path`: no client is there any
 /// more to be told.
-pub(super) fn write_last(path: &Path, change: Change, numbers: Option<&[Option<PortId>]>) {
+pub(super) fn write_last(path: &Path, change: Change, numbers: &mut Option<Numbers>) {
     let written = match change {
-        Change::Devices(devices) => write_devices(path, devices, numbers),
+        Change::Devices(devices) => write_devices(path, devices, numbers.as_deref()),
+        Change::Ports(ports) => write_ports(path, ports, numbers),
         Change::Beacons(beacons) => write_beacons(path, beacons),
     };
     if let Err(e) = written {
@@ -436,6 +470,54 @@ fn write_beacons(path: &Path, beacons: Vec<config::BeaconSettings>) -> Result<St
     new.beacons = beacons;
     let text = new.settings_toml().map_err(|e| e.to_string())?;
     write_settings(path, &text)?;
+    read_settings(path)
+}
+
+/// Devices that have come, gone or got another partner into the settings file `path`, and the
+/// servers for other programs on their ports; `numbers`: the port of each device there (None:
+/// its place), then those of the new list. The settings as they are then.
+fn write_ports(
+    path: &Path,
+    ports: PortsChanged,
+    numbers: &mut Option<Numbers>,
+) -> Result<String, String> {
+    let now = Config::load_core_tolerant(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut new = now.value;
+    let mut places = match &*numbers {
+        Some(n) => n.clone(),
+        None => (0..new.devices.len()).map(|i| Some(PortId(i as u32))).collect(),
+    };
+    places.resize(new.devices.len(), None);
+    let place = |places: &Numbers, port| places.iter().position(|p| *p == Some(port));
+    for (port, kind) in ports.changed {
+        // (the list may have changed since: only a device of the same kind)
+        let same = |d: &&mut config::Device| {
+            std::mem::discriminant(&d.kind) == std::mem::discriminant(&kind)
+        };
+        match place(&places, port).map(|i| &mut new.devices[i]).filter(same) {
+            Some(d) => d.kind = kind,
+            None => return Err(format!("no such device: {}", port.0)),
+        }
+    }
+    for port in ports.removed {
+        if let Some(i) = place(&places, port) {
+            new.devices.remove(i);
+            places.remove(i);
+        }
+    }
+    for (port, kind) in ports.added {
+        new.devices.push(config::Device::new(kind));
+        places.push(Some(port));
+    }
+    let config::Programs { kiss, agwpe } = &mut new.programs;
+    for server in [kiss, agwpe] {
+        if let Some((_, name)) = ports.renamed.iter().find(|(old, _)| *old == server.radio) {
+            server.radio.clone_from(name);
+        }
+    }
+    let text = new.settings_toml().map_err(|e| e.to_string())?;
+    write_settings(path, &text)?;
+    *numbers = Some(places);
     read_settings(path)
 }
 

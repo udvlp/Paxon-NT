@@ -158,6 +158,10 @@ pub trait CoreLink {
     /// The ports lent to another Paxon ([`config::Device::lent`]) as the settings have them, at
     /// the start and once they have been written. Only for the core in this process.
     fn lent_written(&self, _ports: Vec<PortId>) {}
+    /// The devices switched off ([`config::Device::disabled`]), each with its place in the
+    /// settings, at the start and once they have been written: no ports, but they keep their
+    /// numbers, names and addresses. Only for the core in this process.
+    fn disabled_written(&self, _devices: Vec<(u32, config::DeviceKind)>) {}
     /// All events waiting now.
     fn take_events(&self) -> Vec<Event>;
     /// Ends the core (see [`Command::Shutdown`]). Returns the events not yet taken, the last
@@ -350,6 +354,10 @@ impl CoreLink for CoreHandle {
 
     fn lent_written(&self, ports: Vec<PortId>) {
         let _ = self.tx.send(Input::Lent(ports));
+    }
+
+    fn disabled_written(&self, devices: Vec<(u32, config::DeviceKind)>) {
+        let _ = self.tx.send(Input::Disabled(devices));
     }
 
     fn take_events(&self) -> Vec<Event> {

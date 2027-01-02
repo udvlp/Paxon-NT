@@ -881,7 +881,7 @@ impl Hub {
             restart,
             stopping,
             addr,
-            device_numbers,
+            mut device_numbers,
             settings,
             rx,
             ..
@@ -892,7 +892,7 @@ impl Hub {
         };
         for msg in rx.try_iter() {
             if let (Msg::SettingsChanged { change, .. }, Some(p)) = (msg, settings.path()) {
-                write_last(p, change, device_numbers.as_deref());
+                write_last(p, change, &mut device_numbers);
             }
         }
         let mut events = Vec::new();

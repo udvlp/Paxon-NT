@@ -387,6 +387,8 @@ DL1AAA> h
 | Kill number                  ends a connection, USERS has the numbers
 | Reset port [call]            starts a port anew, or the link to a neighbour
 | CAl port [minutes]           calibrates the modem, 0 ends it
+| ATtach port kind host ...    a port over IP: AXUDP, AXIP or IPKISS
+| DETach port                  takes a port over IP away
 |
 : =>
 DL1AAA> h ok

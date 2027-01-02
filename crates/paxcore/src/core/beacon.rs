@@ -185,11 +185,35 @@ impl Core {
 
     /// The list has changed: to be kept, and told to all. `by`: the sysop of PaxNet.
     fn beacons_changed(&mut self, by: &str) {
-        let all = self.beacons.all.iter().map(|e| e.beacon.clone()).collect();
-        self.ext.beacons_changed(by, all);
+        self.save_beacons(by);
         self.refresh_node();
         self.send_beacons();
         self.tell_beacons();
+    }
+
+    #[cfg(test)]
+    pub(super) fn beacons_kept(&self) -> Vec<BeaconSettings> {
+        self.beacons.all.iter().map(|e| e.beacon.clone()).collect()
+    }
+
+    /// Has the list written.
+    pub(super) fn save_beacons(&self, by: &str) {
+        let all = self.beacons.all.iter().map(|e| e.beacon.clone()).collect();
+        self.ext.beacons_changed(by, all);
+    }
+
+    /// The port `old` ([`crate::PortInfo::node_id`]) is called `new` now: its beacons go on there.
+    /// They are not written.
+    pub(super) fn rename_beacons(&mut self, old: &str, new: &str) {
+        let mut any = false;
+        for e in self.beacons.all.iter_mut().filter(|e| e.beacon.channel == old) {
+            e.beacon.channel = new.to_string();
+            any = true;
+        }
+        if any {
+            self.refresh_node();
+            self.tell_beacons();
+        }
     }
 
     fn tell_beacons(&mut self) {

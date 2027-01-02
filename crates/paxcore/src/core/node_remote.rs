@@ -21,6 +21,7 @@ use super::Core;
 use super::node_ports::Numbered;
 use super::transmitter::Shared;
 use crate::api::{Command, TestSignal};
+use crate::ext::PortsChanged;
 use crate::ids::PortId;
 use crate::port::{DeviceStatus, PortInfo};
 use crate::text;
@@ -28,7 +29,7 @@ use crate::text;
 /// So long a change is on trial (ms).
 const TRIAL: u64 = 10 * 60_000;
 /// A device starts anew so long after the answer, which may have to go out over it (ms).
-const REOPEN: u64 = 20_000;
+pub(super) const REOPEN: u64 = 20_000;
 
 /// A sysop has a port calibrate for so many minutes at most, as with (X)NET.
 const MAX_CALIBRATION: u32 = 60;
@@ -37,9 +38,9 @@ const MAX_CALIBRATION: u32 = 60;
 #[derive(Default)]
 pub(super) struct Trial {
     /// The settings of the node as they are kept, if others are on trial.
-    node: Option<NodeSettings>,
-    /// The same of other devices.
-    pub(super) devices: BTreeMap<PortId, DeviceKind>,
+    pub(super) node: Option<NodeSettings>,
+    /// The same of other devices; None: it was not there.
+    pub(super) devices: BTreeMap<PortId, Option<DeviceKind>>,
     /// When the last change applies (ms): a link from before does not show that the sysop still
     /// gets in.
     changed: u64,
@@ -79,6 +80,9 @@ impl Core {
             Change::Read(Text::Beacons) => return Ok(shown(self.read_beacons())),
             Change::Read(text) => return Ok(read(s, *text)),
             Change::ShowItems => return Ok(items_text(s)),
+            Change::ShowAttached => return Ok(self.attached_text(&ports)),
+            Change::Attach { port, device } => return self.attach(who, *port, device),
+            Change::Detach(port) => return self.detach(who, *port),
             Change::Keep => return self.keep(who),
             Change::Access { port, item, value } => {
                 let p = by_number(&ports, *port)?.port;
@@ -136,7 +140,7 @@ impl Core {
     }
 
     /// Has the settings of the node that are kept written.
-    fn save_node(&self, who: &Sysop) {
+    pub(super) fn save_node(&self, who: &Sysop) {
         let Some(h) = &self.node else { return };
         let kept = self.trial.node.as_ref().unwrap_or(h.settings()).clone();
         let devices = vec![(h.port(), DeviceKind::Node(kept))];
@@ -151,10 +155,12 @@ impl Core {
         value: u32,
     ) -> Result<String, String> {
         // (the change before may not have applied yet)
-        let next = self.reopen.iter().find(|r| r.1 == port).map(|r| &r.2);
-        let Some(old) = next.or_else(|| self.kinds.get(&port)).cloned() else {
+        let Some(old) = self.next_kind(port).cloned() else {
             return Err("no such port".into());
         };
+        if who.own && self.is_moved(port) {
+            return Err("this port is on trial: OK keeps it".into());
+        }
         let mut new = old.clone();
         let Some(place) = new.access_mut().map(|a| of_access(a, item)) else {
             return Err("this port has no such parameter".into());
@@ -177,7 +183,7 @@ impl Core {
                 self.trial.devices.remove(&port);
                 self.ext.devices_changed(&who.peer.to_string(), vec![(port, new)]);
             } else {
-                self.trial.devices.entry(port).or_insert(old);
+                self.trial.devices.entry(port).or_insert(Some(old));
                 self.trial.start(self.time().ms);
             }
             self.set_channel_access(port, &access);
@@ -189,16 +195,16 @@ impl Core {
             self.ext.devices_changed(&who.peer.to_string(), vec![(port, new.clone())]);
         } else {
             let running = self.kinds.get(&port).cloned().unwrap_or(old);
-            self.trial.devices.entry(port).or_insert(running);
+            self.trial.devices.entry(port).or_insert(Some(running));
             self.trial.start(due);
         }
         self.reopen.retain(|r| r.1 != port);
-        self.reopen.push((due, port, new));
+        self.reopen.push((due, port, Some(new)));
         let secs = REOPEN / 1000;
         Ok(format!("{}\r*** the port starts anew in {secs} s, its links end", answer(!who.own)))
     }
 
-    fn runs(&self, port: PortId) -> bool {
+    pub(super) fn runs(&self, port: PortId) -> bool {
         self.ports.iter().any(|p| p.no == port && p.running)
     }
 
@@ -216,8 +222,13 @@ impl Core {
 
     /// The device of `port` has the settings `kind` again, without starting anew if only its
     /// channel access differs.
-    fn put_back(&mut self, port: PortId, kind: DeviceKind) {
-        let Some(mut now) = self.kinds.get(&port).filter(|k| **k != kind).cloned() else { return };
+    pub(super) fn put_back(&mut self, port: PortId, kind: DeviceKind) {
+        let Some(mut now) = self.kinds.get(&port).cloned() else {
+            return self.open_device(port, kind, Vec::new());
+        };
+        if now == kind {
+            return;
+        }
         match kind.channel_access() {
             Some(a) if self.runs(port) && now.set_channel_access(&a) && now == kind => {
                 self.set_channel_access(port, &a);
@@ -233,8 +244,10 @@ impl Core {
         port: PortId,
         change: &Change,
     ) -> Result<String, String> {
-        if self.reopen.iter().any(|r| r.1 == port) {
-            return Ok("*** ok, it is about to start anew".into());
+        match self.reopen.iter().find(|r| r.1 == port) {
+            Some((_, _, None)) => return Err("this port is about to go".into()),
+            Some(_) => return Ok("*** ok, it is about to start anew".into()),
+            None => {}
         }
         let Some(kind) = self.kinds.get(&port).cloned() else {
             return Err("no such port".into());
@@ -242,7 +255,7 @@ impl Core {
         self.log_change(who, change, false);
         // (nobody comes over one that does not work)
         let wait = if self.runs(port) { REOPEN } else { 0 };
-        self.reopen.push((self.time().ms + wait, port, kind));
+        self.reopen.push((self.time().ms + wait, port, Some(kind)));
         Ok(match wait / 1000 {
             0 => "*** ok, the port starts anew".into(),
             secs => format!("*** ok, the port starts anew in {secs} s, its links end"),
@@ -287,17 +300,31 @@ impl Core {
         if !who.own && who.since <= self.trial.changed {
             return Err("connect anew first: that shows that you still get in".into());
         }
+        // (only the program's own operator comes before they have applied)
+        self.take_moved();
+        let (mut devices, mut ports) = (Vec::new(), PortsChanged::default());
+        for (&port, before) in &self.trial.devices {
+            // (the change may not have applied yet)
+            let now = self.next_kind(port).cloned();
+            let name = |k: &DeviceKind| self.devices.info(k).map(|i| i.node_id());
+            match (before, now) {
+                (Some(before), Some(now)) if self.is_moved(port) => {
+                    let names = name(before).zip(name(&now));
+                    ports.renamed.extend(names.filter(|(old, new)| old != new));
+                    ports.changed.push((port, now));
+                }
+                (Some(_), Some(now)) => devices.push((port, now)),
+                (None, Some(now)) => ports.added.push((port, now)),
+                (Some(_), None) => ports.removed.push(port),
+                (None, None) => {}
+            }
+        }
         let trial = std::mem::take(&mut self.trial);
+        if ports != PortsChanged::default() {
+            self.ports_kept(&who.peer.to_string(), ports);
+        }
         if trial.node.is_some() {
             self.save_node(who);
-        }
-        let mut devices = Vec::new();
-        for port in trial.devices.into_keys() {
-            // (the change may not have applied yet)
-            let next = self.reopen.iter().find(|r| r.1 == port).map(|r| &r.2);
-            if let Some(kind) = next.or_else(|| self.kinds.get(&port)) {
-                devices.push((port, kind.clone()));
-            }
         }
         if !devices.is_empty() {
             self.ext.devices_changed(&who.peer.to_string(), devices);
@@ -306,7 +333,7 @@ impl Core {
         Ok("*** kept".into())
     }
 
-    fn log_change(&self, who: &Sysop, change: &Change, trial: bool) {
+    pub(super) fn log_change(&self, who: &Sysop, change: &Change, trial: bool) {
         let what = match change {
             // (not the text itself)
             Change::Write { text, .. } => format!("Write {text:?}"),
@@ -320,8 +347,12 @@ impl Core {
     pub(super) fn run_node_changes(&mut self) {
         let now = self.time().ms;
         while let Some(i) = self.reopen.iter().position(|r| r.0 <= now) {
-            let (_, port, kind) = self.reopen.remove(i);
-            self.open_device(port, kind, Vec::new());
+            let port = self.reopen[i].1;
+            let moved = self.is_moved(port);
+            match self.reopen.remove(i).2 {
+                Some(kind) if !moved => self.open_device(port, kind, Vec::new()),
+                kind => drop(self.take_device(port, kind, None)),
+            }
         }
         if !self.trial.is_on() || now < self.trial.until {
             return;
@@ -331,10 +362,7 @@ impl Core {
         if let Some(s) = trial.node {
             self.set_node_settings(s);
         }
-        for (port, kind) in trial.devices {
-            self.reopen.retain(|r| r.1 != port);
-            self.put_back(port, kind);
-        }
+        self.devices_back(trial.devices);
     }
 
     /// The time (ms) of what [`Core::run_node_changes`] has to do next.
@@ -351,6 +379,12 @@ impl Core {
         self.trial.devices.remove(&port);
         if self.node.as_ref().is_none_or(|h| h.port() == port) {
             self.trial.node = None;
+            // (its settings know nothing of ports that are not kept)
+            let moved = self.trial.devices.keys().copied().filter(|p| self.is_moved(*p));
+            let moved: Vec<PortId> = moved.collect();
+            let back = moved.into_iter().filter_map(|p| self.trial.devices.remove_entry(&p));
+            let back = back.collect();
+            self.devices_back(back);
         }
     }
 
@@ -383,16 +417,21 @@ impl Core {
                 self.radio_written(port, &theirs);
                 written.set_radio(&radio);
             }
+            if self.moved_written(port, &written) {
+                continue;
+            }
             let Some(running) = self.kinds.get_mut(&port) else { continue };
             if kind_of(running) != kind_of(&written) {
                 continue;
             }
             let info = self.devices.info(&written);
-            if let Some((_, _, next)) = self.reopen.iter_mut().find(|r| r.1 == port) {
-                let before = self.trial.devices.get(&port).unwrap_or(running);
+            let next = self.reopen.iter_mut().find(|r| r.1 == port);
+            if let Some(next) = next.and_then(|r| r.2.as_mut()) {
+                let before = self.trial.devices.get(&port).and_then(Option::as_ref);
+                let before = before.unwrap_or(running);
                 *next = with_access_of(&written, next, before);
             }
-            *running = match self.trial.devices.get_mut(&port) {
+            *running = match self.trial.devices.get_mut(&port).and_then(Option::as_mut) {
                 Some(before) => {
                     let now = with_access_of(&written, running, before);
                     *before = written;
@@ -418,7 +457,8 @@ impl Core {
     fn state_text(&self, port: PortId) -> String {
         let now = self.time().ms;
         if let Some(r) = self.reopen.iter().find(|r| r.1 == port) {
-            return format!("restart in {} s", r.0.saturating_sub(now).div_ceil(1000));
+            let what = if r.2.is_some() { "restart" } else { "gone" };
+            return format!("{what} in {} s", r.0.saturating_sub(now).div_ceil(1000));
         }
         let state = self.ports.iter().find(|p| p.no == port).map(|p| p.status);
         match state {
@@ -469,13 +509,13 @@ impl Trial {
         self.node.is_some() || !self.devices.is_empty()
     }
 
-    fn start(&mut self, changed: u64) {
+    pub(super) fn start(&mut self, changed: u64) {
         self.changed = self.changed.max(changed);
         self.until = self.changed + TRIAL;
     }
 }
 
-fn answer(trial: bool) -> String {
+pub(super) fn answer(trial: bool) -> String {
     let min = TRIAL / 60_000;
     match trial {
         true => format!(
@@ -485,7 +525,7 @@ fn answer(trial: bool) -> String {
     }
 }
 
-fn by_number(ports: &[Numbered], number: u32) -> Result<&Numbered, String> {
+pub(super) fn by_number(ports: &[Numbered], number: u32) -> Result<&Numbered, String> {
     ports.iter().find(|p| p.number == number).ok_or_else(|| "no such port".into())
 }
 
@@ -594,6 +634,9 @@ fn apply(change: &Change, s: &mut NodeSettings, ports: &[Numbered]) -> Result<()
         Change::Write { text, lines } => write(s, *text, lines)?,
         Change::Access { .. }
         | Change::Restart(_)
+        | Change::Attach { .. }
+        | Change::Detach(_)
+        | Change::ShowAttached
         | Change::Calibrate { .. }
         | Change::Keep
         | Change::ShowModes(_)

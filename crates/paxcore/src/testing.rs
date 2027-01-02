@@ -255,6 +255,12 @@ impl TestCore {
         self.slot(|s| s.tx.send(Input::Lent(ports)).is_ok());
     }
 
+    /// The devices switched off
+    /// ([`CoreLink::disabled_written`](crate::CoreLink::disabled_written)).
+    pub fn disabled(&self, devices: Vec<(u32, config::DeviceKind)>) {
+        self.slot(|s| s.tx.send(Input::Disabled(devices)).is_ok());
+    }
+
     /// Settles the net and returns the events of this core not yet taken. Received data counts
     /// as waiting for the UI until taken here (see [`CoreHandle`](crate::CoreHandle)).
     pub fn take_events(&self) -> Vec<Event> {

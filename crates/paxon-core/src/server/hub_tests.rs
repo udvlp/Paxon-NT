@@ -246,6 +246,55 @@ fn the_ports_of_settings_refused_are_none_of_the_file() {
     assert_eq!(told, Some(numbers(&[0, 1])));
 }
 
+/// A sysop of PaxNet takes a port away and adds one: the devices behind it keep their ports.
+#[test]
+fn ports_of_the_sysop_go_into_the_file() {
+    let devices = vec![axudp("a", false), axudp("b", false), axudp("c", false)];
+    let mut c = Config { devices, ..Default::default() };
+    c.programs.kiss.radio = "AXUDP1 b".into();
+    let rig = Rig::new(&c);
+    let mut w = rig.window();
+    let base = Some(config::revision(&w.settings()));
+    let changed = paxcore::PortsChanged {
+        added: vec![(PortId(1003), axudp("d", false).kind)],
+        changed: vec![(PortId(1), axudp("e", false).kind)],
+        removed: vec![PortId(0)],
+        renamed: vec![("AXUDP1 b".into(), "AXUDP1 e".into())],
+    };
+    rig.handle.settings_changed("DB0SYS", Change::Ports(changed));
+    let told = w.wait(|e| match e {
+        Event::CoreSettingsChanged { device_numbers, .. } => Some(device_numbers),
+        _ => None,
+    });
+    assert_eq!(told, Some(vec![Some(PortId(1)), Some(PortId(2)), Some(PortId(1003))]));
+    let path = rig.dir.path().join("paxon.toml");
+    let hosts = |c: &Config| -> Vec<String> {
+        let host = |d: &Device| match &d.kind {
+            DeviceKind::Axudp(a) => a.host.clone(),
+            _ => String::new(),
+        };
+        c.devices.iter().map(host).collect()
+    };
+    let written = Config::load_core(&path).unwrap();
+    assert_eq!(hosts(&written), ["e", "c", "d"]);
+    assert_eq!(written.programs.kiss.radio, "AXUDP1 e");
+
+    // the settings a window has made from those before are refused
+    w.send(Command::PutCoreSettings { settings: c.settings_toml().unwrap(), base });
+    let told = w.wait(|e| match e {
+        Event::CoreSettingsRefused { device_numbers, .. } => Some(device_numbers),
+        _ => None,
+    });
+    assert_eq!(told.unwrap().len(), 3);
+
+    // at the end of the core, one after the other
+    let mut numbers = Some(vec![Some(PortId(1)), Some(PortId(2)), Some(PortId(1003))]);
+    let gone = |port| paxcore::PortsChanged { removed: vec![PortId(port)], ..Default::default() };
+    super::settings::write_last(&path, Change::Ports(gone(1)), &mut numbers);
+    super::settings::write_last(&path, Change::Ports(gone(1003)), &mut numbers);
+    assert_eq!(hosts(&Config::load_core(&path).unwrap()), ["c"]);
+}
+
 fn beacon(text: &str) -> config::BeaconSettings {
     config::BeaconSettings { text: text.into(), ..Default::default() }
 }
@@ -257,7 +306,7 @@ fn beacons_changed_at_the_end_are_written() {
     let path = dir.path().join("paxon.toml");
     let c = Config { beacons: vec![beacon("before")], ..Default::default() };
     c.save_core(&path).unwrap();
-    super::settings::write_last(&path, Change::Beacons(vec![beacon("after")]), None);
+    super::settings::write_last(&path, Change::Beacons(vec![beacon("after")]), &mut None);
     assert_eq!(Config::load_core(&path).unwrap().beacons, [beacon("after")]);
 }
 

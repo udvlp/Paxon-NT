@@ -25,6 +25,7 @@
 //! over NET/ROM are no links of a port but circuits: to the rest of the node they are links on
 //! [`Port::NETROM`].
 
+mod attach;
 mod beacon;
 mod commands;
 mod config;
@@ -56,6 +57,7 @@ use jiff::civil::DateTime;
 
 pub use ::convers::Profile as ConversProfile;
 pub use ::mailbox;
+pub use attach::{Attach, IpKind};
 pub use beacon::Beacon;
 pub use commands::duration;
 pub use config::{

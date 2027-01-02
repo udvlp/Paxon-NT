@@ -94,6 +94,28 @@ O que se aplica a `P T` aplica-se também a `P P` e `P W`. Também com `RESET 2`
 uma porta em falha, de imediato. Se essa porta for o seu único acesso ao node, um reinício falhado deixa-o de fora.
 :::
 
+::: since 4.0.4074
+Com KISS, 6PACK, SRP e Direwolf, `P T`, `P P` e `P W` têm efeito de imediato e sem reinício; as ligações mantêm-se.
+
+| Comando | Efeito |
+|---|---|
+| `ATTACH 16 AXUDP 192.0.2.1 L1234 D2345 DB0ABC` | porta 16 por AXUDP para este endereço: porta UDP própria 1234, lá 2345, nome DB0ABC |
+| `ATTACH 17 AXIP node.example.org` | porta 17 por AXIP |
+| `ATTACH 18 IPKISS 192.0.2.9` | porta 18 por IPKISS para um TNC; seguido de `AXIP`: diretamente sobre IP, de `NOCRC`: o TNC não envia soma de verificação |
+| `ATTACH` | portas AXUDP, AXIP e IPKISS, cada uma como linha para escrever |
+| `DETACH 16` | remove a porta 16 |
+
+`L`, `D` e o nome podem ser omitidos; as portas UDP são então 10093 com AXUDP e 93 com IPKISS. Se o número já estiver ocupado, a porta
+recebe os novos valores e mantém os que não são indicados, o seu número e os seus vizinhos. Uma porta nova funciona de imediato. Uma porta
+em funcionamento reinicia após 20 segundos, ou termina nessa altura; as suas ligações terminam. Por rádio, ambos os comandos ficam primeiro
+[à experiência](page:paxnet-sysop#trial). Depois de `DETACH`, os vizinhos continuam registados para o número; `L -` remove-os.
+
+Em Linux, o serviço precisa de [direitos](page:paxnet-headless#rights) para AXIP e IPKISS, que só se concedem no computador. Configure-os
+antes do primeiro `ATTACH`: sem eles a porta fica registada, mas não funciona, e `MODE` mostra `down`.
+
+Os outros dispositivos configuram-se no computador.
+:::
+
 ## Textos e listas {#texts}
 
 | Letra | Conteúdo |

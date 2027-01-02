@@ -83,11 +83,11 @@ impl Core {
         kind.set_radio(&radio);
         let params = self.devices.params(kind);
         // (what a sysop has on trial is about other settings of the device)
-        if let Some(kept) = self.trial.devices.get_mut(&port) {
+        if let Some(Some(kept)) = self.trial.devices.get_mut(&port) {
             kept.set_radio(&radio);
         }
-        for r in self.reopen.iter_mut().filter(|r| r.1 == port) {
-            r.2.set_radio(&radio);
+        for next in self.reopen.iter_mut().filter(|r| r.1 == port).filter_map(|r| r.2.as_mut()) {
+            next.set_radio(&radio);
         }
         if let Some(f) = self.port_index(port).and_then(|i| self.ports[i].frame()) {
             if let Some(p) = params {
@@ -152,7 +152,8 @@ impl Core {
             if !all && now < *due {
                 return true;
             }
-            let kind = self.trial.devices.get(port).or_else(|| self.kinds.get(port));
+            let kept = self.trial.devices.get(port);
+            let kind = kept.map_or_else(|| self.kinds.get(port), Option::as_ref);
             if let Some(kind) = kind.filter(|k| k.radio().is_some_and(|r| r != *written)) {
                 devices.push((*port, kind.clone()));
             }

@@ -32,13 +32,16 @@ impl PortLog {
 impl Hub {
     pub(super) fn log_port(&mut self, e: &Event) {
         let Some((port, state)) = self.port_log.news(e) else { return };
+        let Event::PortStatus { info, .. } = e else { return };
         let config = self.settings.path().and_then(|p| Config::load_core_tolerant(p).ok());
         let place = match self.device_numbers.as_deref() {
             Some(n) => n.iter().position(|p| *p == Some(port)),
             None => Some(port.0 as usize),
         };
         let line = config.and_then(|c| check::ports(&c.value).into_iter().nth(place?));
-        let name = line.map_or_else(|| format!("device {}", port.0 + 1), |l| l.to_string());
+        // (one a sysop of PaxNet has on trial is not in the settings yet)
+        let name = line.map(|l| l.to_string()).or_else(|| info.as_ref().map(|i| i.name.clone()));
+        let name = name.unwrap_or_else(|| format!("device {}", port.0 + 1));
         match state {
             Ok(detail) if detail.is_empty() => log::info(format_args!("{name}: ready")),
             Ok(detail) => log::info(format_args!("{name}: ready, {detail}")),

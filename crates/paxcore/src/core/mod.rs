@@ -29,6 +29,7 @@ mod commands;
 mod connect;
 mod lend;
 mod node;
+mod node_attach;
 mod node_keep;
 mod node_lines;
 mod node_mail;
@@ -48,7 +49,7 @@ mod thread;
 mod transmitter;
 
 pub use node::NODE_RADIO_ID;
-pub use node_lines::{NodeLine, beacon_of_line, node_lines};
+pub use node_lines::{NodeLine, beacon_of_line, node_lines, rename_port};
 pub use old_stations::OldStation;
 pub use programs::connects_to;
 pub use thread::{CoreHandle, CoreLink, Events, LinkState, Waker};
@@ -142,6 +143,8 @@ pub(crate) enum Input {
     Programs(config::Programs),
     /// [`CoreLink::lent_written`].
     Lent(Vec<PortId>),
+    /// [`CoreLink::disabled_written`].
+    Disabled(Vec<(u32, config::DeviceKind)>),
     /// Of a server for other programs.
     Program(programs::ProgramEvent),
     /// The UI has taken received data a link waited for ([`Backlog::taken`]).
@@ -438,8 +441,12 @@ pub(crate) struct Core {
     kinds: BTreeMap<PortId, config::DeviceKind>,
     /// What a sysop of the node has changed and not kept yet, ...
     trial: node_remote::Trial,
-    /// ... and the devices that are to start anew with other settings, and when (ms).
-    reopen: Vec<(u64, PortId, config::DeviceKind)>,
+    /// ... and the devices that are to start anew with other settings, and when (ms); None: that
+    /// are to go.
+    reopen: Vec<(u64, PortId, Option<config::DeviceKind>)>,
+    /// The devices of the settings that are switched off, with their places
+    /// ([`CoreLink::disabled_written`]).
+    disabled: Vec<(u32, config::DeviceKind)>,
     /// The transmitters several ports share.
     transmitters: Vec<transmitter::Transmitter>,
     /// The servers for other programs.
@@ -510,6 +517,7 @@ impl Core {
             kinds: BTreeMap::new(),
             trial: node_remote::Trial::default(),
             reopen: Vec::new(),
+            disabled: Vec::new(),
             transmitters: Vec::new(),
             programs: programs::Programs::default(),
             lending: lend::Lending::default(),
@@ -858,6 +866,7 @@ impl Core {
             Input::Devices(devices) => self.devices_written(devices),
             Input::Programs(settings) => self.set_programs(settings),
             Input::Lent(ports) => self.set_lent(&ports),
+            Input::Disabled(devices) => self.disabled = devices,
             Input::Program(event) => self.program_event(event),
             // the rounds that follow give the links their room
             Input::Wake => {}

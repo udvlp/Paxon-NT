@@ -843,6 +843,7 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
     let core = core_link::in_process(parts, server.attended(), changes, server.waker());
     check::log_settings(save.as_deref(), &config);
     core.lent_written(host::lent_ports(&config));
+    core.disabled_written(host::disabled_devices(&config));
     host::add_ports(&*core, &mut config);
     core.programs_written(config.programs.clone());
     log::notice(format_args!(

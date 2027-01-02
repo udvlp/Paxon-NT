@@ -193,6 +193,8 @@ impl ConnectionList {
 pub enum Change {
     /// The sysop of the node has given devices other settings, by their ports.
     Devices(Vec<(paxcore::PortId, config::DeviceKind)>),
+    /// ... has added ports, given them another partner or taken them away.
+    Ports(paxcore::PortsChanged),
     /// The beacons are these.
     Beacons(Vec<config::BeaconSettings>),
 }

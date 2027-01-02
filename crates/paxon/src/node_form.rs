@@ -72,46 +72,6 @@ fn put_ports(list: &mut Vec<String>, rows: &[(&String, &String, bool)]) {
     }
 }
 
-/// The channel of a device was `old` and is `new` now (renamed, another partner or port): the
-/// lists of PaxNet's settings that had it have it still. `shared`: another device has the old
-/// name too. Whether something changed.
-pub fn rename_port(n: &mut NodeSettings, old: &PortInfo, new: &PortInfo, shared: bool) -> bool {
-    let (old_id, new_id) = (old.node_id(), new.node_id());
-    let mut changed = false;
-    if old_id == new_id {
-        return changed;
-    }
-    for list in [
-        &mut n.ports_off,
-        &mut n.closed_ports,
-        &mut n.find_ports,
-        &mut n.netrom_ports,
-        &mut n.dama_ports,
-        &mut n.only_ports,
-    ] {
-        if !old.is_in(list) {
-            continue;
-        }
-        let before = list.clone();
-        if !shared {
-            list.retain(|p| *p != old_id);
-        }
-        // (the radio ID alone means it as well, unless that is another one now)
-        if !new.is_in(list) {
-            list.push(new_id.clone());
-        }
-        changed |= *list != before;
-    }
-    // (with two of the old name the number stays with it)
-    if let Some(number) = n.port_number(&old_id)
-        && !shared
-    {
-        n.set_port_number(&new_id, number);
-        changed = true;
-    }
-    changed
-}
-
 /// Gives each of the channels a number of its own that has none in the settings `n`: that of its
 /// place among the devices, as it has had it, else the lowest free one. A channel whose device
 /// is gone keeps its own for its return.
@@ -529,7 +489,7 @@ mod tests {
         let renamed = |list: &[&str], old, new, shared| {
             let list = list.iter().map(|p| p.to_string()).collect();
             let mut n = NodeSettings { closed_ports: list, ..Default::default() };
-            let changed = rename_port(&mut n, old, new, shared);
+            let changed = paxcore::rename_port(&mut n, old, new, shared);
             assert!(n.ports_off.is_empty());
             (n.closed_ports.join(","), changed)
         };
@@ -742,9 +702,9 @@ mod tests {
     fn paxnet_keeps_the_number_of_a_renamed_channel() {
         let info = |id: &str| PortInfo { id: id.into(), ..Default::default() };
         let mut n = NodeSettings { port_numbers: vec!["7 A".into()], ..Default::default() };
-        assert!(rename_port(&mut n, &info("A"), &info("B"), false));
+        assert!(paxcore::rename_port(&mut n, &info("A"), &info("B"), false));
         assert_eq!(n.port_numbers, ["7 B"]);
-        assert!(!rename_port(&mut n, &info("B"), &info("C"), true));
+        assert!(!paxcore::rename_port(&mut n, &info("B"), &info("C"), true));
         assert_eq!(n.port_numbers, ["7 B"]);
     }
 }

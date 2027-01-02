@@ -96,6 +96,24 @@ ausgefallener sofort. Ist der Port dein einziger Weg zum Knoten, sperrt dich ein
 
 ::: since 4.0.4074
 Bei KISS, 6PACK, SRP und Direwolf wirken `P T`, `P P` und `P W` sofort und ohne Neustart; die Verbindungen bleiben erhalten.
+
+| Befehl | Wirkung |
+|---|---|
+| `ATTACH 16 AXUDP 192.0.2.1 L1234 D2345 DB0ABC` | Port 16 über AXUDP zu dieser Adresse: eigener UDP-Port 1234, dort 2345, Name DB0ABC |
+| `ATTACH 17 AXIP node.example.org` | Port 17 über AXIP |
+| `ATTACH 18 IPKISS 192.0.2.9` | Port 18 über IPKISS zu einem TNC; `AXIP` dahinter: direkt über IP, `NOCRC`: der TNC sendet keine Prüfsumme |
+| `ATTACH` | AXUDP-, AXIP- und IPKISS-Ports, jeweils als Zeile zum Eintippen |
+| `DETACH 16` | entfernt Port 16 |
+
+`L`, `D` und der Name können entfallen; ohne Angabe sind die UDP-Ports 10093 bei AXUDP und 93 bei IPKISS. Ist die Nummer schon vergeben,
+erhält der Port die neuen Werte und behält alle nicht genannten, seine Nummer und seine Nachbarn. Ein neuer Port arbeitet sofort. Ein
+laufender startet nach 20 Sekunden neu oder endet dann; seine Verbindungen enden dabei. Beide Befehle gelten über Funk
+[auf Probe](page:paxnet-sysop#trial). Nach `DETACH` bleiben die Nachbarn für die Nummer eingetragen, `L -` entfernt sie.
+
+Unter Linux braucht der Dienst für AXIP und IPKISS [Rechte](page:paxnet-headless#rights), die nur am Rechner vergeben werden. Richte sie vor
+dem ersten `ATTACH` ein: Ohne sie ist der Port zwar eingetragen, arbeitet aber nicht, und `MODE` zeigt `down`.
+
+Andere Geräte richtest du am Rechner ein.
 :::
 
 ## Texte und Listen {#texts}

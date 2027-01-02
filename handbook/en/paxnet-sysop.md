@@ -96,6 +96,24 @@ down at once. If the port is your only way to the node, a restart that fails shu
 
 ::: since 4.0.4074
 With KISS, 6PACK, SRP and Direwolf, `P T`, `P P` and `P W` take effect at once and without a restart; the connections are kept.
+
+| Command | Effect |
+|---|---|
+| `ATTACH 16 AXUDP 192.0.2.1 L1234 D2345 DB0ABC` | port 16 over AXUDP to this address: own UDP port 1234, 2345 there, name DB0ABC |
+| `ATTACH 17 AXIP node.example.org` | port 17 over AXIP |
+| `ATTACH 18 IPKISS 192.0.2.9` | port 18 over IPKISS to a TNC; followed by `AXIP`: straight over IP, by `NOCRC`: the TNC sends no checksum |
+| `ATTACH` | the AXUDP, AXIP and IPKISS ports, each as a line to type |
+| `DETACH 16` | removes port 16 |
+
+`L`, `D` and the name may be left out; the UDP ports are then 10093 with AXUDP and 93 with IPKISS. If the number is taken, the port gets the
+new values and keeps those not named, its number and its neighbours. A new port works at once. One that is running restarts after
+20 seconds, or ends then; its connections end. Over the air both commands are [on trial](page:paxnet-sysop#trial) first. After `DETACH` the neighbours stay
+entered for the number; `L -` removes them.
+
+On Linux the service needs [rights](page:paxnet-headless#rights) for AXIP and IPKISS, which are only given at the computer. Set them up before
+the first `ATTACH`: without them the port is entered but does not work, and `MODE` shows `down`.
+
+Other devices are set up at the computer.
 :::
 
 ## Texts and lists {#texts}

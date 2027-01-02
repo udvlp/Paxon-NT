@@ -145,11 +145,7 @@ impl Core {
             }
             Command::RemovePort { port } => {
                 self.device_given(port);
-                self.kinds.remove(&port);
-                if let Some(i) = self.port_index(port) {
-                    self.remove_port(i);
-                    self.port_status(port, DeviceStatus::Inactive, String::new(), None);
-                }
+                self.drop_device(port);
             }
             Command::SetParams { port, params } => {
                 if let Some(f) = self.port_index(port).and_then(|i| self.ports[i].frame()) {
@@ -238,9 +234,11 @@ impl Core {
             }
             Command::RadioState { request, port } => self.radio_state(request, port),
             Command::SetChannelAccess { port, access } => {
-                // (what a sysop has on trial for the device is over)
-                self.reopen.retain(|r| r.1 != port);
-                self.trial.devices.remove(&port);
+                // (what a sysop has on trial for the device is over, but for its partner)
+                if !self.is_moved(port) {
+                    self.reopen.retain(|r| r.1 != port);
+                    self.trial.devices.remove(&port);
+                }
                 self.set_channel_access(port, &access);
             }
             Command::Ping { request, port, my_call, path } => {

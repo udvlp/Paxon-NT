@@ -2099,7 +2099,7 @@ mod tests {
 
     /// What the node's sysop has changed, as the program is told.
     #[derive(Default)]
-    struct Changes(std::sync::Mutex<Vec<Change>>);
+    struct Changes(std::sync::Mutex<Vec<Change>>, std::sync::Mutex<Vec<crate::PortsChanged>>);
 
     /// The sysop and the devices.
     type Change = (String, Vec<(PortId, config::DeviceKind)>);
@@ -2107,6 +2107,10 @@ mod tests {
     impl crate::Extensions for Changes {
         fn devices_changed(&self, call: &str, devices: Vec<(PortId, config::DeviceKind)>) {
             self.0.lock().unwrap().push((call.into(), devices));
+        }
+
+        fn ports_changed(&self, _call: &str, ports: crate::PortsChanged) {
+            self.1.lock().unwrap().push(ports);
         }
     }
 
@@ -2555,6 +2559,352 @@ mod tests {
         assert!(say("ok\n").contains("*** kept"));
         let all = std::mem::take(&mut *changes.0.lock().unwrap());
         assert_eq!(all, [("DG1FAZ".to_string(), vec![(port, tnc(25, 127, 5))])]);
+    }
+
+    /// An AXUDP port with the name the settings give it, on a line of its own.
+    struct Named(LoopbackPort, PortInfo);
+
+    impl crate::Port for Named {
+        fn open(&mut self, sink: crate::PortSink) -> Result<PortInfo, crate::PortError> {
+            self.0.open(sink).map(|_| self.1.clone())
+        }
+
+        fn send(&mut self, frame: &[u8]) {
+            self.0.send(frame);
+        }
+
+        fn close(&mut self) {
+            self.0.close();
+        }
+    }
+
+    fn named(kind: &config::DeviceKind) -> Option<PortInfo> {
+        let config::DeviceKind::Axudp(a) = kind else { return None };
+        Some(PortInfo {
+            name: format!("AXUDP {}", a.name),
+            id: format!("AXUDP{}", a.local_port),
+            ready_text: a.name.clone(),
+            ..Default::default()
+        })
+    }
+
+    /// The caller's node with its sysop, and the ports it may attach.
+    struct Attaching(Line, Arc<Changes>);
+
+    impl Attaching {
+        fn new() -> Attaching {
+            let (line, changes) = with_sysop();
+            line.node.devices().set_info(named);
+            Attaching(line, changes)
+        }
+
+        fn say(&self, text: &str) -> String {
+            typed(&self.0, &self.0.caller, text)
+        }
+
+        fn back(&self) {
+            leave(&self.0);
+            log_in(&self.0, "DB0NOD");
+        }
+
+        /// The next start of `port` finds the device with this UDP port and name.
+        fn ready(&self, port: PortId, local_port: u32, name: &str) {
+            let name = name.into();
+            let a = config::AxudpSettings { local_port, name, ..Default::default() };
+            let info = named(&config::DeviceKind::Axudp(a)).unwrap();
+            let device = Named(LoopbackPort::pair("new", "x").0, info);
+            let params = ax25::Params::default();
+            let _ = self.0.node.devices().add_port(port, Box::new(device), params, Vec::new());
+        }
+
+        /// The port the next one attached gets.
+        fn next(&self) -> PortId {
+            self.0.node.with_core(|c| c.new_port())
+        }
+
+        fn host(&self, port: PortId) -> Option<String> {
+            self.0.node.with_core(|c| match c.kinds.get(&port) {
+                Some(config::DeviceKind::Axudp(a)) => Some(a.host.clone()),
+                _ => None,
+            })
+        }
+
+        /// The name of the port with the number 16 at the prompt.
+        fn row(&self) -> Option<String> {
+            let parms = self.say("p\n");
+            let row = parms.lines().find(|l| l.starts_with("  16 "))?;
+            row.split_whitespace().nth(1).map(str::to_string)
+        }
+
+        fn ports_written(&self) -> Vec<crate::PortsChanged> {
+            std::mem::take(&mut *self.1.1.lock().unwrap())
+        }
+    }
+
+    const ON_TRIAL: u32 = 60 * 11;
+
+    /// A new port works at once, is gone after the trial and is written once it is kept.
+    #[test]
+    fn the_sysop_attaches_a_port() {
+        let t = Attaching::new();
+        let port = t.next();
+        log_in(&t.0, "DB0NOD");
+        let before = now(&t.0);
+        assert!(t.say("attach 16 axip\n").contains("*** usage: ATTACH port "));
+        assert!(t.say("attach 100 axudp 192.0.2.1\n").contains("0 to 99"));
+        t.ready(port, 1234, "Berg");
+        let a = t.say("attach 16 axudp 192.0.2.1 l1234 d2345 Berg\n");
+        assert!(a.contains("*** ok, on trial") && !a.contains("starts anew"), "{a}");
+        let line = "ATTACH 16 AXUDP 192.0.2.1 L1234 D2345 Berg\n";
+        assert!(a.contains(line) && t.say("at\n").contains(line), "{a}");
+        assert_eq!(t.row().as_deref(), Some("Berg"));
+        assert_eq!(now(&t.0).port_number("AXUDP1234 Berg"), Some(16));
+        assert!(t.say("attach 17 axudp 192.0.2.1 l1234 d2345\n").contains("has this address"));
+        assert!(t.say("attach 16 axip 192.0.2.1\n").contains("the port is AXUDP now"));
+
+        // not kept
+        t.0.net.advance(SEC * ON_TRIAL);
+        assert_eq!((t.host(port), t.row()), (None, None));
+        assert_eq!(now(&t.0), before);
+        assert!(t.ports_written().is_empty() && t.1.written().is_empty());
+
+        t.ready(port, 1234, "Berg");
+        t.say("attach 16 axudp 192.0.2.1 l1234 d2345 Berg\n");
+        t.back();
+        t.0.node.take_events();
+        assert!(t.say("ok\n").contains("*** kept"));
+        // (for a window that has forgotten the state of a port in no settings)
+        let works = |e: &Event| matches!(e, Event::PortStatus { port: p, status: DeviceStatus::Ready, .. } if *p == port);
+        assert!(t.0.node.take_events().iter().any(works));
+        let [kept] = &t.ports_written()[..] else { panic!() };
+        assert!(kept.added.len() == 1 && kept.added[0].0 == port, "{kept:?}");
+        assert!(kept.changed.is_empty() && kept.removed.is_empty() && kept.renamed.is_empty());
+        assert_eq!(t.1.written(), [now(&t.0)]);
+        t.0.net.advance(SEC * ON_TRIAL);
+        assert_eq!(t.row().as_deref(), Some("Berg"));
+    }
+
+    /// Another partner for a port: after the answer, with its number, its neighbours and its
+    /// beacons; the port that is taken away is there again if nobody keeps that.
+    #[test]
+    fn the_sysop_moves_a_port_and_takes_it_away() {
+        let t = Attaching::new();
+        let port = t.next();
+        log_in(&t.0, "DB0NOD");
+        t.ready(port, 1234, "Berg");
+        t.say("attach 16 axudp 192.0.2.1 l1234 d2345 Berg\n");
+        t.back();
+        t.say("l 16 db0abc flexnet\n");
+        t.say("ok\n");
+        t.back();
+        assert!(t.say("ok\n").contains("*** kept"));
+        let channel = "AXUDP1234 Berg".to_string();
+        let text = "hello".to_string();
+        let beacon = config::BeaconSettings { channel, text, ..Default::default() };
+        t.0.node.send(Command::PutBeacon { id: 0, beacon });
+        t.0.net.settle();
+        t.ports_written();
+        t.1.written();
+        let beacon_on = || {
+            t.0.node.with_core(|c| c.beacons_kept().iter().any(|b| b.channel == "AXUDP1234 Tal"))
+        };
+        let first = || Some("192.0.2.1".to_string());
+
+        // not kept
+        let host = |h: &str| Some(h.to_string());
+        t.ready(port, 1234, "Tal");
+        let a = t.say("attach 16 axudp 192.0.2.9 Tal\n");
+        assert!(a.contains("the port starts anew in 20 s"), "{a}");
+        assert!(a.contains("ATTACH 16 AXUDP 192.0.2.9 L1234 D2345 Tal\n"), "{a}");
+        assert_eq!((t.host(port), t.row().as_deref()), (first(), Some("Berg")));
+        t.0.net.advance(SEC * 30);
+        assert_eq!((t.host(port), t.row().as_deref()), (host("192.0.2.9"), Some("Tal")));
+        assert!(beacon_on());
+        t.ready(port, 1234, "Berg");
+        t.0.net.advance(SEC * ON_TRIAL);
+        assert_eq!((t.host(port), t.row().as_deref()), (first(), Some("Berg")));
+        assert!(!beacon_on());
+        assert!(t.ports_written().is_empty());
+
+        // kept
+        t.ready(port, 1234, "Tal");
+        t.say("attach 16 axudp 192.0.2.9 Tal\n");
+        t.0.net.advance(SEC * 30);
+        t.back();
+        assert!(t.say("ok\n").contains("*** kept"));
+        let [kept] = &t.ports_written()[..] else { panic!() };
+        assert_eq!(kept.changed.len(), 1);
+        assert_eq!(kept.renamed, [("AXUDP1234 Berg".to_string(), "AXUDP1234 Tal".to_string())]);
+        assert_eq!(now(&t.0).links, ["16 DB0ABC FLEXNET"]);
+        assert!(beacon_on());
+
+        // away, not kept
+        assert!(t.say("detach 7\n").contains("no such port"));
+        assert!(t.say("detach 16\n").contains("the port goes in 20 s"));
+        assert!(t.say("mode 16\n").contains("gone in 1"));
+        assert!(t.say("detach 16\n").contains("about to go"));
+        t.0.net.advance(SEC * 30);
+        assert_eq!((t.host(port), t.row()), (None, None));
+        t.ready(port, 1234, "Tal");
+        t.0.net.advance(SEC * ON_TRIAL);
+        assert_eq!(t.row().as_deref(), Some("Tal"));
+        assert!(t.ports_written().is_empty());
+
+        // kept; the ports behind it have their numbers after the next start as well
+        t.say("detach 16\n");
+        t.0.net.advance(SEC * 30);
+        t.back();
+        assert!(t.say("ok\n").contains("*** kept"));
+        let [kept] = &t.ports_written()[..] else { panic!() };
+        assert_eq!(kept.removed, [port]);
+        t.0.net.advance(SEC * ON_TRIAL);
+        assert_eq!(t.host(port), None);
+        let s = now(&t.0);
+        assert_eq!((s.port_number("LOOPnear"), s.port_number("LOOPfar")), (Some(1), Some(2)));
+        assert_eq!(t.1.written().last(), Some(&s));
+    }
+
+    /// A device switched off in the settings is no port, but its number, its name and its
+    /// address are not free; a port that goes does not take its number from it.
+    #[test]
+    fn a_device_switched_off_keeps_its_number() {
+        let t = Attaching::new();
+        let off = |local_port, name: &str| {
+            let (host, name) = ("192.0.2.7".into(), name.into());
+            config::DeviceKind::Axudp(config::AxudpSettings {
+                host,
+                local_port,
+                name,
+                ..Default::default()
+            })
+        };
+        let port = t.next();
+        t.0.node.disabled(vec![(5, off(4000, "Off")), (6, off(5000, "Other"))]);
+        let mut s = now(&t.0);
+        s.set_port_number("AXUDP5000 Other", 20);
+        add_node(&t.0.node, s);
+        log_in(&t.0, "DB0NOD");
+        for number in [5, 20] {
+            let a = t.say(&format!("attach {number} axudp 192.0.2.1 l1234\n"));
+            assert!(a.contains("switched off at the computer"), "{a}");
+            assert!(t.say(&format!("detach {number}\n")).contains("switched off"));
+        }
+        assert!(t.say("attach 16 axudp 192.0.2.7 l4000\n").contains("has this address"));
+        assert!(t.say("attach 16 axudp 192.0.2.1 l4000 Off\n").contains("has this name"));
+        assert_eq!(t.host(port), None);
+        // (its place is none any more: another has its number by then)
+        t.ready(port, 1234, "Berg");
+        t.say("attach 6 axudp 192.0.2.1 l1234 Berg\n");
+        t.say("detach 6\n");
+        t.0.net.advance(SEC * 30);
+        let s = now(&t.0);
+        assert_eq!(s.port_number("AXUDP4000 Off"), Some(5));
+        assert_eq!(s.port_number("AXUDP5000 Other"), Some(20));
+    }
+
+    /// AXIP and IPKISS ports come, move and go as AXUDP ports do; what is not typed stays.
+    #[test]
+    fn the_sysop_attaches_axip_and_ipkiss_ports() {
+        let t = Attaching::new();
+        t.0.node.devices().set_info(|kind| {
+            let (name, id, ready_text) = match kind {
+                config::DeviceKind::Axip(a) => ("AXIP", format!("AXIP:{}", a.host), &a.name),
+                config::DeviceKind::Ipkiss(i) => ("IPKISS", format!("IPKISS:{}", i.host), &i.name),
+                _ => return None,
+            };
+            let name = format!("{name} {ready_text}");
+            Some(PortInfo { name, id, ready_text: ready_text.clone(), ..Default::default() })
+        });
+        let kind = |port| t.0.node.with_core(move |c| c.kinds.get(&port).cloned());
+        let ready = |port, id: &str, name: &str| {
+            let (id, ready_text) = (id.to_string(), name.to_string());
+            let info = PortInfo { name: name.into(), id, ready_text, ..Default::default() };
+            let device = Named(LoopbackPort::pair("new", "x").0, info);
+            let params = ax25::Params::default();
+            let _ = t.0.node.devices().add_port(port, Box::new(device), params, Vec::new());
+        };
+        log_in(&t.0, "DB0NOD");
+
+        let axip = t.next();
+        ready(axip, "AXIP:192.0.2.1", "Berg");
+        let a = t.say("attach 16 axip 192.0.2.1 Berg\n");
+        assert!(a.contains("on trial") && a.contains("ATTACH 16 AXIP 192.0.2.1 Berg\n"), "{a}");
+        let ipkiss = t.next();
+        ready(ipkiss, "IPKISS:192.0.2.9", "TNC");
+        let a = t.say("attach 17 ipkiss 192.0.2.9 nocrc TNC\n");
+        assert!(a.contains("ATTACH 17 IPKISS 192.0.2.9 L93 D93 NOCRC TNC\n"), "{a}");
+        assert!(t.say("attach 18 axip 192.0.2.1\n").contains("has this address"));
+        t.back();
+        assert!(t.say("ok\n").contains("*** kept"));
+        assert_eq!(t.ports_written()[0].added.len(), 2);
+
+        // another TNC; its channel access and the checksum stay
+        t.0.node.with_core(move |c| match c.kinds.get_mut(&ipkiss) {
+            Some(config::DeviceKind::Ipkiss(i)) => i.tx_delay = 40,
+            k => panic!("{k:?}"),
+        });
+        ready(ipkiss, "IPKISS:192.0.2.10", "TNC");
+        assert!(t.say("attach 17 ipkiss 192.0.2.10 axip\n").contains("starts anew in 20 s"));
+        ready(axip, "AXIP:192.0.2.2", "Berg");
+        t.say("attach 16 axip 192.0.2.2\n");
+        t.0.net.advance(SEC * 30);
+        let Some(config::DeviceKind::Ipkiss(i)) = kind(ipkiss) else { panic!() };
+        assert_eq!((i.host.as_str(), i.name.as_str()), ("192.0.2.10", "TNC"));
+        assert_eq!((i.axip, i.crc, i.tx_delay), (true, false, 40));
+        let list = t.say("attach\n");
+        let lines =
+            ["ATTACH 16 AXIP 192.0.2.2 Berg\n", "ATTACH 17 IPKISS 192.0.2.10 AXIP NOCRC TNC\n"];
+        assert!(lines.iter().all(|l| list.contains(l)), "{list}");
+        let s = now(&t.0);
+        assert_eq!(s.port_number("AXIP:192.0.2.2"), Some(16));
+        assert_eq!(s.port_number("IPKISS:192.0.2.10"), Some(17));
+
+        t.say("detach 16\n");
+        t.say("detach 17\n");
+        t.0.net.advance(SEC * 30);
+        t.back();
+        assert!(t.say("ok\n").contains("*** kept"));
+        assert_eq!((kind(axip), kind(ipkiss)), (None, None));
+        let [kept] = &t.ports_written()[..] else { panic!() };
+        assert_eq!(kept.removed, [axip, ipkiss]);
+    }
+
+    /// Settings of a window end the trial: what is not in them goes.
+    #[test]
+    fn a_window_ends_the_trial_of_a_port() {
+        let t = Attaching::new();
+        let port = t.next();
+        log_in(&t.0, "DB0NOD");
+        let before = now(&t.0);
+        t.ready(port, 1234, "Berg");
+        t.say("attach 16 axudp 192.0.2.1 l1234\n");
+        assert!(t.host(port).is_some());
+        add_node(&t.0.node, before.clone());
+        t.0.net.settle();
+        assert_eq!((t.host(port), now(&t.0)), (None, before));
+    }
+
+    /// The program's operator: at once and written at once.
+    #[test]
+    fn the_operator_attaches_and_detaches_at_once() {
+        let t = Attaching::new();
+        let port = t.next();
+        connect(&t.0.node, NODE, "DL1OWN", "DB0NOD");
+        t.0.net.advance(SEC * 3);
+        t.0.node.take_events();
+        let say = |text: &str| typed(&t.0, &t.0.node, text);
+        t.ready(port, 1234, "Berg");
+        assert!(say("attach 16 axudp 192.0.2.1 l1234 Berg\n").contains("*** ok\n"));
+        assert_eq!(t.ports_written()[0].added[0].0, port);
+        t.ready(port, 1234, "Berg");
+        assert!(say("attach 16 axudp 192.0.2.9\n").contains("*** ok\n"));
+        assert_eq!(t.host(port).as_deref(), Some("192.0.2.9"));
+        assert_eq!(t.ports_written()[0].changed[0].0, port);
+        assert!(say("attach 16 axudp 192.0.2.9\n").contains("as it was"));
+        assert!(say("detach 16\n").contains("*** ok\n"));
+        assert_eq!(t.host(port), None);
+        assert_eq!(t.ports_written()[0].removed, [port]);
+        assert_eq!(t.1.written().last(), Some(&now(&t.0)));
     }
 
     /// A port that notes what it is to calibrate.

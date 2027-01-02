@@ -210,6 +210,27 @@ RESET port                   closes the port and opens it anew, for a TNC that\r
 \x20                            hangs or is down; one that works 20 seconds\r\
 \x20                            later, and its links end, yours too\r"
             }
+            Command::Attach => {
+                "\
+ATTACH                       the ports over IP, as they are typed here\r\
+ATTACH port AXUDP host [Lport] [Dport] [name]\r\
+ATTACH port AXIP host [name]\r\
+ATTACH port IPKISS host [Lport] [Dport] [AXIP] [NOCRC|CRC] [name]\r\
+Port is the number in PARMS, 0 to 99. If a port of this kind has it already,\r\
+it gets what you type and keeps the rest, and the neighbours entered for the\r\
+number stay. Host is the name or address of the other station or the TNC.\r\
+L  the own UDP port             D  the UDP port there, both 10093 with AXUDP\r\
+\x20                                and 93 with IPKISS if you name none\r\
+AXIP   IPKISS straight over IP  NOCRC  the TNC sends no checksum\r\
+A new port works at once, one that works starts anew 20 seconds later and its\r\
+links end. MODE port shows whether it works.\r"
+            }
+            Command::Detach => {
+                "\
+DETACH port                  takes an AXUDP, AXIP or IPKISS port away\r\
+It goes 20 seconds later and its links end, yours too. The neighbours entered\r\
+for its number stay, for a port attached with it later; L - removes them.\r"
+            }
             Command::Mode => {
                 "\
 MODE                         the ports with their letters, TX delay (TXD),\r\
@@ -328,8 +349,8 @@ STAT R                       the counters of STAT and PARMS begin anew\r"
 
     /// Whether the command changes what is on trial first.
     fn is_tried(self) -> bool {
-        use Command::{Links, Mode, MyCall, Parms, Set};
-        matches!(self, MyCall | Links | Parms | Mode | Set)
+        use Command::{Attach, Detach, Links, Mode, MyCall, Parms, Set};
+        matches!(self, MyCall | Links | Parms | Mode | Set | Attach | Detach)
     }
 }
 

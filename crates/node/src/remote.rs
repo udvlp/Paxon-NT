@@ -4,8 +4,12 @@
 
 use ax25::Callsign;
 
+use crate::attach::Attach;
 use crate::commands::Command;
 use crate::{Action, ConversLink, LinkConfig, LinkId, Node};
+
+/// How ATTACH is written.
+const ATTACH: &str = "ATTACH port AXUDP|AXIP|IPKISS host [Lport] [Dport] [name]";
 
 /// The longest text the sysop writes, in bytes.
 const MAX_TEXT: usize = 8000;
@@ -162,6 +166,13 @@ pub enum Change {
     },
     /// Nothing is changed: the port is closed and opened anew.
     Restart(u32),
+    /// A port over IP comes, or the one with this number has another partner.
+    Attach {
+        port: u32,
+        device: Attach,
+    },
+    /// A port over IP goes.
+    Detach(u32),
     Mode {
         port: u32,
         mode: Mode,
@@ -188,6 +199,8 @@ pub enum Change {
     },
     /// The modes of one port or of all are shown ...
     ShowModes(Option<u32>),
+    /// ... the ports over IP as ATTACH takes them ...
+    ShowAttached,
     /// ... a text ...
     Read(Text),
     /// ... the values of SET.
@@ -268,6 +281,16 @@ impl Change {
                 _ => Err("READ a|b|c|h|i|m|r|s|t|v|x"),
             },
             Command::Keep => Ok(Change::Keep),
+            Command::Attach if args.is_empty() => Ok(Change::ShowAttached),
+            Command::Attach => {
+                let device = Attach::parse(&args[1..]);
+                let change = |(port, device)| Change::Attach { port, device };
+                number(args.first()).zip(device).map(change).ok_or(ATTACH)
+            }
+            Command::Detach => match (number(args.first()), args.len()) {
+                (Some(port), 1) => Ok(Change::Detach(port)),
+                _ => Err("DETACH port"),
+            },
             // (with a call it is the link to a neighbour)
             Command::Reset if args.len() < 2 && !first.contains(':') => {
                 number(args.first()).map(Change::Restart).ok_or("RESET port [call]")
@@ -441,6 +464,12 @@ mod tests {
             ("cal 2", Change::Calibrate { port: 2, minutes: 1 }),
             ("cal 2 5", Change::Calibrate { port: 2, minutes: 5 }),
             ("ca 2 0", Change::Calibrate { port: 2, minutes: 0 }),
+            ("attach", Change::ShowAttached),
+            ("det 16", Change::Detach(16)),
+            ("at 16 axudp 192.0.2.1 l1234 Berg", {
+                let device = Attach::parse(&["AXUDP", "192.0.2.1", "L1234", "Berg"]).unwrap();
+                Change::Attach { port: 16, device }
+            }),
         ] {
             assert_eq!(of(line), Some(Ok(change)), "{line}");
         }
@@ -450,6 +479,12 @@ mod tests {
             "cal x",
             "cal 2 x",
             "cal 2 1 1",
+            "attach 16",
+            "attach axudp 192.0.2.1",
+            "attach 16 kiss com1",
+            "detach",
+            "detach x",
+            "detach 1 2",
             "my db0nod 16",
             "my db0nod 1 2 3",
             "my ?",

@@ -35,6 +35,8 @@ pub(crate) enum Command {
     Kill,
     Calibrate,
     Reset,
+    Attach,
+    Detach,
     Mode,
     Monitor,
     Set,
@@ -60,6 +62,8 @@ impl Command {
                 | Command::Kill
                 | Command::Calibrate
                 | Command::Reset
+                | Command::Attach
+                | Command::Detach
                 | Command::Mode
                 | Command::Monitor
                 | Command::Set
@@ -73,7 +77,7 @@ impl Command {
 /// The words with what HELP says of each, in the order of its list. Behind a word the letters
 /// that are enough for it. "M" is the mailbox, "MY" MYCALL and "MH" MHEARD, also at a node
 /// without a mailbox, where "M" is no command.
-pub(crate) const WORDS: [Word<Command>; 41] = [
+pub(crate) const WORDS: [Word<Command>; 43] = [
     Word::new(
         "CONNECT",
         1,
@@ -211,6 +215,10 @@ READ r, WRITE r              boards of the mailbox (name [days] [S] text)\r",
         .sysop("RESET port [call]            starts a port anew, or the link to a neighbour\r"),
     Word::new("CAL", 2, Command::Calibrate, "")
         .sysop("CAL port [minutes]           calibrates the modem, 0 ends it\r"),
+    Word::new("ATTACH", 2, Command::Attach, "")
+        .sysop("ATTACH port kind host ...    a port over IP: AXUDP, AXIP or IPKISS\r"),
+    Word::new("DETACH", 3, Command::Detach, "")
+        .sysop("DETACH port                  takes a port over IP away\r"),
 ];
 
 /// The stations MHEARD shows at most.
@@ -792,6 +800,9 @@ mod tests {
             ("con", Command::Connect),
             ("conv", Command::Convers),
             ("ca", Command::Calibrate),
+            ("at", Command::Attach),
+            ("de", Command::Destinations),
+            ("det", Command::Detach),
             ("p", Command::Parms),
             ("pi", Command::Ping),
             ("u", Command::Users),

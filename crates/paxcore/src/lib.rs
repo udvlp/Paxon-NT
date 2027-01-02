@@ -57,7 +57,7 @@ pub use beacon_text::{beacon_files, literal as literal_beacon};
 pub use connection::{own_sid, parse_password_prompt};
 pub use core::{
     CoreHandle, CoreLink, Events, LinkState, NODE_RADIO_ID, NodeLine, OldStation, Waker,
-    beacon_of_line, connects_to, node_lines,
+    beacon_of_line, connects_to, node_lines, rename_port,
 };
 pub use device::{BuiltDevice, DeviceFactory, DeviceKind, NoDevices, TestDevices};
 /// The link device interface of the devices crate, for [`BuiltDevice::Link`].
@@ -66,7 +66,7 @@ pub use devices::hostmode::{
 };
 pub use ext::{
     ConnectionInfo, DieboxLogin, Extensions, Flow, LineWatcher, NoExtensions, PasswordError,
-    PasswordKind, PasswordPrompt, Protocol, ProtocolIo, RemoteCommands, SendWork,
+    PasswordKind, PasswordPrompt, PortsChanged, Protocol, ProtocolIo, RemoteCommands, SendWork,
 };
 pub use heard::{HeardList, LastHeard, MAX_HEARD};
 pub use ids::NoChannel;

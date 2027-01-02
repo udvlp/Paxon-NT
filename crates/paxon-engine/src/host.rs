@@ -115,6 +115,12 @@ pub fn lent_ports(config: &Config) -> Vec<PortId> {
     devices.map(|(no, _)| PortId(no as u32)).collect()
 }
 
+/// The devices of the settings that are switched off, with their places.
+pub fn disabled_devices(config: &Config) -> Vec<(u32, config::DeviceKind)> {
+    let devices = config.devices.iter().enumerate().filter(|(_, d)| d.disabled);
+    devices.map(|(no, d)| (no as u32, d.kind.clone())).collect()
+}
+
 /// The links the core kept at its end ([`Event::LinksSaved`] among `events`) into the
 /// settings, for the next start. `numbers`: the port of each device of the settings (None:
 /// the device's place, as [`add_ports`] numbered them).

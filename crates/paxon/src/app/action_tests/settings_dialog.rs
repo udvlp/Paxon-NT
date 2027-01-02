@@ -737,6 +737,31 @@ fn the_settings_leave_the_ports_of_another_window_alone() {
     assert_eq!(r.app.model.ports.next, PortId(3));
 }
 
+/// A sysop of PaxNet has a port on trial: the window knows it only by its state, which goes with
+/// the next settings it is not in and comes again once it is kept. The port is
+/// left alone here, and a device added gets one behind it.
+#[test]
+fn a_port_on_trial_is_none_of_the_window() {
+    let fonts = crate::resources::fonts();
+    let (mut r, s) = open_with(&fonts, &["a", "b"], settings::DEVICES_PAGE);
+    port_status(&mut r, 1002, paxcore::DeviceStatus::Ready);
+    devices_told(&mut r, vec![partner("a"), partner("b")], &[0, 1]);
+    assert!(!r.app.model.ports.states.contains_key(&PortId(1002)));
+    // kept: the settings and the state, in either order
+    port_status(&mut r, 1002, paxcore::DeviceStatus::Ready);
+    devices_told(&mut r, vec![partner("a"), partner("b"), partner("c")], &[0, 1, 1002]);
+    assert!(r.app.model.ports.states.contains_key(&PortId(1002)));
+    assert_eq!(r.app.model.ports.next, PortId(1003));
+    r.press(s, settings::OK);
+    let hosts = vec!["a".into(), "b".into(), "c".into()];
+    assert_eq!(port_commands(&r), (vec![numbers(&[0, 1, 1002])], hosts));
+    // one the sysop has taken away
+    port_status(&mut r, 0, paxcore::DeviceStatus::Inactive);
+    devices_told(&mut r, vec![partner("b"), partner("c")], &[1, 1002]);
+    assert!(!r.app.model.ports.states.contains_key(&PortId(0)));
+    assert_eq!(r.app.model.ports.devices, [PortId(1), PortId(1002)]);
+}
+
 /// The devices' page was open and another window has removed a device before one that is not
 /// ready: that one starts again on its own port, not the one that has its place now.
 #[test]

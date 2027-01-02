@@ -141,6 +141,10 @@ impl Extensions for AppExtensions {
         self.shared.changed(call, Change::Devices(devices));
     }
 
+    fn ports_changed(&self, call: &str, ports: paxcore::PortsChanged) {
+        self.shared.changed(call, Change::Ports(ports));
+    }
+
     fn kept_beacons(&self) -> Vec<config::BeaconSettings> {
         self.shared.beacons().to_vec()
     }

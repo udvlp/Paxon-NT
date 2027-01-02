@@ -95,6 +95,28 @@ Ce qui vaut pour `P T` vaut aussi pour `P P` et `P W`. Avec `RESET 2` également
 un port en panne, aussitôt. Si ce port est votre seul accès au nœud, un redémarrage manqué vous enferme dehors.
 :::
 
+::: since 4.0.4074
+Avec KISS, 6PACK, SRP et Direwolf, `P T`, `P P` et `P W` prennent effet aussitôt et sans redémarrage ; les connexions sont conservées.
+
+| Commande | Effet |
+|---|---|
+| `ATTACH 16 AXUDP 192.0.2.1 L1234 D2345 DB0ABC` | port 16 par AXUDP vers cette adresse : port UDP local 1234, distant 2345, nom DB0ABC |
+| `ATTACH 17 AXIP node.example.org` | port 17 par AXIP |
+| `ATTACH 18 IPKISS 192.0.2.9` | port 18 par IPKISS vers un TNC ; suivi de `AXIP` : directement sur IP, de `NOCRC` : le TNC n’envoie pas de somme de contrôle |
+| `ATTACH` | ports AXUDP, AXIP et IPKISS, chacun sous forme de ligne à saisir |
+| `DETACH 16` | supprime le port 16 |
+
+`L`, `D` et le nom sont facultatifs ; sans indication, les ports UDP sont 10093 pour AXUDP et 93 pour IPKISS. Si le numéro est déjà pris, le
+port reçoit les nouvelles valeurs et conserve celles qui ne sont pas citées, son numéro et ses voisins. Un nouveau port fonctionne aussitôt.
+Un port en service redémarre au bout de 20 secondes, ou s’arrête alors ; ses connexions prennent fin. Par radio, les deux commandes sont
+d’abord [à l’essai](page:paxnet-sysop#trial). Après `DETACH`, les voisins restent inscrits pour ce numéro ; `L -` les supprime.
+
+Sous Linux, le service a besoin de [droits](page:paxnet-headless#rights) pour AXIP et IPKISS, qui ne s’accordent que sur l’ordinateur.
+Configurez-les avant le premier `ATTACH` : sans eux, le port est bien inscrit mais ne fonctionne pas, et `MODE` affiche `down`.
+
+Les autres périphériques se configurent sur l’ordinateur.
+:::
+
 ## Textes et listes {#texts}
 
 | Code | Contenu |

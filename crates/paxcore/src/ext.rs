@@ -81,6 +81,18 @@ pub struct DieboxLogin {
 /// What [`Extensions::send_file`] gives the worker to do.
 pub type SendWork = Box<dyn FnOnce() -> Result<Vec<Box<dyn Protocol>>, String> + Send>;
 
+/// What a sysop of the node has changed of the ports ([`Extensions::ports_changed`]).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PortsChanged {
+    pub added: Vec<(PortId, config::DeviceKind)>,
+    /// Those with other settings
+    pub changed: Vec<(PortId, config::DeviceKind)>,
+    pub removed: Vec<PortId>,
+    /// The ports that are called otherwise now ([`crate::PortInfo::node_id`]): their old name and
+    /// the new one
+    pub renamed: Vec<(String, String)>,
+}
+
 /// Program-wide hooks; every method has a default that does nothing. Called in the core
 /// thread: they must not block.
 pub trait Extensions: Send + Sync {
@@ -108,6 +120,11 @@ pub trait Extensions: Send + Sync {
     /// The sysop `call` of the node has given these devices other settings, which the core has
     /// taken: they are to be written.
     fn devices_changed(&self, _call: &str, _devices: Vec<(crate::PortId, config::DeviceKind)>) {}
+
+    /// The sysop `call` of the node has added ports, taken some away or given them another
+    /// partner: that is to be written, before what [`Extensions::devices_changed`] tells of the
+    /// settings of the node then.
+    fn ports_changed(&self, _call: &str, _ports: PortsChanged) {}
 
     /// The beacons kept last, for the start of the core.
     fn kept_beacons(&self) -> Vec<config::BeaconSettings> {
