@@ -12,9 +12,14 @@ const WIDTH: usize = 78;
 /// The answer to HELP begins with it if the sysop has not written one.
 const HEAD: &str = "Commands, the capitals are enough:\r";
 
-/// The list of the commands for everybody, without those of the mailbox.
+/// The list of the commands for everybody, without LOGIN and those of the mailbox.
 fn list() -> String {
-    HEAD.to_string() + &airtext::help(&WORDS, |c| c != Command::Mail)
+    HEAD.to_string() + &airtext::help(&WORDS, |c| !matches!(c, Command::Mail | Command::Login))
+}
+
+/// ... with a port whose stations log in.
+fn login() -> String {
+    airtext::help(&WORDS, |c| c == Command::Login)
 }
 
 /// ... with a mailbox.
@@ -181,6 +186,15 @@ your next visits. SET shows both, the width and the character set.\r"
                 "\
 CHARSET [name]               iso, ibm, utf8 or ascii: the characters you see\r\
 For the lines others send you with TALK, and for the convers (/charset there).\r"
+            }
+            Command::Login => {
+                "\
+LOGIN                        login on a port that asks for it\r\
+Before it a station has this prompt alone there: no connects, no convers, no\r\
+mailbox, and nothing is repeated for it. The sysop registers the callsigns,\r\
+each with a password. The node names five places in yours, counted from 1;\r\
+answer as HELP SYSOP says. The login holds for your callsign with every SSID\r\
+at the address you come from, until an hour without a sign of life.\r"
             }
             Command::Sysop => {
                 "\
@@ -397,6 +411,9 @@ impl Node {
                 let own = own.map(|c| format!("{:<28} connect to {}\r", c.name, c.station));
                 let own: String = own.collect();
                 self.say(link, &capitals(&list()));
+                if self.config.ports.iter().any(|p| p.login.is_some()) {
+                    self.say(link, &capitals(&login()));
+                }
                 if self.has_mailbox() {
                     self.say(link, &capitals(&mail()));
                 }
@@ -454,7 +471,7 @@ mod tests {
         let texts = commands().map(Command::detail);
         let texts = texts.chain(commands().filter_map(Command::sysop_detail));
         let texts = texts.chain([TRIAL]).map(str::to_string);
-        for text in texts.chain([list(), mail(), sysop_list()]) {
+        for text in texts.chain([list(), login(), mail(), sysop_list()]) {
             assert!(text.ends_with('\r') && !text.contains("\r\r"), "{text}");
             for line in text.split_terminator('\r') {
                 assert!(line.len() <= WIDTH, "{} characters: {line}", line.len());
@@ -469,7 +486,7 @@ mod tests {
     /// it follows a comma.
     #[test]
     fn the_list_has_every_command() {
-        let all = [list(), mail(), sysop_list()].concat();
+        let all = [list(), login(), mail(), sysop_list()].concat();
         let words = all.split('\r').flat_map(|line| {
             let syntax = line.split("  ").next().unwrap_or_default();
             let behind = syntax.split(", ").skip(1);
@@ -485,7 +502,7 @@ mod tests {
     /// The capitals of the list are what is enough: typed alone they mean the command.
     #[test]
     fn the_capitals_are_enough() {
-        let list = capitals(&[list(), mail(), sysop_list()].concat());
+        let list = capitals(&[list(), login(), mail(), sysop_list()].concat());
         assert!(list.contains("\rMHeard [port] [pattern]  ") && list.contains("\rSETSearch  "));
         for line in list.split('\r').filter(|l| l.contains("  ") && !l.starts_with(' ')) {
             let word = line.split(' ').next().unwrap();

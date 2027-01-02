@@ -6,6 +6,10 @@
 //! what is left ([`super::shared`]). Nothing proves a callsign here, less than on the air even:
 //! whoever sends under one gets its frames. Only a call with a connection keeps its address
 //! while that shows a sign of life ([`HELD`]).
+//!
+//! With [`AxudpUsersParams::login`] the stations log in at the node, which then has the device open
+//! the callsign at the address it is at ([`Device::set_login`]). The device knows the addresses, so it
+//! is the one that tells who is open ([`DeviceEvent::Login`]): a call that turns up elsewhere is not.
 
 use std::fs;
 use std::io;
@@ -39,6 +43,12 @@ const HELD: i64 = 60;
 /// longer than any T3.
 const LINK_IDLE: i64 = 600;
 
+/// s without a sign of life after which a station has to log in again: its address may be
+/// somebody else's by then.
+const LOGIN_KEPT: i64 = 3600;
+/// What stands behind a station that has logged in, in the table as text.
+const LOGGED_IN: &str = "login";
+
 /// The table is written so long after a change, and after this time anyway (its times).
 const SAVE_AFTER: i64 = 60;
 const SAVE_ANYWAY: i64 = 3600;
@@ -55,6 +65,8 @@ pub struct AxudpUsersParams {
     pub local_port: u16,
     /// Frames of a user for another one go there directly, too.
     pub direct: bool,
+    /// The stations have to log in at the node.
+    pub login: bool,
     /// Where the stations are kept between two runs; None: nowhere.
     pub file: Option<PathBuf>,
     /// Layer 2 parameters (see [`DEFAULT_AX25_PARAMS`]).
@@ -67,6 +79,7 @@ impl Default for AxudpUsersParams {
             name: String::new(),
             local_port: DEFAULT_PORT,
             direct: false,
+            login: false,
             file: None,
             ax25: DEFAULT_AX25_PARAMS.to_string(),
         }
@@ -96,7 +109,8 @@ impl AxudpUsersParams {
 
     /// The device has to be opened again for `new` (otherwise only the layer 2 parameters change).
     pub fn needs_restart(&self, new: &AxudpUsersParams) -> bool {
-        self.local_port != new.local_port || self.direct != new.direct
+        let own = |p: &AxudpUsersParams| (p.local_port, p.direct, p.login);
+        own(self) != own(new)
     }
 }
 
@@ -109,12 +123,16 @@ struct User {
     alive: i64,
     /// The last I or S frame, until its connection ends.
     numbered: Option<i64>,
+    /// It has logged in from this address.
+    login: bool,
 }
 
 impl User {
-    /// The call has a connection, and its address shows signs of life: it does not move.
+    /// The call has a connection or has logged in, and its address shows signs of life: it does
+    /// not move.
     fn is_held(&self, now: i64) -> bool {
-        now - self.alive < HELD && self.numbered.is_some_and(|n| now - n < LINK_IDLE)
+        let linked = self.numbered.is_some_and(|n| now - n < LINK_IDLE);
+        now - self.alive < HELD && (linked || self.login)
     }
 }
 
@@ -124,6 +142,11 @@ pub struct Users {
     list: Vec<User>,
     /// Entered, moved or forgotten since [`Self::take_change`].
     changed: bool,
+    /// Only those that have logged in are more than visitors of the node.
+    login: bool,
+    /// The calls told as logged in, and whether that may have changed.
+    told: Vec<Callsign>,
+    untold: bool,
 }
 
 /// The station that has sent the frame: the last digipeater that has repeated it, else its
@@ -166,11 +189,17 @@ impl Users {
         if !call.is_valid() || !f.src.is_valid() {
             return false;
         }
+        // (a station that repeats others does not speak for one that is logged in elsewhere)
+        if call != f.src
+            && self.list.iter().any(|u| u.login && u.call == f.src && u.address != from)
+        {
+            return false;
+        }
         let i = match self.list.iter().position(|u| u.call == call) {
             Some(i) if self.list[i].address == from => i,
             Some(i) if self.list[i].is_held(now) => return false,
             Some(i) => {
-                self.list.remove(i);
+                self.forget(i);
                 self.enter(call, from, now)
             }
             None => self.enter(call, from, now),
@@ -197,17 +226,58 @@ impl Users {
         if self.list.len() >= MAX_USERS {
             self.push_out(|_| true, now);
         }
-        self.list.push(User { call, address, alive: now, numbered: None });
+        // (another SSID of one that has logged in there)
+        let login = self.is_open(call, address);
+        self.list.push(User { call, address, alive: now, numbered: None, login });
         self.changed = true;
+        self.untold |= login;
         self.list.len() - 1
     }
 
+    fn forget(&mut self, i: usize) {
+        self.untold |= self.list.remove(i).login;
+    }
+
+    /// Whether the callsign has logged in at the address, with whatever SSID.
+    fn is_open(&self, call: Callsign, at: SocketAddrV4) -> bool {
+        self.list.iter().any(|u| u.login && u.address == at && u.call.call() == call.call())
+    }
+
+    /// The station `call` has logged in, and so its callsign at the address it is at; or the
+    /// callsign is logged in no more, wherever that was.
+    pub fn set_login(&mut self, call: Callsign, on: bool) {
+        let at = self.list.iter().find(|u| u.call == call).map(|u| u.address);
+        for u in self.list.iter_mut().filter(|u| u.call.call() == call.call()) {
+            if !on || Some(u.address) == at {
+                u.login = on;
+            }
+        }
+        // (one that is not there any more has been taken for logged in)
+        if on && at.is_none() && !self.told.contains(&call) {
+            self.told.push(call);
+        }
+        self.changed = true;
+        self.untold = true;
+    }
+
+    /// The calls that have logged in since the last call (true), or are logged in no more.
+    pub fn take_logins(&mut self) -> Vec<(Callsign, bool)> {
+        if !std::mem::take(&mut self.untold) {
+            return Vec::new();
+        }
+        let open: Vec<Callsign> = self.list.iter().filter(|u| u.login).map(|u| u.call).collect();
+        let told = std::mem::replace(&mut self.told, open.clone());
+        let gone = told.iter().filter(|c| !open.contains(c)).map(|c| (*c, false));
+        let new = open.iter().filter(|c| !told.contains(c)).map(|c| (*c, true));
+        gone.chain(new).collect()
+    }
+
     /// Forgets the station without a sign of life for longest `among` them, one with a
-    /// connection last.
+    /// connection last, and behind it those that have logged in.
     fn push_out(&mut self, among: impl Fn(&User) -> bool, now: i64) {
         let of = self.list.iter().enumerate().filter(|(_, u)| among(u));
-        if let Some((i, _)) = of.min_by_key(|(_, u)| (u.is_held(now), u.alive)) {
-            self.list.remove(i);
+        if let Some((i, _)) = of.min_by_key(|(_, u)| (u.login, u.is_held(now), u.alive)) {
+            self.forget(i);
         }
     }
 
@@ -223,11 +293,16 @@ impl Users {
         let before = self.list.len();
         self.list.retain(|u| now - u.alive < FORGOTTEN);
         self.changed |= self.list.len() != before;
+        for u in self.list.iter_mut().filter(|u| u.login && now - u.alive >= LOGIN_KEPT) {
+            u.login = false;
+            (self.changed, self.untold) = (true, true);
+        }
     }
 
     /// Where the frame goes, each address once: to the next station on its way; if that is not
     /// known with its SSID, to the same call with any other. A UI frame to nobody known is a
-    /// beacon and goes to all heard of late. Nowhere for other frames to unknown stations.
+    /// beacon and goes to all heard of late. Nowhere for other frames to unknown stations. Those
+    /// that are to log in first get no UI frames.
     pub fn send(&mut self, frame: &[u8], now: i64) -> Vec<SocketAddrV4> {
         let Some(f) = Frame::decode(frame) else { return Vec::new() };
         let to = goes_to(&f);
@@ -236,19 +311,28 @@ impl Users {
                 u.numbered = None;
             }
         }
-        let known = self.addresses_of(to);
-        if known.is_empty() && f.kind() == FrameKind::UI {
-            return each_once(self.list.iter().filter(|u| now - u.alive < BEACONS));
+        let mut known = self.addresses_of(to);
+        if f.kind() == FrameKind::UI {
+            if known.is_empty() {
+                let open = |u: &&User| !self.login || u.login;
+                let late = self.list.iter().filter(|u| now - u.alive < BEACONS);
+                return each_once(late.filter(open));
+            }
+            known.retain(|a| !self.login || self.is_open(to, *a));
         }
         known
     }
 
     /// Where a frame of a user at `from` goes directly: as [`Self::send`], but no beacons, and
-    /// never back.
+    /// never back. If the stations log in, only from one that has to another one.
     pub fn direct(&self, from: SocketAddrV4, frame: &[u8]) -> Vec<SocketAddrV4> {
         let Some(f) = Frame::decode(frame) else { return Vec::new() };
-        let mut to = self.addresses_of(goes_to(&f));
-        to.retain(|a| *a != from);
+        if self.login && !self.is_open(sent_by(&f), from) {
+            return Vec::new();
+        }
+        let next = goes_to(&f);
+        let mut to = self.addresses_of(next);
+        to.retain(|a| *a != from && (!self.login || self.is_open(next, *a)));
         to
     }
 
@@ -259,19 +343,21 @@ impl Users {
         each_once(self.list.iter().filter(|u| u.call.call() == call.call()))
     }
 
-    /// The table as text, a line for each station: callsign, address, and the time of its last
-    /// sign of life (s since 1970). `unix` is `now` on that clock.
+    /// The table as text, a line for each station: callsign, address, the time of its last
+    /// sign of life (s since 1970), and `LOGGED_IN` if it is. `unix` is `now` on that clock.
     pub fn to_text(&self, now: i64, unix: i64) -> String {
         let line = |u: &User| {
             let (call, ssid) = (u.call.call(), u.call.ssid());
-            format!("{call}-{ssid} {} {}\n", u.address, unix - (now - u.alive))
+            let login = if u.login { format!(" {LOGGED_IN}") } else { String::new() };
+            format!("{call}-{ssid} {} {}{login}\n", u.address, unix - (now - u.alive))
         };
         self.list.iter().map(line).collect()
     }
 
-    /// The table of [`Self::to_text`]; lines that make no sense are passed over.
-    pub fn from_text(text: &str, now: i64, unix: i64) -> Users {
-        let mut users = Users::default();
+    /// The table of [`Self::to_text`]; lines that make no sense are passed over. `login`: the
+    /// stations log in.
+    pub fn from_text(text: &str, now: i64, unix: i64, login: bool) -> Users {
+        let mut users = Users { login, ..Users::default() };
         for line in text.lines() {
             let mut fields = line.split_whitespace();
             let mut next = || fields.next().unwrap_or_default();
@@ -281,7 +367,9 @@ impl Users {
             let age = i64::max(unix.saturating_sub(time), 0);
             let known = users.list.iter().any(|u| u.call == call);
             if age < FORGOTTEN && !known && users.list.len() < MAX_USERS {
-                users.list.push(User { call, address, alive: now - age, numbered: None });
+                let login = login && age < LOGIN_KEPT && fields.next() == Some(LOGGED_IN);
+                users.list.push(User { call, address, alive: now - age, numbered: None, login });
+                users.untold |= login;
             }
         }
         users
@@ -341,6 +429,10 @@ impl AxudpUsersDevice {
 impl Device for AxudpUsersDevice {
     fn send(&self, frames: Vec<Vec<u8>>) -> bool {
         self.0.send(Command::Send(frames))
+    }
+
+    fn set_login(&self, call: ax25::Callsign, on: bool) {
+        self.0.send(Command::Login(call, on));
     }
 
     /// The frames handed over before still go out, and the stations are kept.
@@ -435,6 +527,7 @@ impl Running<'_> {
     fn service(&mut self) {
         let now = self.now();
         self.users.sweep(now);
+        self.tell_logins();
         self.unsaved |= self.users.take_change();
         if self.retry_at.is_some_and(|t| t <= Instant::now()) {
             self.join();
@@ -446,6 +539,13 @@ impl Running<'_> {
         if (self.unsaved && since >= SAVE_AFTER) || (!self.users.is_empty() && since >= SAVE_ANYWAY)
         {
             self.save();
+        }
+    }
+
+    /// Tells who has logged in, or is no more.
+    fn tell_logins(&mut self) {
+        for (call, on) in self.users.take_logins() {
+            self.events.send(DeviceEvent::Login { call, on });
         }
     }
 
@@ -476,7 +576,10 @@ impl Running<'_> {
         self.users.alive(from, now);
         let Ok(content) = decode(datagram) else { return };
         let v2::Content::Frame(frame, signal) = v2::split(content) else { return };
-        if !self.users.receive(from, frame, now) {
+        let taken = self.users.receive(from, frame, now);
+        // (before the frame: the call may have moved)
+        self.tell_logins();
+        if !taken {
             return;
         }
         if let Some(share) = self.share.as_ref().filter(|_| self.params.direct) {
@@ -521,17 +624,19 @@ fn run(params: &AxudpUsersParams, events: &EventSink, rx: Receiver<Command>, tx:
         share: Some(share),
         ready: false,
         retry_at: None,
-        users: Users::from_text(&kept, 0, unix_time()),
+        users: Users::from_text(&kept, 0, unix_time(), params.login),
         start: Instant::now(),
         told: (0, 0),
         unsaved: false,
         saved_at: 0,
     };
+    dev.tell_logins();
     dev.join();
     loop {
         match rx.recv_timeout(TICK) {
             Ok(Command::Send(frames)) => dev.send(&frames),
             Ok(Command::Datagram(from, datagram)) => dev.receive(from, &datagram),
+            Ok(Command::Login(call, on)) => dev.users.set_login(call, on),
             Ok(Command::Failed(error)) => dev.failed(carrier.failed(error)),
             Ok(Command::Free) if !dev.ready => dev.join(),
             Ok(Command::Close) | Err(RecvTimeoutError::Disconnected) => break,
@@ -694,6 +799,84 @@ mod tests {
         assert!(u.direct(at(A), &sabm("DL1ABC>DL1ABC-3")).is_empty(), "never back");
     }
 
+    fn logging_in() -> Users {
+        Users { login: true, ..Users::default() }
+    }
+
+    /// Who has logged in is open at the address it is at, with every SSID, and nowhere else.
+    #[test]
+    fn a_login_holds_for_the_address() {
+        let (alone, other) = (call("DL1ABC"), call("DL1ABC-7"));
+        let mut u = logging_in();
+        assert!(u.receive(at(A), &sabm("DL1ABC>DB0NOD"), 0));
+        assert_eq!(u.take_logins(), []);
+        u.set_login(alone, true);
+        assert_eq!(u.take_logins(), [(alone, true)]);
+        assert!(u.receive(at(A), &sabm("DL1ABC-7>DB0NOD"), 1));
+        assert_eq!(u.take_logins(), [(other, true)]);
+        // somebody else under its call, and under another SSID of it
+        assert!(!u.receive(at(B), &sabm("DL1ABC>DB0NOD"), 30), "held without a connection");
+        assert!(u.receive(at(B), &sabm("DL1ABC-9>DB0NOD"), 30));
+        assert_eq!(u.take_logins(), []);
+        // ... or as a digipeater for it
+        assert!(!u.receive(at(B), &sabm("DL1ABC>DB0NOD,DL2XYZ*"), 30));
+        // it has gone: the call moves, and is open no more
+        assert!(u.receive(at(B), &sabm("DL1ABC>DB0NOD"), 1 + HELD));
+        assert_eq!(u.take_logins(), [(alone, false)]);
+        // the owner is back where another SSID is still logged in
+        assert!(u.receive(at(A), &sabm("DL1ABC>DB0NOD"), 2 + HELD));
+        assert_eq!(u.take_logins(), [(alone, true)]);
+        // the password is another one now
+        u.set_login(alone, false);
+        let mut told = u.take_logins();
+        told.sort();
+        assert_eq!(told, [(alone, false), (other, false)]);
+        // one that is not there is not logged in
+        u.set_login(call("DL3AAA"), true);
+        assert_eq!(u.take_logins(), [(call("DL3AAA"), false)]);
+    }
+
+    #[test]
+    fn a_login_ends_and_is_kept() {
+        let mut u = logging_in();
+        assert!(u.receive(at(A), &sabm("DL1ABC>DB0NOD"), 0));
+        assert!(u.receive(at(B), &sabm("DL2XYZ>DB0NOD"), 0));
+        u.set_login(call("DL1ABC"), true);
+        u.take_logins();
+        let text = u.to_text(10, 1_000_000);
+        assert!(text.starts_with("DL1ABC-0 10.0.0.1:1000 999990 login\nDL2XYZ-0 "), "{text}");
+        let open = |unix, login| Users::from_text(&text, 0, unix, login).take_logins();
+        assert_eq!(open(1_000_100, true), [(call("DL1ABC"), true)]);
+        assert_eq!(open(1_000_100, false), [], "nobody has to log in");
+        assert_eq!(open(1_000_000 + LOGIN_KEPT, true), []);
+        u.alive(at(A), 100);
+        u.sweep(99 + LOGIN_KEPT);
+        assert_eq!(u.take_logins(), []);
+        u.sweep(100 + LOGIN_KEPT);
+        assert_eq!(u.take_logins(), [(call("DL1ABC"), false)]);
+        assert_eq!(u.len(), 2, "still known");
+    }
+
+    /// Without a login a station gets what is for its connection, and nothing else.
+    #[test]
+    fn what_goes_to_stations_not_logged_in() {
+        let mut u = logging_in();
+        for (from, path) in [(A, "DL1ABC>DB0NOD"), (B, "DL2XYZ>DB0NOD"), (C, "DL3AAA>DB0NOD")] {
+            assert!(u.receive(at(from), &sabm(path), 0));
+        }
+        assert_eq!(u.send(&rr("DB0NOD>DL1ABC"), 1), [at(A)]);
+        assert!(u.send(&ui("DB0NOD>QST"), 1).is_empty());
+        assert!(u.send(&ui("DL9ZZZ>DL1ABC"), 1).is_empty());
+        assert!(u.direct(at(A), &sabm("DL1ABC>DL2XYZ")).is_empty());
+        u.set_login(call("DL1ABC"), true);
+        assert_eq!(u.send(&ui("DB0NOD>QST"), 1), [at(A)]);
+        assert_eq!(u.send(&ui("DL9ZZZ>DL1ABC"), 1), [at(A)]);
+        assert!(u.direct(at(A), &sabm("DL1ABC>DL2XYZ")).is_empty());
+        assert!(u.direct(at(B), &sabm("DL2XYZ>DL1ABC")).is_empty());
+        u.set_login(call("DL2XYZ"), true);
+        assert_eq!(u.direct(at(A), &sabm("DL1ABC>DL2XYZ")), [at(B)]);
+    }
+
     #[test]
     fn what_is_dropped() {
         let mut u = Users::default();
@@ -738,15 +921,15 @@ mod tests {
         let text = u.to_text(150, 1_000_000);
         assert_eq!(text, "DL1ABC-7 10.0.0.1:1000 999960\nDL2XYZ-0 10.0.0.2:2000 999900\n");
         // an hour later
-        let mut later = Users::from_text(&text, 0, 1_003_600);
+        let mut later = Users::from_text(&text, 0, 1_003_600, false);
         assert_eq!(later.send(&sabm("DB0NOD>DL1ABC-7"), 0), [at(A)]);
         assert_eq!(later.list[1].alive, -3700);
         assert!(later.receive(at(C), &sabm("DL1ABC-7>DB0NOD"), 0), "its connection is gone");
         // long after, and before the clock is set
-        assert_eq!(Users::from_text(&text, 0, 1_000_000 + FORGOTTEN).len(), 0);
-        assert_eq!(Users::from_text(&text, 0, 0).list[0].alive, 0);
+        assert_eq!(Users::from_text(&text, 0, 1_000_000 + FORGOTTEN, false).len(), 0);
+        assert_eq!(Users::from_text(&text, 0, 0, false).list[0].alive, 0);
         let junk = "\nDL1ABC\nDL1ABC 1.2.3.4 5\n_ 1.2.3.4:5 6\nDL1ABC-1 1.2.3.4:5 6 more\n";
-        assert_eq!(Users::from_text(junk, 0, 6).len(), 1);
+        assert_eq!(Users::from_text(junk, 0, 6, false).len(), 1);
     }
 
     #[test]
@@ -760,6 +943,7 @@ mod tests {
         );
         assert!(!p.needs_restart(&named));
         assert!(p.needs_restart(&AxudpUsersParams { direct: true, ..p.clone() }));
+        assert!(p.needs_restart(&AxudpUsersParams { login: true, ..p.clone() }));
         assert!(p.needs_restart(&AxudpUsersParams { local_port: 1, ..p.clone() }));
     }
 }

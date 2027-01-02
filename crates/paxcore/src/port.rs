@@ -163,6 +163,10 @@ pub trait Port: Send {
     /// The channel access of the open transport from now on
     /// ([`config::DeviceKind::channel_access`]). Others ignore it.
     fn set_access(&mut self, _access: ChannelAccess) {}
+
+    /// The station has logged in, or its callsign may no longer be logged in (the user access
+    /// over AXUDP, which tells with [`PortSink::login`] who is). Others ignore it.
+    fn set_login(&mut self, _call: ax25::Callsign, _on: bool) {}
 }
 
 /// Where a port puts what it receives. Cloneable and usable from any thread.
@@ -204,6 +208,12 @@ impl PortSink {
     /// How the transceiver of the port stands, for whoever asks ([`crate::Command::RadioState`]).
     pub fn radio(&self, state: RadioState) -> bool {
         self.put(Input::Radio { port: self.port, generation: self.generation, state })
+    }
+
+    /// The station is logged in at the address it sends from, or is no more; before the first
+    /// frame this holds for.
+    pub fn login(&self, call: ax25::Callsign, on: bool) -> bool {
+        self.put(Input::Login { port: self.port, generation: self.generation, call, on })
     }
 
     /// How the last frame came in at the station that has passed it on, for the list of the

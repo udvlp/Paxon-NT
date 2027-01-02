@@ -57,6 +57,32 @@ Benutzer von beliebigen Adressen erreichen PaxNet über das Gerät [AXUDP-Userzu
 Rufzeichen sind an diesem Kanal nicht geprüft. Schalte ihn deshalb nicht für Links frei: Nachbarn erhalten ein eigenes Gerät
 [AXUDP](page:axudp).
 
+## Anmeldung am AXUDP-Userzugang {#login}
+
+::: since 4.0.4074
+In den Eigenschaften des Geräts [AXUDP-Userzugang](page:axudp-users) lässt sich auf der Seite **Anmeldung** festlegen, dass sich Stationen
+erst bei [PaxNet](page:paxnet-overview) anmelden. Vorher nimmt der Zugang von einer Station nur Connects zu PaxNet selbst an, und dort hat
+sie nur den Prompt: keine Connects weiter, kein Digipeating, kein Convers, keine Mailbox.
+
+1. Nimm den Port bei PaxNet in Betrieb, siehe [Eigenschaften](page:paxnet-ports#properties).
+2. Schalte **Stationen melden sich bei PaxNet mit LOGIN an** ein.
+3. Trag unter **Freigeschaltet** je Zeile ein Rufzeichen ohne SSID und dahinter sein Passwort ein, mindestens 20 Zeichen. Es gilt für alle SSIDs.
+4. Gib jedem Benutzer sein Passwort auf einem vertraulichen Weg, nicht über Funk und nicht über den Zugang.
+
+Der Benutzer verbindet sich mit PaxNet, gibt [`LOGIN`](page:paxnet-visitor#others) ein und beantwortet die Abfrage von fünf Positionen seines
+Passworts.
+
+- Die Anmeldung gilt für alle SSIDs des Rufzeichens an dieser Adresse, auch nach dem Disconnect und für weitere Connects. Sie endet mit
+  einer anderen Adresse, nach einer Stunde ohne Lebenszeichen und wenn du das Rufzeichen austrägst. Mit Keepalive bleibt sie erhalten.
+- Nach drei falschen Antworten ist das Rufzeichen 60 Minuten gesperrt.
+- Der Zugang sendet nicht angemeldeten Stationen nur, was für sie selbst bestimmt ist, keine Baken.
+- Auch der Sysop meldet sich hier zuerst mit `LOGIN` an, dann mit `SYSOP`.
+- Nachbarknoten können sich nicht anmelden. Sie brauchen ein Gerät [AXUDP](page:axudp) mit fester Adresse.
+
+AXUDP bleibt unverschlüsselt: Jede Anmeldung gibt fünf Zeichen des Passworts preis, und wer die Adresse eines angemeldeten Benutzers
+fälscht, kann in seinem Namen senden. Benutze lange, zufällige Passwörter und wechsle sie gelegentlich.
+:::
+
 ## DAMA {#dama}
 
 Als DAMA-Master fragt PaxNet die verbundenen Stationen reihum ab, sie senden nur auf Aufforderung. Das vermeidet Kollisionen auf Kanälen, auf

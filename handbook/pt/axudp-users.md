@@ -36,6 +36,10 @@ de um dos seus endereços vai para o seu dispositivo, tudo o resto para o acesso
 | **Porta UDP local** | porta de receção, que os utilizadores introduzem como porta de destino |
 | **Passar as tramas entre estas estações também diretamente** | as tramas para um indicativo conhecido vão também diretamente para a sua estação; sem esta definição, os utilizadores só ouvem o digipeater |
 
+::: since 4.0.4074
+As estações também podem iniciar aí sessão com indicativo e palavra-passe: [Início de sessão no acesso de utilizadores AXUDP](page:paxnet-ports#login).
+:::
+
 ## Atribuição dos indicativos {#calls}
 
 Para cada indicativo com o seu SSID, o Paxon memoriza o endereço e a porta da última trama. Conta a estação que a enviou: o último
@@ -66,6 +70,6 @@ Uma ligação a um utilizador fica sem resposta
 :   Dois acessos de utilizadores têm a mesma porta UDP local.
 
 ::: warning
-O AXUDP não tem autenticação. No acesso de utilizadores, qualquer pessoa pode enviar com qualquer indicativo e receber as suas tramas. Não
+O AXUDP não tem autenticação. Sem início de sessão, qualquer pessoa no acesso de utilizadores pode enviar com qualquer indicativo e receber as suas tramas. Não
 conceda aí direitos só pelo indicativo.
 :::

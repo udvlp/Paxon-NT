@@ -98,6 +98,7 @@ impl DeviceFactory for Devices {
             sound_channels: true,
             sound_emphasis: true,
             robust_packet: true,
+            user_login: true,
             cm108: devices::ptt::list_cm108(),
             extensions: self.extensions().map(|f| list_extensions(&f)).unwrap_or_default(),
         }
@@ -256,6 +257,7 @@ fn forward(sink: &PortSink, event: DeviceEvent) -> bool {
         DeviceEvent::Waterfall(w) => sink.waterfall(w),
         DeviceEvent::Radio(r) => sink.radio(r),
         DeviceEvent::Heard(h) => sink.heard(h),
+        DeviceEvent::Login { call, on } => sink.login(call, on),
         DeviceEvent::Status { status, detail } => match status {
             // the serial port has gone, or another device has the AXUDP or AXIP station; the
             // device tries again
@@ -346,6 +348,9 @@ impl Port for DevicePort {
                     DeviceEvent::Heard(h) => {
                         sink.heard(h);
                     }
+                    DeviceEvent::Login { call, on } => {
+                        sink.login(call, on);
+                    }
                 },
                 Err(RecvTimeoutError::Timeout) => break,
                 Err(RecvTimeoutError::Disconnected) => {
@@ -413,6 +418,12 @@ impl Port for DevicePort {
         }
         if let Some(d) = &self.device {
             d.set_access(access);
+        }
+    }
+
+    fn set_login(&mut self, call: ax25::Callsign, on: bool) {
+        if let Some(d) = &self.device {
+            d.set_login(call, on);
         }
     }
 
@@ -579,6 +590,104 @@ mod tests {
         assert_eq!(wait(2, S::Error), taken);
         core.send(Command::RemovePort { port: PortId(0) });
         wait(2, S::Ready);
+    }
+
+    /// A user logs in at PaxNet over the user access, and is still logged in on the next
+    /// connection, after the core has been started anew too.
+    #[test]
+    fn a_user_logs_in_over_the_user_access() {
+        use paxcore::{Command, CoreHandle, DeviceStatus as S, Event, NoExtensions, Settings};
+        const PASSWORD: &str = "abcdefghijklmnopqrstuvwxyz0123456789";
+        let folder = tempfile::tempdir().unwrap();
+        let sockets = [(); 2].map(|()| std::net::UdpSocket::bind("127.0.0.1:0").unwrap());
+        let [access, own] = sockets.each_ref().map(|s| u32::from(s.local_addr().unwrap().port()));
+        drop(sockets);
+        let start = |name: &str, devices: Vec<DeviceKind>| {
+            let factory = Arc::new(Devices::new(Some(folder.path().join(name)), None));
+            let ext = Arc::new(NoExtensions);
+            let core = CoreHandle::spawn(Settings::default(), ext, factory, None, None);
+            for (no, device) in (0..).zip(devices) {
+                core.send(Command::AddPort { port: PortId(no), device, saved: Vec::new() });
+                loop {
+                    match core.events().recv_timeout(Duration::from_secs(20)).expect("status") {
+                        Event::PortStatus { status: S::Ready, .. } => break,
+                        Event::PortStatus { status: S::Error, detail, .. } => panic!("{detail}"),
+                        _ => {}
+                    }
+                }
+            }
+            core
+        };
+        let of_node = || {
+            let users = config::AxudpUsersSettings {
+                local_port: access,
+                login: true,
+                users: vec![format!("DL1ABC {PASSWORD}")],
+                ..Default::default()
+            };
+            let node = config::NodeSettings { call: "DB0NOD".into(), ..Default::default() };
+            start("node.toml", vec![DeviceKind::AxudpUsers(users), DeviceKind::Node(node)])
+        };
+        let node = of_node();
+        let user = start(
+            "user.toml",
+            vec![DeviceKind::Axudp(config::AxudpSettings {
+                host: "127.0.0.1".into(),
+                remote_port: access,
+                local_port: own,
+                ..Default::default()
+            })],
+        );
+        // what the user gets until `wanted` is in it
+        let until = |wanted: &str| {
+            let mut got = String::new();
+            while !got.contains(wanted) {
+                match user.events().recv_timeout(Duration::from_secs(20)) {
+                    Ok(Event::Output { text, .. }) => got += &text,
+                    Ok(_) => {}
+                    Err(_) => panic!("no {wanted:?} in {got:?}"),
+                }
+            }
+            got
+        };
+        let channel = paxcore::ChannelNo::new(1).unwrap();
+        let typed = |text: &str| {
+            let text = format!("{text}\n");
+            let channel = paxcore::Console::Channel(channel);
+            user.send(Command::SendText { channel, text });
+        };
+        let connect = || {
+            user.send(Command::Connect {
+                request: paxcore::RequestId(1),
+                channel: Some(channel),
+                port: PortId(0),
+                radio: None,
+                my_call: "DL1ABC".into(),
+                path: "DB0NOD".into(),
+            });
+        };
+        connect();
+        until("*** LOGIN opens the way");
+        typed("convers");
+        until("*** LOGIN first");
+        typed("login");
+        let asked = until("DB0NOD> ") + &until("\n");
+        let places = asked.rsplit("DB0NOD> ").next().unwrap();
+        let char = |p: &str| PASSWORD.as_bytes()[p.parse::<usize>().unwrap() - 1] as char;
+        typed(&places.split_whitespace().map(char).collect::<String>());
+        until("*** ok");
+        typed("login");
+        until("*** ok");
+        typed("q");
+        until("73 de DB0NOD");
+
+        drop(node);
+        let _node = of_node();
+        std::thread::sleep(Duration::from_secs(1));
+        connect();
+        until("DB0NOD");
+        typed("login");
+        until("*** ok");
     }
 
     /// A station that nobody has entered connects through the user access, from any UDP port, and

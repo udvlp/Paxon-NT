@@ -172,4 +172,14 @@ della [BBS](page:paxnet-mailbox#others); il nodo li ricorda per ogni nominativo.
 `TALK` arriva come `*** talk from DL2ABC: Ciao`. Il nodo si congeda con `73 de DB0XYZ`.
 :::
 
+::: since 4.0.4074
+| Comando | Effetto |
+|---|---|
+| `LOGIN` | accesso con password su una porta che lo richiede, per esempio all’[accesso utenti AXUDP](page:paxnet-ports#login) |
+
+Fino ad allora il nodo vi risponde `*** LOGIN first` a `CONNECT`, `CONVERS`, `MAILBOX`, `TALK`, `FIND`, `WIDTH`, `CHARSET`, `SYSOP` e ai comandi
+propri del gestore. La password te la dà il sysop. La richiesta è quella di [`SYSOP`](page:paxnet-sysop#login); Paxon risponde da solo se per
+il nodo è inserita una password di tipo **Utente** con il metodo `BayCom`, vedi [Password](page:passwords).
+:::
+
 Senza traffico il nodo disconnette dopo il tempo impostato, mai per impostazione predefinita, con `*** timeout`.

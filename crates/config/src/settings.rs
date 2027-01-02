@@ -944,8 +944,11 @@ impl DeviceKind {
     }
 
     /// Whether another Paxon can borrow the port: it hands over raw frames, and is none that is
-    /// borrowed itself.
+    /// borrowed itself. Not one whose users log in: that is done here.
     pub fn can_be_lent(&self) -> bool {
+        if matches!(self, DeviceKind::AxudpUsers(a) if a.login) {
+            return false;
+        }
         !matches!(
             self,
             DeviceKind::Paxon(_)
@@ -1121,6 +1124,8 @@ impl DeviceKind {
                 if !(1..=65535).contains(&a.local_port) {
                     a.local_port = AXUDP_DEFAULT_PORT;
                 }
+                a.users.retain(|l| !l.trim().is_empty());
+                a.users.truncate(AXUDP_MAX_USERS);
             }
             DeviceKind::Paxon(p) => {
                 p.access = p.access.trim().to_string();
@@ -2079,6 +2084,9 @@ impl Default for AxudpSettings {
     }
 }
 
+/// Who may log in at the user access, at most.
+const AXUDP_MAX_USERS: usize = 1000;
+
 /// AX.25 over UDP for users: stations from any address, whose callsigns the device remembers
 /// with the address they came from. Told from the others by its UDP port, on which AXUDP devices
 /// may be too: they have their stations first.
@@ -2093,6 +2101,14 @@ pub struct AxudpUsersSettings {
     /// Frames of a user for another one go there directly too, default false: users hear only
     /// this station
     pub direct: bool,
+    /// The users log in at the prompt of PaxNet (LOGIN), default false. Until then they get
+    /// nowhere else, and nothing is repeated for them
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub login: bool,
+    /// Who may log in, a line each: callsign and password ("DL1ABC password"), for every SSID.
+    /// A password has [`NODE_MIN_PASSWORD`] characters at least
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub users: Vec<String>,
     /// Layer 2 parameters, one per line (see [`DEFAULT_AX25_PARAMETERS`])
     pub parameters: String,
 }
@@ -2103,8 +2119,34 @@ impl Default for AxudpUsersSettings {
             name: String::new(),
             local_port: AXUDP_DEFAULT_PORT,
             direct: false,
+            login: false,
+            users: Vec::new(),
             parameters: DEFAULT_AX25_PARAMETERS.into(),
         }
+    }
+}
+
+impl AxudpUsersSettings {
+    /// Callsign (in capitals, without an SSID) and password of a line of [`Self::users`]; None:
+    /// it is none, or the password is too short.
+    pub fn user(line: &str) -> Option<(String, &str)> {
+        let (call, password) = line.trim().split_once(char::is_whitespace)?;
+        let password = password.trim();
+        let call = paxtypes::Callsign::parse(call).filter(|_| !call.contains('-'))?;
+        let long = password.chars().count() >= NODE_MIN_PASSWORD;
+        long.then(|| (call.base().to_string(), password))
+    }
+
+    /// The lines of [`Self::users`] that let nobody in, by their number from 1, with what stands
+    /// first in them: the rest may be a password.
+    pub fn bad_lines(&self) -> impl Iterator<Item = (usize, &str)> {
+        let bad = self.users.iter().zip(1..).filter(|(l, _)| AxudpUsersSettings::user(l).is_none());
+        bad.map(|(l, i)| (i, l.split_whitespace().next().unwrap_or_default()))
+    }
+
+    /// Those who can log in; of two lines for a callsign the first counts.
+    pub fn registered(&self) -> impl Iterator<Item = (String, &str)> {
+        self.users.iter().filter_map(|l| AxudpUsersSettings::user(l))
     }
 }
 

@@ -34,6 +34,7 @@ mod find;
 mod flexnet;
 mod heard;
 mod help;
+mod login;
 mod mail;
 mod monitor;
 mod neighbours;
@@ -67,6 +68,7 @@ pub use config::{
 use flexnet::FlexNet;
 pub use flexnet::LinkOption;
 use heard::HeardList;
+pub use login::User;
 use neighbours::Trunk;
 use netrom::NetRom;
 pub use remote::{Access, Change, Item, Mode, Text};
@@ -122,6 +124,8 @@ pub enum Input {
     /// [`EventKind::NodeIncoming`](ax25::EventKind::NodeIncoming) has it. Answer with
     /// [`Action::Accept`] or [`Action::Refuse`].
     Incoming { link: LinkId, port: Port, my: Callsign, peer: Callsign, via: Vec<Digi> },
+    /// The stations logged in on a port where they log in ([`PortConfig::login`]), all of them.
+    Logins { port: Port, calls: BTreeSet<Callsign> },
     /// A link of [`Action::Connect`] is up.
     Up { link: LinkId },
     /// The link has ended, or could not be set up: its number means nothing any more.
@@ -176,6 +180,11 @@ pub enum Action {
     Compression { port: Port, calls: Vec<Callsign> },
     /// A station has answered the question for the password of the sysop: for the log.
     Login { port: Port, peer: Callsign, right: bool },
+    /// A station has answered the question of LOGIN: for the log.
+    UserLogin { port: Port, peer: Callsign, right: bool },
+    /// The station is logged in on the port from now on at the address it is at, or its
+    /// callsign is no more: for the device, which tells how it goes on ([`Input::Logins`]).
+    SetLogin { port: Port, call: Callsign, on: bool },
     /// The sysop `peer` at the prompt wants the settings changed, over a link that is there
     /// since `since` (ms). [`Input::Answer`] is to follow.
     Change { link: LinkId, port: Port, peer: Callsign, since: u64, change: Change },
@@ -355,6 +364,15 @@ pub struct Node {
     challenge: Option<sysop::Places>,
     /// Stations that have given a wrong password.
     wrong: BTreeMap<(Port, String), sysop::Wrong>,
+    /// The stations logged in where that is asked for.
+    #[serde(skip)]
+    logins: BTreeSet<(Port, Callsign)>,
+    /// The places asked for in the password of a callsign, until they are answered rightly, and
+    /// those that have given a wrong one.
+    #[serde(skip)]
+    login_asked: BTreeMap<String, sysop::Places>,
+    #[serde(default)]
+    login_wrong: BTreeMap<String, sysop::Wrong>,
     /// Stations behind the node's own calls ([`Config::station`]) that have not answered, by
     /// the call of the settings: until when they are not tried.
     away: BTreeMap<Callsign, u64>,
@@ -391,8 +409,9 @@ impl Node {
         if config.sysop_password != self.config.sysop_password {
             self.challenge = None;
         }
-        self.config = config;
+        let before = std::mem::replace(&mut self.config, config);
         self.changed = true;
+        self.check_logins(&before);
         let Node { config, heard, away, .. } = self;
         away.retain(|c, _| config.station(*c).is_some());
         heard.retain(|p| config.port(p).is_some());
@@ -427,6 +446,7 @@ impl Node {
             Input::Incoming { link, port, my, peer, via } => {
                 self.incoming(now, link, port, my, peer, &via)
             }
+            Input::Logins { port, calls } => self.set_logins(port, &calls),
             Input::Up { link } => self.link_up(now, link),
             Input::Down { link, reason } => self.link_down(now, link, reason),
             Input::Reset { link } => self.link_reset(now, link),
@@ -554,6 +574,17 @@ impl Node {
         if looped {
             return self.refuse(link);
         }
+        // before its login a station has the prompt alone
+        let entry = way.last().copied().unwrap_or(peer);
+        if self.is_locked(port, entry) {
+            let prompt =
+                ours(&my) && !self.config.is_mailbox(my) && self.config.station(my).is_none();
+            if !prompt || !way.is_empty() || !rest.is_empty() || !self.admits(port, peer, &way) {
+                return self.refuse(link);
+            }
+            self.links.insert(link, self.link(now, port, peer, Role::Near));
+            return self.take_visitor(now, link, my);
+        }
         let mut l = self.link(now, port, peer, Role::Near);
         l.hop = way.last().copied().unwrap_or(peer);
         l.way = way;
@@ -587,7 +618,8 @@ impl Node {
         let fits = |r: &route::Route| r.via.len() + 2 <= ax25::MAX_DIGIS;
         let Some(to) = self.route(my, &rest).filter(fits) else { return self.refuse(link) };
         // back to the station it comes from, or to one that is known not to be there
-        if to.port == port && to.hop(my) == l.hop || self.is_absent(my, &to) {
+        let out = self.is_absent(my, &to) || self.is_locked(to.port, to.hop(my));
+        if to.port == port && to.hop(my) == l.hop || out {
             return self.refuse(link);
         }
         self.links.insert(link, l);
@@ -722,7 +754,8 @@ impl Node {
         let r = self.route(far.peer, &far.rest)?;
         let (over, _) = self.chosen(far.peer, &r)?;
         let back = r.port == near.port && r.hop(far.peer) == near.hop;
-        let fits = r.via.len() + 2 <= ax25::MAX_DIGIS && !back && !self.is_absent(far.peer, &r);
+        let absent = self.is_absent(far.peer, &r) || self.is_locked(r.port, r.hop(far.peer));
+        let fits = r.via.len() + 2 <= ax25::MAX_DIGIS && !back && !absent;
         (fits && far.over.is_some_and(|n| n != over)).then_some(r)
     }
 
@@ -779,6 +812,10 @@ impl Node {
     }
 
     fn link_up(&mut self, now: Clock, link: LinkId) {
+        // (a neighbour behind a port with a login)
+        if self.is_beyond_prompt(link) {
+            return self.end(link, false);
+        }
         let Some(l) = self.links.get_mut(&link) else { return };
         if matches!(l.role, Role::Test(_)) {
             return self.tested(now, link, true);
@@ -930,6 +967,10 @@ impl Node {
     }
 
     fn data(&mut self, now: Clock, link: LinkId, pid: u8, data: Vec<u8>) {
+        if self.is_beyond_prompt(link) {
+            return self.end(link, false);
+        }
+        let locked = self.is_locked_link(link);
         let Some(l) = self.links.get_mut(&link).filter(|l| !l.ended) else { return };
         if let Role::Trunk(n) = l.role {
             return self.trunk_data(now, n, pid, &data);
@@ -950,6 +991,9 @@ impl Node {
         let partner = l.partner;
         let nodes = [neighbours::PID_NETROM, neighbours::PID_FLEXNET];
         if nodes.contains(&pid) && partner.is_none() && l.session().is_some() {
+            if locked {
+                return;
+            }
             return self.visitor_is_node(now, link, pid, &data);
         }
         match partner {

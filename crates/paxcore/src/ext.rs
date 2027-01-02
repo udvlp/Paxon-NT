@@ -110,6 +110,10 @@ pub trait Extensions: Send + Sync {
     /// A station has answered the node's question for the password of the sysop (for the log).
     fn sysop_login(&self, _port: &str, _call: &str, _right: bool) {}
 
+    /// A station has answered the node's question for its own password, on a port where stations
+    /// log in (for the log).
+    fn user_login(&self, _port: &str, _call: &str, _right: bool) {}
+
     /// The sysop `call` has changed the settings of the node at its prompt (for the log).
     fn sysop_change(&self, _call: &str, _what: &str) {}
 

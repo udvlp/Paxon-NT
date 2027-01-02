@@ -5,6 +5,7 @@ use ax25::Callsign;
 
 use crate::commands::Command;
 use crate::flexnet::LinkOption;
+use crate::login::User;
 use crate::{Beacon, Neighbour, Port};
 
 /// The settings of the node. Texts are bytes as they go on the air, lines ending with CR.
@@ -184,6 +185,9 @@ pub struct PortConfig {
     /// with text only. It has no neighbours but Locals, the node sends no frames there itself,
     /// and nobody comes over it to another station but over the prompt.
     pub access: bool,
+    /// Who may log in there; before that a station has the prompt alone (`crate::login`).
+    /// None: nobody has to.
+    pub login: Option<Vec<User>>,
 }
 
 /// The protocol with a neighbour.

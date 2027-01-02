@@ -44,6 +44,7 @@ pub const HELP: &[(&str, &str, &str)] = &[
     (f::axudp_device::id::FORM, "", "axudp#settings"),
     (f::axudp_device::id::FORM, AX25_PAGE, "ax25#page"),
     (f::axudp_users_device::id::FORM, "", "axudp-users#settings"),
+    (f::axudp_users_device::id::FORM, f::axudp_users_device::id::LOGIN_PAGE, "paxnet-ports#login"),
     (f::axudp_users_device::id::FORM, AX25_PAGE, "ax25#page"),
     (f::flexnet_device::id::FORM, "", "flexnet#settings"),
     (f::hostmode_device::id::FORM, "", "hostmode#setup"),

@@ -56,6 +56,32 @@ Os utilizadores de qualquer endereço chegam ao PaxNet pelo dispositivo [AXUDP a
 introduzidos. Os indicativos não são verificados neste canal. Por isso, não o use para links: os vizinhos têm um dispositivo
 [AXUDP](page:axudp) próprio.
 
+## Início de sessão no acesso de utilizadores AXUDP {#login}
+
+::: since 4.0.4074
+Nas propriedades do dispositivo [AXUDP acesso de utilizadores](page:axudp-users), página **Início de sessão**, pode exigir que as estações
+iniciem sessão primeiro no [PaxNet](page:paxnet-overview). Até lá, o acesso só aceita de uma estação ligações ao próprio PaxNet, e aí ela só
+tem o prompt: sem ligações para além dele, sem digipeating, sem convers, sem BBS.
+
+1. Ponha a porta em serviço no PaxNet, ver [Propriedades](page:paxnet-ports#properties).
+2. Ative **As estações iniciam sessão no PaxNet com LOGIN**.
+3. Em **Admitidos**, introduza em cada linha um indicativo sem SSID e, a seguir, a sua palavra-passe, com pelo menos 20 caracteres. Vale para
+   todos os SSID.
+4. Dê a cada utilizador a sua palavra-passe por uma via confidencial, não por rádio nem pelo acesso.
+
+O utilizador liga-se ao PaxNet, introduz [`LOGIN`](page:paxnet-visitor#others) e responde ao pedido de cinco posições da sua palavra-passe.
+
+- A sessão vale para todos os SSID do indicativo nesse endereço, também depois de desligar e para outras ligações. Termina com outro
+  endereço, após uma hora sem sinal de vida e quando retirar o indicativo. Um keepalive mantém-na.
+- Após três respostas erradas, o indicativo fica bloqueado durante 60 minutos.
+- Às estações sem sessão iniciada, o acesso só envia o que lhes é destinado, nenhum beacon.
+- Também o sysop inicia sessão aqui primeiro com `LOGIN` e depois com `SYSOP`.
+- Os nodes vizinhos não podem iniciar sessão. Precisam de um dispositivo [AXUDP](page:axudp) com endereço fixo.
+
+O AXUDP continua sem cifra: cada início de sessão revela cinco caracteres da palavra-passe, e quem falsificar o endereço de um utilizador com
+sessão iniciada pode enviar em nome dele. Use palavras-passe longas e aleatórias e mude-as de vez em quando.
+:::
+
 ## DAMA {#dama}
 
 Como mestre DAMA, o PaxNet interroga à vez as estações ligadas, que só emitem quando solicitadas. Isto evita colisões em canais onde os

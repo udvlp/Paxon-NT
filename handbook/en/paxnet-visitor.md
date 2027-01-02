@@ -171,4 +171,14 @@ Without a value both show what holds, `SET` shows both. They hold in the [conver
 `TALK` arrives as `*** talk from DL2ABC: Hello`. The node takes its leave with `73 de DB0XYZ`.
 :::
 
+::: since 4.0.4074
+| Command | Effect |
+|---|---|
+| `LOGIN` | login with a password on a port that asks for it, for example the [AXUDP user access](page:paxnet-ports#login) |
+
+Until then the node answers `CONNECT`, `CONVERS`, `MAILBOX`, `TALK`, `FIND`, `WIDTH`, `CHARSET`, `SYSOP` and the operator’s own commands there
+with `*** LOGIN first`. You get the password from the sysop. The challenge is that of [`SYSOP`](page:paxnet-sysop#login); Paxon answers it by
+itself if a password of the type **User** with the method `BayCom` is entered for the node, see [Passwords](page:passwords).
+:::
+
 Without traffic the node disconnects after the time set, never by default, with `*** timeout`.

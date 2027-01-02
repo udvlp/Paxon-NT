@@ -1,7 +1,7 @@
 //! The properties of the user access over AXUDP, in the words of an AXUDP device.
 
 use super::axudp_device::AX25_TEXTS;
-use super::dsl::{cancel, check, edit, label, ok, tab_page, tabs, window};
+use super::dsl::{cancel, check, ctl, edit, label, ok, tab_page, tabs, window};
 use super::shared::AX25_EXTRA_HEIGHT;
 use i18n::Language;
 use i18n::form::axudp_device as common;
@@ -19,6 +19,11 @@ pub mod id {
     pub const LOCAL_PORT: &str = "local_port";
     pub const DIRECT: &str = "direct";
     pub const HINT: &str = "hint";
+    pub const LOGIN_PAGE: &str = "login_page";
+    pub const LOGIN: &str = "login";
+    pub const USERS_LABEL: &str = "users_label";
+    pub const USERS: &str = "users";
+    pub const LOGIN_HINT: &str = "login_hint";
     pub const OK: &str = "ok";
     pub const CANCEL: &str = "cancel";
     pub use crate::forms::ax25_page::*;
@@ -28,6 +33,14 @@ pub mod id {
 /// The form with the texts of `lang`, laid out.
 pub fn build(lang: Language, fonts: &Fonts) -> Control {
     let tr = |id: i18n::Id| id.text_in(lang).to_string();
+    // (an entry per line)
+    let list = Edit {
+        multiline: true,
+        scroll_bars: ScrollBars::Both,
+        word_wrap: false,
+        auto_select: false,
+        ..Default::default()
+    };
     window(
         id::FORM,
         403,
@@ -62,6 +75,15 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 edit(id::NAME).at(12, 114, 355, 21).tab(1),
                 check(id::DIRECT, tr(t::DIRECT)).at(12, 146, 355, 17).tab(2),
                 label(id::HINT, tr(t::HINT)).transparent().wrap().at(12, 175, 355, 128),
+            ]),
+            tab_page(id::LOGIN_PAGE, tr(t::LOGIN_PAGE)).children([
+                check(id::LOGIN, tr(t::LOGIN)).at(12, 12, 355, 17).tab(0),
+                label(id::USERS_LABEL, tr(t::USERS_LABEL))
+                    .transparent()
+                    .focus(id::USERS)
+                    .at(12, 44, 355, 13),
+                ctl(id::USERS, Kind::Edit(list)).at(12, 63, 355, 160).tab(1),
+                label(id::LOGIN_HINT, tr(t::LOGIN_HINT)).transparent().wrap().at(12, 235, 355, 112),
             ]),
             super::shared::ax25_page(lang, &AX25_TEXTS),
         ]),

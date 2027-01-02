@@ -36,6 +36,10 @@ van hun adressen komt, gaat naar hun apparaat, al het andere naar de gebruikerst
 | **Lokale UDP-poort** | ontvangstpoort, die de gebruikers als doelpoort invoeren |
 | **Frames tussen deze stations ook rechtstreeks doorgeven** | frames voor een bekende roepnaam gaan ook zonder omweg naar het station daarvan; zonder deze instelling horen de gebruikers alleen de digipeater |
 
+::: since 4.0.4074
+Stations kunnen zich daar ook met roepnaam en wachtwoord aanmelden: [Aanmelding bij de AXUDP-gebruikerstoegang](page:paxnet-ports#login).
+:::
+
 ## Toewijzing van de roepnamen {#calls}
 
 Bij elke roepnaam met SSID onthoudt Paxon adres en poort van het laatste frame. Het gaat om het station dat het heeft gezonden: de laatste
@@ -66,6 +70,6 @@ Een connect naar een gebruiker blijft zonder antwoord
 :   Twee gebruikerstoegangen hebben dezelfde lokale UDP-poort.
 
 ::: warning
-AXUDP kent geen authenticatie. Bij de gebruikerstoegang kan iedereen onder elke roepnaam zenden en de frames daarvan ontvangen. Geef daar
+AXUDP kent geen authenticatie. Zonder aanmelding kan bij de gebruikerstoegang iedereen onder elke roepnaam zenden en de frames daarvan ontvangen. Geef daar
 geen rechten op grond van de roepnaam alleen.
 :::

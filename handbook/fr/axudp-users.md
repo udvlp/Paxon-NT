@@ -37,6 +37,10 @@ ce qui vient d’une de leurs adresses va à leur périphérique, tout le reste 
 | **Port UDP local** | port de réception, que les utilisateurs saisissent comme port de destination |
 | **Transmettre aussi directement les trames entre ces stations** | les trames pour un indicatif connu vont en plus tout droit à sa station ; sans ce réglage, les utilisateurs n’entendent que le digipeater |
 
+::: since 4.0.4074
+Les stations peuvent aussi s’y identifier par indicatif et mot de passe : [Identification à l’accès utilisateurs AXUDP](page:paxnet-ports#login).
+:::
+
 ## Attribution des indicatifs {#calls}
 
 Pour chaque indicatif avec son SSID, Paxon retient l’adresse et le port de la dernière trame. C’est la station qui l’a émise qui compte : le
@@ -67,6 +71,6 @@ Une connexion vers un utilisateur reste sans réponse
 :   Deux accès utilisateurs ont le même port UDP local.
 
 ::: warning
-AXUDP ne connaît pas d’authentification. À l’accès utilisateurs, chacun peut émettre sous n’importe quel indicatif et recevoir ses trames.
+AXUDP ne connaît pas d’authentification. Sans identification, chacun à l’accès utilisateurs peut émettre sous n’importe quel indicatif et recevoir ses trames.
 N’y accordez pas de droits d’après le seul indicatif.
 :::

@@ -55,6 +55,31 @@ The function has not been tried with a TNC or `PC/FlexNet` yet.
 Users from any address reach PaxNet through the device [AXUDP user access](page:axudp-users) without being entered there. Callsigns are not
 verified on this channel. So do not use it for links: neighbours get a device [AXUDP](page:axudp) of their own.
 
+## Login at the AXUDP user access {#login}
+
+::: since 4.0.4074
+In the properties of the device [AXUDP user access](page:axudp-users), on the page **Login**, you can have stations log in at
+[PaxNet](page:paxnet-overview) first. Until then the access takes only connects to PaxNet itself from a station, and there it has the prompt
+alone: no connects onwards, no digipeating, no convers, no mailbox.
+
+1. Have PaxNet work on the port, see [Properties](page:paxnet-ports#properties).
+2. Switch on **Stations log in at PaxNet with LOGIN**.
+3. Under **Registered** enter on each line a callsign without SSID and then its password, at least 20 characters. It holds for every SSID.
+4. Give each user their password in a confidential way, not over the air and not over the access.
+
+The user connects to PaxNet, enters [`LOGIN`](page:paxnet-visitor#others) and answers the challenge for five positions of the password.
+
+- The login holds for every SSID of the callsign at this address, after the disconnect and for further connects too. It ends with another
+  address, after an hour without a sign of life and when you remove the callsign. A keepalive keeps it.
+- After three wrong answers the callsign is locked for 60 minutes.
+- To stations not logged in the access sends only what is meant for them, no beacons.
+- The sysop too logs in here with `LOGIN` first, then with `SYSOP`.
+- Neighbour nodes cannot log in. They need a device [AXUDP](page:axudp) with a fixed address.
+
+AXUDP stays unencrypted: each login reveals five characters of the password, and whoever forges the address of a user logged in can send in
+their name. Use long random passwords and change them now and then.
+:::
+
 ## DAMA {#dama}
 
 As DAMA master PaxNet polls the connected stations in turn; they transmit only when asked. This avoids collisions on channels where the

@@ -394,12 +394,15 @@ The section `[experiments]` switches on what is still on trial and may change or
 
 The user access: stations from any address, without entering them. PaxNet remembers for each callsign
 where it last sent from, over a restart too. Devices `axudp` on the same UDP port keep their stations;
-there is one user access per UDP port. Callsigns are not verified there.
+there is one user access per UDP port. Callsigns are not verified there unless `login` is on: then a
+station gets to the prompt only until it has logged in with `LOGIN`.
 
 | Key | Meaning |
 |---|---|
 | `local_port` | own UDP port, to which the users send; default 10093 |
 | `direct` | `true`: frames for the callsign of another user also go to them directly; default `false`: the users hear only PaxNet |
+| `login` | `true`: users log in with `LOGIN` at the prompt; before that no connects onwards, no digipeating, no convers, no mailbox; default `false` |
+| `users` | those who can log in, one entry each: callsign without SSID and a password of at least 20 characters, e.g. `["DL1ABC k7m2x9…"]` |
 | `name` | short name, part of the port's name; without it that is `AXUDP10093 users` |
 | `parameters` | layer 2 parameters |
 

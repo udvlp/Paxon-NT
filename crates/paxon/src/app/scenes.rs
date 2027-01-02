@@ -1300,6 +1300,7 @@ fn hardware(r: &mut Rig) {
             sound_channels: true,
             sound_emphasis: true,
             robust_packet: true,
+            user_login: true,
             ..Default::default()
         },
     });

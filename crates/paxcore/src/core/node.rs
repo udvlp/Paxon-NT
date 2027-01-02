@@ -280,7 +280,7 @@ impl Core {
         let info = self.port_index(no).and_then(|i| self.ports[i].info.clone());
         if works {
             let bad = node_lines(&h.settings).find(|l| l.ports.is_none());
-            let bad = bad.map(|l| l.line.to_string());
+            let bad = bad.map(|l| l.line.to_string()).or_else(|| self.bad_user_line());
             let text = bad.map(|l| self.ext.say(&Say::NodeBadLine(l))).unwrap_or_default();
             self.port_status(no, DeviceStatus::Ready, text, info);
         } else {
@@ -346,6 +346,7 @@ impl Core {
                 find: info.is_in(&s.find_ports),
                 netrom: info.is_in(&s.netrom_ports),
                 access: false,
+                login: self.login_users(*no),
             }
         };
         let on = all.iter().filter(|(_, info)| !info.is_in(&s.ports_off));
@@ -410,6 +411,7 @@ impl Core {
         if let Some(h) = &mut self.node {
             h.node.set_config(config);
         }
+        self.tell_all_logins();
         self.node_calls();
         if turned {
             self.node_status();
@@ -858,6 +860,11 @@ impl Core {
                 };
                 self.ext.sysop_login(&port, &peer.to_string(), right);
             }
+            Action::UserLogin { port, peer, right } => {
+                let port = self.node_number(port).to_string();
+                self.ext.user_login(&port, &peer.to_string(), right);
+            }
+            Action::SetLogin { port, call, on } => self.set_login(place_of(port).0, call, on),
             Action::Change { link, port, peer, since, change } => {
                 let own = port == node::Port::PROGRAM;
                 let since = since.saturating_sub(self.node.as_ref().map_or(0, |h| h.offset));
@@ -2141,12 +2148,69 @@ mod tests {
 
     /// The caller, at the prompt of `call`, logs in as the sysop.
     fn answer_login(line: &Line, call: &str) {
-        let q = typed(line, &line.caller, "sysop\n") + &taken_for(line, &line.caller, 5);
+        answer(line, call, "sysop");
+    }
+
+    /// ... with the `command` that asks for a password.
+    fn answer(line: &Line, call: &str, command: &str) {
+        let q =
+            typed(line, &line.caller, &format!("{command}\n")) + &taken_for(line, &line.caller, 5);
         let places = q.lines().find_map(|l| l.strip_prefix(&format!("{call}>")[..])).unwrap();
         let char = |p: &str| PASSWORD.as_bytes()[p.parse::<usize>().unwrap() - 1] as char;
         let answer: String = places.split_whitespace().map(char).collect();
         let a = typed(line, &line.caller, &format!("{answer}\n"));
         assert!((a + &taken_for(line, &line.caller, 5)).contains("*** ok"));
+    }
+
+    /// Port 1 of the node is a user access on which the caller has to log in.
+    #[test]
+    fn a_user_logs_in() {
+        let line = Line::new();
+        let port = PortId(1);
+        let access = |users: &[&str]| {
+            let users = users.iter().map(|u| u.to_string()).collect();
+            config::DeviceKind::AxudpUsers(config::AxudpUsersSettings {
+                login: true,
+                users,
+                ..Default::default()
+            })
+        };
+        let set = |kind| line.node.with_core(|c| c.devices_written(vec![(port, kind)]));
+        let registered = format!("dg1faz {PASSWORD}");
+        line.node.with_core(|c| c.kinds.insert(port, access(&[])));
+        set(access(&[&registered]));
+        line.net.settle();
+        line.node.take_events();
+        // neither through the node nor to the program
+        for path in ["DB0TST DB0NOD", "DL1OWN"] {
+            line.connect(path);
+            line.net.advance(SEC * 5);
+            let of_program = line.node.take_events();
+            let connected = |e: &Event| matches!(e, Event::Connected { .. });
+            assert!(!of_program.iter().any(connected), "{path}");
+            assert!(!line.dest.take_events().iter().any(connected), "{path}");
+            for _ in 0..3 {
+                line.caller.send(Command::Disconnect { channel: ch(1) });
+            }
+            line.net.advance(SEC);
+        }
+        line.caller.take_events();
+        line.connect("DB0NOD");
+        line.net.advance(SEC * 5);
+        assert!(received(&line.caller.take_events()).contains("*** LOGIN opens the way"));
+        let first = typed(&line, &line.caller, "c db0tst\n") + &taken_for(&line, &line.caller, 5);
+        assert!(first.contains("*** LOGIN first"), "{first}");
+        answer(&line, "DB0NOD", "login");
+        let logged_in =
+            || line.node.with_core(|c| c.ports.iter().find(|p| p.no == port).unwrap().logins.len());
+        assert_eq!(logged_in(), 1);
+        let a = typed(&line, &line.caller, "c 2:db0tst\n") + &taken_for(&line, &line.caller, 5);
+        assert!(a.contains("*** connected to DB0TST"), "{a}");
+        // the sysop takes the callsign out
+        set(access(&[]));
+        line.net.advance(SEC * 5);
+        assert!(no_links(&line.node));
+        assert_eq!(logged_in(), 0);
     }
 
     fn leave(line: &Line) {

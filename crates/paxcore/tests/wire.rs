@@ -629,6 +629,8 @@ fn commands() -> Vec<Command> {
                 name: "Users".into(),
                 local_port: 10094,
                 direct: true,
+                login: true,
+                users: vec!["DL1ABC 0123456789abcdefghijklmn".into()],
                 ..Default::default()
             }),
             saved: Vec::new(),
@@ -852,6 +854,7 @@ fn events() -> Vec<Event> {
         sound_channels: true,
         sound_emphasis: true,
         robust_packet: true,
+        user_login: true,
         cm108: vec!["AIOC".into()],
         extensions: vec![
             paxcore::ExtensionInfo {

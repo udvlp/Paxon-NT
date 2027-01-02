@@ -339,6 +339,7 @@ static NO_HARDWARE: Hardware = Hardware {
     sound_channels: false,
     sound_emphasis: false,
     robust_packet: false,
+    user_login: false,
     cm108: Vec::new(),
     extensions: Vec::new(),
 };
@@ -2169,6 +2170,13 @@ impl DeviceDialog for AxudpUsersSettings {
         set_caption(form, users::STATUS, &shown.status);
         set_text(form, users::LOCAL_PORT, &self.local_port.to_string());
         set_checked(form, users::DIRECT, self.direct);
+        set_checked(form, users::LOGIN, self.login);
+        set_memo_lines(form, users::USERS, &self.users);
+        // (a core that does not know it would take in everybody)
+        let known = shown.hardware.user_login || self.login;
+        for c in [users::LOGIN, users::USERS_LABEL, users::USERS] {
+            set_enabled(form, c, known);
+        }
         show_ax25(form, &self.parameters);
     }
 
@@ -2176,6 +2184,9 @@ impl DeviceDialog for AxudpUsersSettings {
         let old = self.local_port as i64;
         self.local_port = read_number(dialog, users::LOCAL_PORT, old, 1, 65535) as u32;
         self.direct = checked(dialog, users::DIRECT).unwrap_or(self.direct);
+        self.login = checked(dialog, users::LOGIN).unwrap_or(self.login);
+        let lines = memo_lines(dialog, users::USERS);
+        self.users = lines.iter().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect();
         self.parameters = read_ax25(dialog, &self.parameters);
     }
 }

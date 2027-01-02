@@ -28,6 +28,7 @@ mod beacon;
 mod commands;
 mod connect;
 mod lend;
+mod logins;
 mod node;
 mod node_attach;
 mod node_keep;
@@ -54,7 +55,7 @@ pub use old_stations::OldStation;
 pub use programs::connects_to;
 pub use thread::{CoreHandle, CoreLink, Events, LinkState, Waker};
 
-use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -190,6 +191,13 @@ pub(crate) enum Input {
         generation: u64,
         state: RadioState,
     },
+    /// [`PortSink::login`].
+    Login {
+        port: PortId,
+        generation: u64,
+        call: ax25::Callsign,
+        on: bool,
+    },
     /// [`PortSink::calibration`].
     Calibration {
         port: PortId,
@@ -265,6 +273,7 @@ impl Input {
             | Input::FramesOut { port, generation, .. }
             | Input::Signal { port, generation, .. }
             | Input::Radio { port, generation, .. }
+            | Input::Login { port, generation, .. }
             | Input::Heard { port, generation, .. }
             | Input::Calibration { port, generation, .. }
             | Input::PortStatus { port, generation, .. }
@@ -331,6 +340,8 @@ struct PortEntry {
     watch: port_check::Watch,
     /// How its transceiver stands, as it said last while the port runs (the PR430).
     radio: Option<RadioState>,
+    /// The stations logged in, where they have to (the user access over AXUDP).
+    logins: BTreeSet<ax25::Callsign>,
     info: Option<PortInfo>,
     /// A frame port the worker opens.
     opening: Option<Opening>,
@@ -353,6 +364,7 @@ impl PortEntry {
             waterfall: None,
             watch: Default::default(),
             radio: None,
+            logins: BTreeSet::new(),
             info: None,
             opening: None,
             waiting: None,
@@ -903,6 +915,12 @@ impl Core {
                 }
                 Err(text) => self.events.push(Event::Message { text }),
             },
+            Input::Login { port, generation, call, on } => {
+                if self.port_of(port, generation).is_some() {
+                    self.login_told(port, call, on);
+                }
+            }
+            Input::Frame { port, generation: _, frame } if !self.lets_in(port, &frame) => {}
             Input::Frame { port, generation, frame } => {
                 let now = self.time();
                 if let Some(f) = self

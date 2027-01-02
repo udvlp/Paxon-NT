@@ -31,6 +31,7 @@ pub(crate) enum Command {
     Find,
     Links,
     Nodes,
+    Login,
     Sysop,
     Kill,
     Calibrate,
@@ -81,7 +82,7 @@ impl Command {
 /// The words with what HELP says of each, in the order of its list. Behind a word the letters
 /// that are enough for it. "M" is the mailbox, "MY" MYCALL and "MH" MHEARD, also at a node
 /// without a mailbox, where "M" is no command.
-pub(crate) const WORDS: [Word<Command>; 45] = [
+pub(crate) const WORDS: [Word<Command>; 46] = [
     Word::new(
         "CONNECT",
         1,
@@ -173,6 +174,12 @@ P T|P|W value port           TX delay, persistence, slot time\r",
         "WIDTH [n], CHARSET [name]    your screen, for the convers as well\r",
     ),
     Word::new("CHARSET", 7, Command::Charset, ""),
+    Word::new(
+        "LOGIN",
+        2,
+        Command::Login,
+        "LOGIN                        log in, on ports that ask for it\r",
+    ),
     Word::new("SYSOP", 2, Command::Sysop, "SYSOP                        the sysop logs in\r"),
     Word::new("HELP", 1, Command::Help, "HELP command                 more about a command\r"),
     Word::new("QUIT", 1, Command::Quit, "QUIT                         disconnect\r"),
@@ -337,6 +344,7 @@ impl Node {
             Command::Nodes if args.first().is_some_and(|a| !a.contains('*')) => {
                 return self.node(now, link, args[0]);
             }
+            Command::Login => return self.ask_login(now, link),
             Command::Sysop => return self.ask_password(now, link),
             Command::Kill => return self.kill(link, args),
             Command::Reset => return self.reset_link(now, link, args),

@@ -36,6 +36,10 @@ ihrer Adressen kommt, geht an ihr Gerät, alles andere an den Userzugang.
 | **Lokaler UDP-Port** | Empfangsport, den die Benutzer als Zielport eintragen |
 | **Frames zwischen diesen Stationen auch direkt weitergeben** | Frames an ein bekanntes Rufzeichen gehen zusätzlich ohne Umweg an dessen Station; ohne diese Einstellung hören die Benutzer nur den Digipeater |
 
+::: since 4.0.4074
+Stationen können sich dort auch mit Rufzeichen und Passwort anmelden: [Anmeldung am AXUDP-Userzugang](page:paxnet-ports#login).
+:::
+
 ## Zuordnung der Rufzeichen {#calls}
 
 Zu jedem Rufzeichen mit SSID merkt sich Paxon Adresse und Port des letzten Frames. Es zählt die Station, die ihn gesendet hat: der letzte
@@ -66,6 +70,6 @@ Connect zu einem Benutzer bleibt ohne Antwort
 :   Zwei Userzugänge haben denselben lokalen UDP-Port.
 
 ::: warning
-AXUDP kennt keine Authentifizierung. Am Userzugang kann jeder unter jedem Rufzeichen senden und dessen Frames erhalten. Vergib dort
+AXUDP kennt keine Authentifizierung. Ohne Anmeldung kann am Userzugang jeder unter jedem Rufzeichen senden und dessen Frames erhalten. Vergib dort
 keine Rechte allein nach dem Rufzeichen.
 :::

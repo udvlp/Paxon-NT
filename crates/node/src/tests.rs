@@ -2,6 +2,8 @@ use ax25::{Control, Unnumbered};
 
 use super::*;
 
+mod login;
+
 const NODE: &str = "DB0NOD";
 const CALLER: &str = "DG1FAZ-1";
 const FAR: &str = "DB0TST";

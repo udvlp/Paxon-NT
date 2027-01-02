@@ -353,6 +353,10 @@ pub struct Hardware {
     /// The core's soundmodem has Robust Packet ([`config::is_robust`]).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub robust_packet: bool,
+    /// The users of the core's access over AXUDP can log in
+    /// ([`config::AxudpUsersSettings::login`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub user_login: bool,
     /// USB sound chips of the CM108 family, which key the transmitter. Empty from a core of
     /// before too, which did not tell them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

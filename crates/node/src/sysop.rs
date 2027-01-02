@@ -25,10 +25,43 @@ const MAX_ALL: u32 = 60;
 pub(crate) type Places = [usize; PLACES];
 
 /// The wrong answers of a station.
-#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Wrong {
     count: u32,
     last: u64,
+}
+
+impl Wrong {
+    pub(crate) fn count(&mut self, now: u64) {
+        *self = Wrong { count: self.count + 1, last: now };
+    }
+
+    /// The station is not asked again for now.
+    pub(crate) fn is_locked(self) -> bool {
+        self.count >= MAX_WRONG
+    }
+
+    /// They count no more.
+    pub(crate) fn is_over(self, now: u64) -> bool {
+        now.saturating_sub(self.last) >= LOCKED
+    }
+}
+
+/// Whether the characters at the `places` of the password stand in a row somewhere in `line`.
+pub(crate) fn is_answer(password: &[u8], places: &Places, line: &[u8]) -> bool {
+    // (the settings may have changed since)
+    let wanted: Option<Vec<u8>> = places.iter().map(|&p| password.get(p).copied()).collect();
+    let long = password.len() >= MIN_PASSWORD;
+    line.len() <= MAX_ANSWER
+        && wanted.is_some_and(|w| {
+            // every place of the line is looked at, whatever is there
+            let hits = line.windows(PLACES).map(|l| {
+                let differ = l.iter().zip(&w).fold(0, |d, (a, b)| d | (a ^ b));
+                u32::from(differ == 0)
+            });
+            hits.fold(0, |all, h| all | h) == 1
+        })
+        && long
 }
 
 impl Node {
@@ -52,8 +85,8 @@ impl Node {
             }
             return self.say(link, "*** ok\r");
         }
-        self.wrong.retain(|_, w| now.ms.saturating_sub(w.last) < LOCKED);
-        let locked = self.wrong.get(&station).is_some_and(|w| w.count >= MAX_WRONG)
+        self.wrong.retain(|_, w| !w.is_over(now.ms));
+        let locked = self.wrong.get(&station).is_some_and(|w| w.is_locked())
             || self.wrong.values().map(|w| w.count).sum::<u32>() >= MAX_ALL;
         if len < MIN_PASSWORD || locked {
             return self.say(link, "*** not possible\r");
@@ -63,6 +96,11 @@ impl Node {
             None => self.draw(len),
         };
         self.challenge = Some(places);
+        self.ask_places(link, places);
+    }
+
+    /// Asks for the characters at the places of a password; the next line is the answer.
+    pub(crate) fn ask_places(&mut self, link: LinkId, places: Places) {
         let call = self.config.call().map(|c| c.to_string()).unwrap_or_default();
         let mut s = format!("{call}>");
         for p in places {
@@ -72,11 +110,12 @@ impl Node {
         self.say(link, &s);
         if let Some(s) = self.links.get_mut(&link).and_then(|l| l.session()) {
             s.asked = Some(places);
+            s.login = false;
         }
     }
 
     /// Different places in a password of `len` characters.
-    fn draw(&mut self, len: usize) -> Places {
+    pub(crate) fn draw(&mut self, len: usize) -> Places {
         let mut all: Vec<usize> = (0..len).collect();
         std::array::from_fn(|_| {
             let i = (self.random() % all.len() as u64) as usize;
@@ -88,21 +127,7 @@ impl Node {
     pub(crate) fn password(&mut self, now: Clock, link: LinkId, places: Places, line: &[u8]) {
         // answered by somebody else meanwhile, who may have been heard
         let current = self.challenge == Some(places);
-        let password = &self.config.sysop_password;
-        // (the settings may have changed since)
-        let wanted: Option<Vec<u8>> = places.iter().map(|&p| password.get(p).copied()).collect();
-        let long = password.len() >= MIN_PASSWORD;
-        let right = current
-            && line.len() <= MAX_ANSWER
-            && wanted.is_some_and(|w| {
-                // every place of the line is looked at, whatever is there
-                let hits = line.windows(PLACES).map(|l| {
-                    let differ = l.iter().zip(&w).fold(0, |d, (a, b)| d | (a ^ b));
-                    u32::from(differ == 0)
-                });
-                hits.fold(0, |all, h| all | h) == 1
-            })
-            && long;
+        let right = current && is_answer(&self.config.sysop_password, &places, line);
         let Some(l) = self.links.get_mut(&link) else { return };
         let (peer, port) = (l.peer, l.port);
         if let Some(s) = l.session() {
@@ -113,8 +138,7 @@ impl Node {
             self.wrong.remove(&station);
             self.challenge = None;
         } else if current {
-            let w = self.wrong.entry(station).or_insert(Wrong { count: 0, last: 0 });
-            *w = Wrong { count: w.count + 1, last: now.ms };
+            self.wrong.entry(station).or_default().count(now.ms);
         }
         // a wrong one just gets the prompt, as with FlexNet
         self.actions.push(Action::Login { port, peer, right });

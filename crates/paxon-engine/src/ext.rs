@@ -126,6 +126,11 @@ impl Extensions for AppExtensions {
         paxon_base::log::notice(format_args!("PaxNet: {call} on port {port} {how} sysop"));
     }
 
+    fn user_login(&self, port: &str, call: &str, right: bool) {
+        let how = if right { "logged in" } else { "gave a wrong password" };
+        paxon_base::log::notice(format_args!("PaxNet: {call} on port {port} {how}"));
+    }
+
     fn sysop_change(&self, call: &str, what: &str) {
         paxon_base::log::notice(format_args!("PaxNet: settings changed by {call}: {what}"));
     }

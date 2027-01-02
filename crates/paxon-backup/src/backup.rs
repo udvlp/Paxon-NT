@@ -359,6 +359,9 @@ fn files_in(folder: &Path, deep: bool) -> Vec<(String, PathBuf)> {
     found
 }
 
+/// The key of the lines of those who may log in at a user access, each with a password.
+const USERS: &str = "users";
+
 /// The settings with the passwords of the devices empty, and the access lines to other cores,
 /// which hold keys; as they were if they have none.
 fn without_passwords(settings: &[u8]) -> Result<Vec<u8>, String> {
@@ -372,6 +375,17 @@ fn without_passwords(settings: &[u8]) -> Result<Vec<u8>, String> {
                         toml::Value::String(s) if key.contains("password") || key == "access" => {
                             any |= !s.is_empty();
                             s.clear();
+                        }
+                        // (the user access: callsign and password)
+                        toml::Value::Array(lines) if key == USERS => {
+                            for l in lines {
+                                let Some(line) = l.as_str() else { continue };
+                                let call = line.split_whitespace().next().unwrap_or_default();
+                                if call != line {
+                                    *l = toml::Value::String(call.to_string());
+                                    any = true;
+                                }
+                            }
                         }
                         v => any |= clear(v),
                     }
@@ -816,6 +830,10 @@ fn core_settings(bytes: &[u8], path: &Path, without: bool) -> Vec<u8> {
     let now = now.as_ref().and_then(list).unwrap_or_default();
     let mut devices = list(&table).unwrap_or_default();
     for d in devices.iter_mut().filter_map(|d| d.as_table_mut()) {
+        if let Some(users) = users_with_passwords(d, &now) {
+            d.insert(USERS.into(), users);
+            changed = true;
+        }
         let same = |n: &&toml::Table, keys: &[&str]| keys.iter().all(|k| n.get(*k) == d.get(*k));
         let known: Vec<&toml::Table> = now
             .iter()
@@ -842,6 +860,28 @@ fn core_settings(bytes: &[u8], path: &Path, without: bool) -> Vec<u8> {
         table.insert("devices".into(), toml::Value::Array(devices));
     }
     toml::to_string_pretty(&table).map_or_else(|_| bytes.to_vec(), String::into_bytes)
+}
+
+/// The lines of those who may log in at the user access `d` of a backup without passwords, with
+/// the passwords the devices `now` have for the same callsigns; None: none of them has one.
+fn users_with_passwords(d: &toml::Table, now: &[toml::Value]) -> Option<toml::Value> {
+    let lines = |t: &toml::Table| t.get(USERS).and_then(|u| u.as_array()).cloned();
+    let access = now.iter().filter_map(|n| n.as_table()).filter(|n| n.get("type") == d.get("type"));
+    let known: Vec<toml::Value> = access.filter_map(lines).flatten().collect();
+    let call = |l: &toml::Value| {
+        let call = l.as_str().and_then(|l| l.split_whitespace().next());
+        call.map(str::to_ascii_uppercase)
+    };
+    let mut users = lines(d)?;
+    let mut any = false;
+    for l in users.iter_mut().filter(|l| l.as_str().is_some_and(|l| !l.contains(' '))) {
+        let whole = known.iter().find(|k| call(k) == call(l) && *k != l);
+        if let Some(k) = whole {
+            *l = k.clone();
+            any = true;
+        }
+    }
+    any.then_some(toml::Value::Array(users))
 }
 
 /// The stations of a backup without passwords with those the database `path` has now for the
@@ -932,6 +972,11 @@ mod tests {
             sysop_password: format!("{password}-SYSOP"),
             ..Default::default()
         };
+        let access = config::AxudpUsersSettings {
+            login: true,
+            users: vec![format!("DL1USR {password}-USER")],
+            ..Default::default()
+        };
         let paxon = |name: &str| config::PaxonSettings {
             name: name.into(),
             access: format!("paxon://connect?name=a&key={password}-{name}"),
@@ -945,6 +990,7 @@ mod tests {
                 config::Device::new(config::DeviceKind::Paxon(paxon("Shack"))),
                 config::Device::new(config::DeviceKind::Agwpe(agwpe)),
                 config::Device::new(config::DeviceKind::Node(node)),
+                config::Device::new(config::DeviceKind::AxudpUsers(access)),
             ],
             ..Default::default()
         };
@@ -1031,7 +1077,7 @@ mod tests {
         let b = Backup::read(&zip).unwrap();
         assert!(!b.locked() && b.manifest.secrets == Secrets::None);
         let s = b.summary();
-        assert_eq!((s.calls, s.devices, s.stations), (vec!["DL1ABC".to_string()], 4, Some(1)));
+        assert_eq!((s.calls, s.devices, s.stations), (vec!["DL1ABC".to_string()], 5, Some(1)));
         assert_eq!((s.settings, s.journals, s.keys), (true, 0, false));
 
         let zip = make(&settings, WITH, Some("Passwort äöü")).unwrap();
@@ -1096,6 +1142,7 @@ mod tests {
         assert!(read("paxon.toml").contains("DL1ABC"));
         assert!(read("paxon.toml").contains("password = \"GEHEIM-NEU\""));
         assert!(read("paxon.toml").contains("sysop_password = \"GEHEIM-NEU-SYSOP\""));
+        assert!(read("paxon.toml").contains("users = [\"DL1USR GEHEIM-NEU-USER\"]"));
         for name in ["Hill", "Shack"] {
             assert!(read("paxon.toml").contains(&format!("&key=GEHEIM-NEU-{name}\"")));
         }

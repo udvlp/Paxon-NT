@@ -814,7 +814,11 @@ cancel = "Annuler"
 [form.axudp_users_device]
 title = "Propriétés AXUDP accès utilisateurs"
 direct = "Transmettre aussi &directement les trames entre ces stations"
-hint = "Accepte des stations de n’importe quelle adresse sans qu’elles soient saisies ici, et retient pour chaque indicatif d’où il a émis en dernier. Les stations distantes des périphériques AXUDP sur le même port UDP gardent leur périphérique. Le port UDP doit être accessible de l’extérieur. Les indicatifs ne sont pas vérifiés."
+hint = "Accepte des stations de n’importe quelle adresse sans qu’elles soient saisies ici, et retient pour chaque indicatif d’où il a émis en dernier. Les stations distantes des périphériques AXUDP sur le même port UDP gardent leur périphérique. Le port UDP doit être accessible de l’extérieur. Sans identification, les indicatifs ne sont pas vérifiés."
+login-page = "Identification"
+login = "Les stations s’&identifient auprès de PaxNet par LOGIN"
+users-label = "&Autorisés (un par ligne\u00A0: indicatif et mot de passe)"
+login-hint = "Avant l’identification, une station n’accède qu’à l’invite de PaxNet\u00A0: pas de connexion au-delà, pas de digipeating, pas de convers, pas de BBS. Un mot de passe a au moins 20 caractères et vaut pour tous les SSID de l’indicatif. L’identification n’en transmet que quelques caractères."
 
 [form.paxon_device]
 title = "Propriétés Port Paxon"

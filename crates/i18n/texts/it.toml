@@ -818,7 +818,11 @@ cancel = "Annulla"
 [form.axudp_users_device]
 title = "AXUDP accesso utenti - Proprietà"
 direct = "Inoltra i frame tra queste stazioni anche &direttamente"
-hint = "Accetta stazioni da qualsiasi indirizzo senza che siano inserite qui, e ricorda per ogni nominativo da dove ha trasmesso l’ultima volta. Le stazioni remote dei dispositivi AXUDP sulla stessa porta UDP mantengono il loro dispositivo. La porta UDP deve essere raggiungibile dall’esterno. I nominativi non vengono verificati."
+hint = "Accetta stazioni da qualsiasi indirizzo senza che siano inserite qui, e ricorda per ogni nominativo da dove ha trasmesso l’ultima volta. Le stazioni remote dei dispositivi AXUDP sulla stessa porta UDP mantengono il loro dispositivo. La porta UDP deve essere raggiungibile dall’esterno. Senza accesso i nominativi non vengono verificati."
+login-page = "Accesso"
+login = "Le stazioni acce&dono a PaxNet con LOGIN"
+users-label = "A&bilitati (nominativo e password, uno per riga)"
+login-hint = "Prima dell’accesso una stazione arriva solo al prompt di PaxNet: nessuna connessione oltre, nessun digipeating, niente convers, niente BBS. Una password ha almeno 20 caratteri e vale per tutti gli SSID del nominativo. All’accesso ne vengono trasmessi solo singoli caratteri."
 
 [form.paxon_device]
 title = "Porta Paxon - Proprietà"

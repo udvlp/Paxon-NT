@@ -401,12 +401,15 @@ Der Abschnitt `[experiments]` schaltet ein, was noch erprobt wird und sich ände
 
 Der Userzugang: Stationen von beliebigen Adressen, ohne Eintrag. PaxNet merkt sich zu jedem Rufzeichen,
 von wo es zuletzt gesendet hat, auch über einen Neustart. Geräte `axudp` am selben UDP-Port behalten ihre
-Gegenstationen; je UDP-Port gibt es einen Userzugang. Rufzeichen sind dort nicht geprüft.
+Gegenstationen; je UDP-Port gibt es einen Userzugang. Rufzeichen sind dort nicht geprüft, außer mit
+`login`: Dann kommt eine Station bis zur Anmeldung mit `LOGIN` nur zum Prompt.
 
 | Schlüssel | Bedeutung |
 |---|---|
 | `local_port` | eigener UDP-Port, an den die Benutzer senden; Vorgabe 10093 |
 | `direct` | `true`: Frames an das Rufzeichen eines anderen Benutzers gehen auch direkt an ihn; Vorgabe `false`: Die Benutzer hören nur PaxNet |
+| `login` | `true`: Benutzer melden sich am Prompt mit `LOGIN` an; vorher keine Connects weiter, kein Digipeating, kein Convers, keine Mailbox; Vorgabe `false` |
+| `users` | wer sich anmelden kann, je ein Eintrag: Rufzeichen ohne SSID und ein Passwort mit mindestens 20 Zeichen, z. B. `["DL1ABC k7m2x9…"]` |
 | `name` | Kurzname, Teil vom Namen des Ports; ohne ihn heißt er `AXUDP10093 users` |
 | `parameters` | Parameter von Layer 2 |
 

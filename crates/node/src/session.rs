@@ -27,6 +27,9 @@ pub(crate) struct Session {
     pub active: u64,
     /// The places of the password asked for; the next line is the answer.
     pub asked: Option<Places>,
+    /// ... that of the visitor (LOGIN), not of the sysop.
+    #[serde(default)]
+    pub login: bool,
     pub sysop: bool,
     /// The text of WRITE; the lines are for it.
     pub writing: Option<Writing>,
@@ -64,6 +67,7 @@ impl Session {
             ahead: Vec::new(),
             active: now,
             asked: None,
+            login: false,
             sysop: false,
             writing: None,
             waits: false,
@@ -83,7 +87,11 @@ impl Node {
         text.extend(&self.config.greeting);
         self.text(link, &text);
         let call = self.links.get(&link).map(|l| l.peer.call().to_string()).unwrap_or_default();
-        self.tell_of_mail(link, &call, true);
+        if self.is_locked_link(link) {
+            self.say(link, "*** LOGIN opens the way from here\r");
+        } else {
+            self.tell_of_mail(link, &call, true);
+        }
         self.prompt(link);
     }
 
@@ -215,6 +223,7 @@ impl Node {
         }
         // a server that says its name without the word before it
         if ::convers::Convers::is_greeting(line)
+            && !self.is_locked_link(link)
             && self.links.get(&link).is_some_and(|l| self.is_partner(l.peer))
         {
             self.enter_convers(now, link, 0);
@@ -224,14 +233,17 @@ impl Node {
         }
         let session = self.links.get_mut(&link).and_then(Link::session);
         // (any line ends the monitor, a command is carried out besides)
-        let (asked, writing, read) = session.map_or((None, None, false), |s| {
-            (s.asked.take(), s.writing.take(), s.monitor.take().is_some())
+        let (asked, login, writing, read) = session.map_or((None, false, None, false), |s| {
+            (s.asked.take(), s.login, s.writing.take(), s.monitor.take().is_some())
         });
         if let Some(w) = writing {
             return self.text_line(link, w, line);
         }
         if let Some(places) = asked {
-            self.password(now, link, places, line);
+            match login {
+                true => self.login(now, link, places, line),
+                false => self.password(now, link, places, line),
+            }
             return self.prompt(link);
         }
         self.end_ping(link);
@@ -251,11 +263,17 @@ impl Node {
         let command = self.find_command(word);
         if let Some(own) = self.config.command(word, command.is_none()) {
             let station = own.station.clone();
+            if self.asks_for_login(link, None) {
+                return self.prompt(link);
+            }
             let station: Vec<&str> = station.split_whitespace().collect();
             if !self.connect_onwards(now, link, &station) {
                 self.prompt(link);
             }
             return;
+        }
+        if command.is_some() && self.asks_for_login(link, command) {
+            return self.prompt(link);
         }
         match command {
             Some(Command::Quit) => {
@@ -369,7 +387,8 @@ impl Node {
             self.say(link, "*** loop detected\r");
             return false;
         }
-        if port.is_none() && self.is_absent(to, &route) {
+        if self.is_locked(route.port, route.hop(to)) || port.is_none() && self.is_absent(to, &route)
+        {
             self.say(link, &format!("*** failure with {to}\r"));
             return false;
         }

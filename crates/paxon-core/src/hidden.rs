@@ -7,7 +7,8 @@
 //! The settings of a KISS TNC that such a window does not know ([`KISS_SETTINGS`]) it is told
 //! and passes over; the core puts them back as well ([`device_settings_back`]), and so the CI-V
 //! interface of a soundmodem ([`CIV_PTT`]), its channels of the sound card ([`SOUND_CHANNELS`]),
-//! the levels of its tones ([`SOUND_EMPHASIS`]), its modes of Robust Packet ([`ROBUST_PACKET`]), the filter of the monitor ([`MONITOR_FILTER`]), the greeting without a window
+//! the levels of its tones ([`SOUND_EMPHASIS`]), its modes of Robust Packet ([`ROBUST_PACKET`]), the login of the
+//! users of the access over AXUDP ([`USER_LOGIN`]), the filter of the monitor ([`MONITOR_FILTER`]), the greeting without a window
 //! ([`AWAY_GREETING`]), the numbers of the ports of PaxNet with those for it alone
 //! ([`NODE_PORTS`]), the partners of its convers ([`NODE_CONVERS`]), its own commands
 //! ([`NODE_COMMANDS`]), the TNCs it works on ([`NODE_LINK_PORTS`]) and its mailbox
@@ -20,13 +21,13 @@
 //! ([`paxcore::Station::complete_older`]).
 
 use config::{
-    BeaconSettings, Config, Device, DeviceKind, KissChecksum, NodeSettings, PttMethod,
-    SoundmodemSettings,
+    AxudpUsersSettings, BeaconSettings, Config, Device, DeviceKind, KissChecksum, NodeSettings,
+    PttMethod, SoundmodemSettings,
 };
 use paxcore::knows::{
     AWAY_GREETING, CIV_PTT, DEVICE_NAMES, KISS_ACK, KISS_SETTINGS, Knows, LENDING, MONITOR_FILTER,
     NODE_COMMANDS, NODE_CONVERS, NODE_LINK_PORTS, NODE_MAILBOX, NODE_PORTS, ROBUST_PACKET,
-    SOUND_CHANNELS, SOUND_EMPHASIS, WINLINK_PASSWORDS, device_known_by,
+    SOUND_CHANNELS, SOUND_EMPHASIS, USER_LOGIN, WINLINK_PASSWORDS, device_known_by,
 };
 use paxcore::{Event, PortId, Settings};
 
@@ -113,12 +114,13 @@ pub fn for_client(mut e: Event, knows: &Knows) -> Event {
 pub fn device_settings_known(knows: &Knows) -> bool {
     let node = [NODE_PORTS, NODE_CONVERS, NODE_COMMANDS, NODE_LINK_PORTS, NODE_MAILBOX];
     let sound = [CIV_PTT, SOUND_CHANNELS, SOUND_EMPHASIS, ROBUST_PACKET];
-    let others = [KISS_SETTINGS, KISS_ACK, DEVICE_NAMES];
+    let others = [KISS_SETTINGS, KISS_ACK, DEVICE_NAMES, USER_LOGIN];
     others.iter().chain(&sound).chain(&node).all(|k| knows.contains(*k))
 }
 
 /// Gives `device` of a client that knows `knows` the settings that client does not know, from
-/// the settings `now`: [`kiss_settings_back`], those of PaxNet and of a soundmodem, its name
+/// the settings `now`: [`kiss_settings_back`], those of PaxNet, of the user access and of a
+/// soundmodem, its name
 /// (`name_back`). Whether there were any. `used` are the places of the soundmodems of `now` that others have already taken theirs
 /// from; that of this one is added.
 pub fn device_settings_back(
@@ -167,6 +169,9 @@ fn kind_settings_back(
     if let DeviceKind::Node(n) = device {
         return node_settings_back(now, n, knows);
     }
+    if let DeviceKind::AxudpUsers(a) = device {
+        return !knows.contains(USER_LOGIN) && login_back(now, a);
+    }
     let DeviceKind::Soundmodem(s) = device else { return kiss_settings_back(now, device, knows) };
     let Some((place, same)) = same_soundmodem(now, s, used) else { return false };
     used.push(place);
@@ -190,6 +195,24 @@ fn kind_settings_back(
         s.baudrate = same.baudrate;
     }
     *s != before
+}
+
+/// Gives the user access its login, from the one on the same UDP port; with another port from the
+/// only one there is, or everybody would get in.
+fn login_back(now: &Config, access: &mut AxudpUsersSettings) -> bool {
+    let all = || {
+        now.devices.iter().filter_map(|d| match &d.kind {
+            DeviceKind::AxudpUsers(a) => Some(a),
+            _ => None,
+        })
+    };
+    let only = || all().next().filter(|_| all().count() == 1);
+    let same = all().find(|a| a.local_port == access.local_port).or_else(only);
+    let Some(a) = same else { return false };
+    let before = access.clone();
+    access.login = a.login;
+    access.users = a.users.clone();
+    *access != before
 }
 
 /// Gives PaxNet the numbers of its ports, the ports for it alone, the partners of its convers,
@@ -789,6 +812,24 @@ mod tests {
         let mut new = old;
         new.insert(ROBUST_PACKET.into());
         assert_eq!(settings_back(&modem(50, 600), modem(40, 1200), &new), modem(40, 1200));
+    }
+
+    /// An older window does not open the user access to everybody, on another UDP port neither.
+    #[test]
+    fn an_older_window_does_not_end_the_login() {
+        let access = |local_port, login: bool| {
+            let users = if login { vec!["DL1ABC password".to_string()] } else { vec![] };
+            let s = AxudpUsersSettings { local_port, login, users, ..Default::default() };
+            text(vec![Device::new(DeviceKind::AxudpUsers(s))])
+        };
+        let knows = [paxcore::knows::DEVICES, &[DEVICE_NAMES]].concat();
+        let mut knows: Knows = knows.into_iter().map(String::from).collect();
+        let now = access(10093, true);
+        for port in [10093, 10094] {
+            assert_eq!(settings_back(&now, access(port, false), &knows), access(port, true));
+        }
+        knows.insert(USER_LOGIN.into());
+        assert_eq!(settings_back(&now, access(10093, false), &knows), access(10093, false));
     }
 
     /// An older window switches the status frames off: the filter of the monitor stays, in the

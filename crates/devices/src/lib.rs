@@ -100,6 +100,9 @@ pub enum DeviceEvent {
     /// How the last [`DeviceEvent::Frame`] came in at the station that has passed it on (AXUDP
     /// version 2).
     Heard(HeardFrame),
+    /// The station has logged in at the address it sends from, or is logged in no more (the user
+    /// access over AXUDP). Before the first frame this holds for.
+    Login { call: ax25::Callsign, on: bool },
     /// A note for the debug log.
     Debug(String),
     /// The device thread has ended; no more events follow.
@@ -207,4 +210,8 @@ pub trait Device: Send {
     /// The channel access of the running device from now on, also after its port has been opened
     /// again (KISS, 6PACK, SRP, Direwolf); others ignore it.
     fn set_access(&self, _access: ChannelAccess) {}
+    /// The station has given the right password, or its callsign may no longer be logged in
+    /// (the user access over AXUDP); others ignore it. [`DeviceEvent::Login`] tells what has become
+    /// of it.
+    fn set_login(&self, _call: ax25::Callsign, _on: bool) {}
 }

@@ -63,6 +63,10 @@ pub const SOUND_EMPHASIS: &str = "sound-emphasis";
 /// version, as [`CIV_PTT`].
 pub const ROBUST_PACKET: &str = "robust-packet";
 
+/// The login of the users of the access over AXUDP ([`config::AxudpUsersSettings::login`]), added
+/// after the protocol version, as [`KISS_SETTINGS`]; a core tells a window in [`crate::Hardware`].
+pub const USER_LOGIN: &str = "user-login";
+
 /// The numbers of the ports of PaxNet and the ports for it alone
 /// ([`config::NodeSettings::port_numbers`], [`config::NodeSettings::only_ports`]), added after
 /// the protocol version, as the `Hello` of both sides names them: as [`MONITOR_FILTER`].

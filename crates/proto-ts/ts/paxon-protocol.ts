@@ -1314,6 +1314,16 @@ export interface AxudpUsersSettings {
 	 * this station
 	 */
 	direct?: boolean;
+	/**
+	 * The users log in at the prompt of PaxNet (LOGIN), default false. Until then they get
+	 * nowhere else, and nothing is repeated for them
+	 */
+	login?: boolean;
+	/**
+	 * Who may log in, a line each: callsign and password ("DL1ABC password"), for every SSID.
+	 * A password has `NODE_MIN_PASSWORD` characters at least
+	 */
+	users?: string[];
 	/** Layer 2 parameters, one per line (see `DEFAULT_AX25_PARAMETERS`) */
 	parameters?: string;
 }
@@ -2501,6 +2511,11 @@ export interface Hardware {
 	sound_emphasis?: boolean;
 	/** The core's soundmodem has Robust Packet (`config::is_robust`). */
 	robust_packet?: boolean;
+	/**
+	 * The users of the core's access over AXUDP can log in
+	 * (`config::AxudpUsersSettings::login`).
+	 */
+	user_login?: boolean;
 	/**
 	 * USB sound chips of the CM108 family, which key the transmitter. Empty from a core of
 	 * before too, which did not tell them.

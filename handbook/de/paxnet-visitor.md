@@ -171,4 +171,15 @@ Ohne Wert zeigen beide, was gilt, `SET` zeigt beides. Die Angaben gelten ebenso 
 `TALK` kommt als `*** talk from DL2ABC: Hallo` an. Der Knoten verabschiedet sich mit `73 de DB0XYZ`.
 :::
 
+::: since 4.0.4074
+| Befehl | Wirkung |
+|---|---|
+| `LOGIN` | Anmeldung mit Passwort auf einem Port, der sie verlangt, zum Beispiel am [AXUDP-Userzugang](page:paxnet-ports#login) |
+
+Dort antwortet der Knoten vorher auf `CONNECT`, `CONVERS`, `MAILBOX`, `TALK`, `FIND`, `WIDTH`, `CHARSET`, `SYSOP` und die Befehle des
+Betreibers mit `*** LOGIN first`. Das Passwort bekommst du vom Sysop. Die Abfrage gleicht der von [`SYSOP`](page:paxnet-sysop#login); Paxon
+beantwortet sie selbst, wenn für den Knoten ein Passwort der Art **Benutzer** mit dem Verfahren `BayCom` eingetragen ist, siehe
+[Passwörter](page:passwords).
+:::
+
 Ohne Verkehr trennt der Knoten nach der eingestellten Zeit, in der Vorgabe nie, mit `*** timeout`.

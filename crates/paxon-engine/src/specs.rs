@@ -134,6 +134,7 @@ pub fn device_spec(kind: &DeviceKind) -> Option<DeviceSpec> {
             name: a.name.clone(),
             local_port: a.local_port.clamp(1, 65535) as u16,
             direct: a.direct,
+            login: a.login,
             // (the core's own side has it: `ports::Devices`)
             file: None,
             ax25: a.parameters.clone(),

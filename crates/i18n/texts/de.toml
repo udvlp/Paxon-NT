@@ -857,7 +857,11 @@ cancel = "Abbrechen"
 [form.axudp_users_device]
 title = "AXUDP-Userzugang - Eigenschaften"
 direct = "Frames zwischen diesen Stationen auch &direkt weitergeben"
-hint = "Nimmt Stationen von beliebigen Adressen an, ohne dass sie hier eingetragen sind, und merkt sich zu jedem Rufzeichen, von wo es zuletzt gesendet hat. Gegenstationen von AXUDP-Geräten am selben UDP-Port behalten ihr Gerät. Der UDP-Port muss von außen erreichbar sein. Rufzeichen werden nicht geprüft."
+hint = "Nimmt Stationen von beliebigen Adressen an, ohne dass sie hier eingetragen sind, und merkt sich zu jedem Rufzeichen, von wo es zuletzt gesendet hat. Gegenstationen von AXUDP-Geräten am selben UDP-Port behalten ihr Gerät. Der UDP-Port muss von außen erreichbar sein. Ohne Anmeldung werden Rufzeichen nicht geprüft."
+login-page = "Anmeldung"
+login = "Stationen &melden sich bei PaxNet mit LOGIN an"
+users-label = "&Freigeschaltet (je Zeile Rufzeichen und Passwort)"
+login-hint = "Vor der Anmeldung kommt eine Station nur zum Prompt von PaxNet: keine Connects weiter, kein Digipeating, kein Convers, keine Mailbox. Ein Passwort hat mindestens 20 Zeichen und gilt für alle SSIDs des Rufzeichens. Übertragen werden bei der Anmeldung nur einzelne Zeichen daraus."
 
 [form.paxon_device]
 title = "Paxon-Port - Eigenschaften"

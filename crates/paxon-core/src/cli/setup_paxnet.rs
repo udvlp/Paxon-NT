@@ -284,7 +284,36 @@ fn user_access(ask: &mut Ask<'_>) -> Result<AxudpUsersSettings, String> {
     let defaults = AxudpUsersSettings::default();
     let q = ask.t("Own UDP port", "Eigener UDP-Port");
     let local_port = ask.number(q, 1..=65535, defaults.local_port)?;
-    Ok(AxudpUsersSettings { local_port, ..defaults })
+    let q = ask.t(
+        "Shall users log in with a callsign and password (LOGIN)",
+        "Sollen sich Benutzer mit Rufzeichen und Passwort anmelden (LOGIN)",
+    );
+    let login = ask.yes(q, false)?;
+    let mut users = Vec::new();
+    loop {
+        if !login {
+            break;
+        }
+        let q =
+            ask.t("Callsign to register (empty = done)", "Rufzeichen freischalten (leer = fertig)");
+        let why = ask.t("a callsign without an SSID", "ein Rufzeichen ohne SSID");
+        let call = ask.until(q, "", |l| match paxtypes::Callsign::parse(l) {
+            _ if l.is_empty() => Ok(None),
+            Some(c) if c.ssid().is_none() => Ok(Some(c)),
+            _ => Err(why),
+        })?;
+        let Some(call) = call else { break };
+        let line = format!("{call} {}", new_password()?);
+        ask.say(&format!("  {line}"));
+        users.push(line);
+    }
+    if login {
+        ask.say(ask.t(
+            "  each user needs the password; more callsigns: users in the settings",
+            "  jeder Benutzer braucht sein Passwort; weitere Rufzeichen: users in den Einstellungen",
+        ));
+    }
+    Ok(AxudpUsersSettings { local_port, login, users, ..defaults })
 }
 
 /// An answer of one word.
@@ -686,12 +715,31 @@ mod tests {
         assert_eq!(node(&read), n);
     }
 
-    /// The user access asks for its UDP port only; its port is there once.
+    /// A user access with a login: each callsign gets a password.
+    #[test]
+    fn a_user_access_with_a_login() {
+        let c = asked(Config::default(), &[], &answers(FIRST)).0.unwrap().unwrap().config;
+        let more =
+            "\n\n\n\na\n7\n10094\ny\ndl1abc-2\ndl1abc\nDL2XYZ\n\n".to_string() + &"\n".repeat(20);
+        let (done, said) = asked(c, &[], &more);
+        let c = done.unwrap().expect(&said).config;
+        let access = c.devices.iter().find_map(|d| match &d.kind {
+            DeviceKind::AxudpUsers(a) => Some(a),
+            _ => None,
+        });
+        let access = access.expect(&said);
+        assert!(access.login, "{said}");
+        let calls: Vec<String> = access.registered().map(|(call, _)| call).collect();
+        assert_eq!(calls, ["DL1ABC", "DL2XYZ"], "{said}");
+        assert!(access.users.iter().all(|u| said.contains(u.as_str())));
+    }
+
+    /// The user access asks for its UDP port and the login; its port is there once.
     #[test]
     fn a_user_access() {
         let first = answers(FIRST);
         let c = asked(Config::default(), &[], &first).0.unwrap().unwrap().config;
-        let more = "\n\n\n\n".to_string() + &"a\n7\n10094\n".repeat(2) + &"\n".repeat(20);
+        let more = "\n\n\n\n".to_string() + &"a\n7\n10094\n\n".repeat(2) + &"\n".repeat(20);
         let (done, said) = asked(c, &[], &more);
         let c = done.unwrap().expect(&said).config;
         let users = |k: &DeviceKind| match k {

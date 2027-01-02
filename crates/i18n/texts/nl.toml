@@ -788,7 +788,11 @@ cancel = "Annuleren"
 [form.axudp_users_device]
 title = "AXUDP-gebruikerstoegang - Eigenschappen"
 direct = "Frames tussen deze stations ook &rechtstreeks doorgeven"
-hint = "Neemt stations van elk adres aan zonder dat ze hier zijn ingevuld, en onthoudt bij elke roepnaam waarvandaan die het laatst heeft gezonden. Tegenstations van AXUDP-apparaten op dezelfde UDP-poort houden hun apparaat. De UDP-poort moet van buitenaf bereikbaar zijn. Roepnamen worden niet gecontroleerd."
+hint = "Neemt stations van elk adres aan zonder dat ze hier zijn ingevuld, en onthoudt bij elke roepnaam waarvandaan die het laatst heeft gezonden. Tegenstations van AXUDP-apparaten op dezelfde UDP-poort houden hun apparaat. De UDP-poort moet van buitenaf bereikbaar zijn. Zonder aanmelding worden roepnamen niet gecontroleerd."
+login-page = "Aanmelding"
+login = "Stations &melden zich bij PaxNet aan met LOGIN"
+users-label = "&Toegelaten (roepnaam en wachtwoord, één per regel)"
+login-hint = "Voor de aanmelding komt een station alleen bij de prompt van PaxNet: geen verdere connects, geen digipeating, geen convers, geen mailbox. Een wachtwoord heeft minstens 20 tekens en geldt voor alle SSID’s van de roepnaam. Bij het aanmelden worden er slechts losse tekens van verzonden."
 
 [form.paxon_device]
 title = "Paxon-poort - Eigenschappen"

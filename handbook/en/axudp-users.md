@@ -35,6 +35,10 @@ their addresses goes to their device, everything else to the user access.
 | **Local UDP port** | receiving port, which the users enter as the destination port |
 | **Pass on frames between these stations directly, too** | frames for a known callsign also go straight to its station; without this setting the users hear the digipeater only |
 
+::: since 4.0.4074
+Stations can also log in there with callsign and password: [Login at the AXUDP user access](page:paxnet-ports#login).
+:::
+
 ## Assignment of the callsigns {#calls}
 
 For each callsign with its SSID, Paxon remembers address and port of the last frame. What counts is the station that sent it: the last
@@ -65,6 +69,6 @@ A connect to a user gets no answer
 :   Two user accesses have the same local UDP port.
 
 ::: warning
-AXUDP has no authentication. At the user access anybody can send under any callsign and receive its frames. Do not grant rights there by
+AXUDP has no authentication. Without the login anybody at the user access can send under any callsign and receive its frames. Do not grant rights there by
 callsign alone.
 :::

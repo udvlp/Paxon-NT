@@ -457,6 +457,8 @@ enum Command {
     Foreign,
     /// From the reader thread: the socket has failed.
     Failed(String),
+    /// The user access: the station has logged in, or its callsign may no longer be.
+    Login(ax25::Callsign, bool),
     /// From another device: it has given up the station that this one shall have.
     Free,
     /// From a lookup thread: the address of the remote station, or why it has none.
@@ -901,6 +903,8 @@ fn run(
                 }
             }
             Ok(Command::Dama(on)) => dev.set_dama(on),
+            // (for the user access)
+            Ok(Command::Login(..)) => {}
             Ok(Command::Resolved(r)) => dev.resolved(r, Instant::now()),
             Ok(Command::Close) | Err(RecvTimeoutError::Disconnected) => break,
         }

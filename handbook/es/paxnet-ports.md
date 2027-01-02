@@ -58,6 +58,31 @@ Los usuarios de cualquier dirección llegan a PaxNet por el dispositivo [AXUDP a
 allí. Los indicativos no se comprueban en este canal. No lo uses por eso para enlaces: los vecinos tienen su propio dispositivo
 [AXUDP](page:axudp).
 
+## Inicio de sesión en el acceso de usuarios AXUDP {#login}
+
+::: since 4.0.4074
+En las propiedades del dispositivo [AXUDP acceso de usuarios](page:axudp-users), página **Inicio de sesión**, puedes exigir que las
+estaciones inicien sesión primero en [PaxNet](page:paxnet-overview). Hasta entonces el acceso solo acepta de una estación conexiones con el
+propio PaxNet, y allí solo tiene el prompt: sin conexiones más allá, sin digipeating, sin convers, sin BBS.
+
+1. Pon el puerto en servicio en PaxNet, véase [Propiedades](page:paxnet-ports#properties).
+2. Activa **Las estaciones inician sesión en PaxNet con LOGIN**.
+3. En **Admitidos** introduce en cada línea un indicativo sin SSID y detrás su contraseña, de al menos 20 caracteres. Vale para todos los SSID.
+4. Da a cada usuario su contraseña por una vía confidencial, no por radio ni por el acceso.
+
+El usuario se conecta a PaxNet, introduce [`LOGIN`](page:paxnet-visitor#others) y responde a la consulta de cinco posiciones de su contraseña.
+
+- La sesión vale para todos los SSID del indicativo en esa dirección, también tras la desconexión y para otras conexiones. Termina con otra
+  dirección, tras una hora sin señales de vida y cuando quitas el indicativo. Un keepalive la mantiene.
+- Tras tres respuestas falsas el indicativo queda bloqueado 60 minutos.
+- A las estaciones sin sesión el acceso solo les envía lo que es para ellas, ninguna baliza.
+- También el sysop inicia sesión aquí primero con `LOGIN` y luego con `SYSOP`.
+- Los nodos vecinos no pueden iniciar sesión. Necesitan un dispositivo [AXUDP](page:axudp) con dirección fija.
+
+AXUDP sigue sin cifrar: cada inicio de sesión revela cinco caracteres de la contraseña, y quien falsifique la dirección de un usuario con
+sesión puede transmitir en su nombre. Usa contraseñas largas y aleatorias y cámbialas de vez en cuando.
+:::
+
 ## DAMA {#dama}
 
 Como maestro DAMA, PaxNet interroga por turnos a las estaciones conectadas, que solo transmiten cuando se les pide. Así se evitan colisiones

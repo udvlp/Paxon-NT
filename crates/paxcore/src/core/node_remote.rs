@@ -469,7 +469,11 @@ impl Core {
             }
             new
         };
-        let mut renamed = false;
+        let login = |k: &DeviceKind| match k {
+            DeviceKind::AxudpUsers(a) => Some((a.login, a.users.clone())),
+            _ => None,
+        };
+        let (mut changed, mut logins) = (false, false);
         for (port, written) in devices {
             let radio = self.kinds.get(&port).and_then(DeviceKind::radio);
             let mut written = written;
@@ -484,6 +488,7 @@ impl Core {
             if kind_of(running) != kind_of(&written) {
                 continue;
             }
+            logins |= login(running) != login(&written);
             let info = self.devices.info(&written);
             let next = self.reopen.iter_mut().find(|r| r.1 == port);
             if let Some(next) = next.and_then(|r| r.2.as_mut()) {
@@ -505,11 +510,14 @@ impl Core {
                 && *old != new
             {
                 *old = new;
-                renamed = true;
+                changed = true;
             }
         }
-        if renamed {
+        if changed || logins {
             self.refresh_node();
+        }
+        if logins {
+            self.node_status();
         }
     }
 

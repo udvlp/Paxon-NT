@@ -55,6 +55,32 @@ De functie is nog niet met een TNC of `PC/FlexNet` beproefd.
 Gebruikers vanaf elk adres bereiken PaxNet via het apparaat [AXUDP-gebruikerstoegang](page:axudp-users) zonder daar te zijn ingevoerd.
 Roepnamen worden op dit kanaal niet gecontroleerd. Gebruik het daarom niet voor links: buren krijgen een eigen apparaat [AXUDP](page:axudp).
 
+## Aanmelding bij de AXUDP-gebruikerstoegang {#login}
+
+::: since 4.0.4074
+In de eigenschappen van het apparaat [AXUDP-gebruikerstoegang](page:axudp-users) kun je op de pagina **Aanmelding** instellen dat stations
+zich eerst bij [PaxNet](page:paxnet-overview) aanmelden. Tot dan neemt de toegang van een station alleen connects naar PaxNet zelf aan, en
+daar heeft het alleen de prompt: geen verdere connects, geen digipeating, geen convers, geen mailbox.
+
+1. Neem de poort bij PaxNet in gebruik, zie [Eigenschappen](page:paxnet-ports#properties).
+2. Schakel **Stations melden zich bij PaxNet aan met LOGIN** in.
+3. Voer onder **Toegelaten** per regel een roepnaam zonder SSID in en daarachter het wachtwoord, minstens 20 tekens. Het geldt voor alle SSID’s.
+4. Geef elke gebruiker zijn wachtwoord langs een vertrouwelijke weg, niet via de ether en niet via de toegang.
+
+De gebruiker verbindt zich met PaxNet, voert [`LOGIN`](page:paxnet-visitor#others) in en beantwoordt de vraag naar vijf posities van het
+wachtwoord.
+
+- De aanmelding geldt voor alle SSID’s van de roepnaam op dit adres, ook na de disconnect en voor verdere connects. Ze eindigt bij een ander adres,
+  na een uur zonder teken van leven en als je de roepnaam verwijdert. Met keepalive blijft ze behouden.
+- Na drie foute antwoorden is de roepnaam 60 minuten geblokkeerd.
+- Aan niet aangemelde stations zendt de toegang alleen wat voor hen bestemd is, geen bakens.
+- Ook de sysop meldt zich hier eerst met `LOGIN` aan, daarna met `SYSOP`.
+- Buurnodes kunnen zich niet aanmelden. Ze hebben een apparaat [AXUDP](page:axudp) met een vast adres nodig.
+
+AXUDP blijft onversleuteld: elke aanmelding geeft vijf tekens van het wachtwoord prijs, en wie het adres van een aangemelde gebruiker vervalst,
+kan onder diens naam zenden. Gebruik lange, willekeurige wachtwoorden en wijzig ze af en toe.
+:::
+
 ## DAMA {#dama}
 
 Als DAMA-master pollt PaxNet de verbonden stations om de beurt, ze zenden alleen op verzoek. Dat voorkomt collisions op kanalen waarop de

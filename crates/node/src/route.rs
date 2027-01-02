@@ -129,7 +129,9 @@ impl Node {
         // (the last one is this node)
         way.pop();
         let open = self.config.port(port).is_some_and(|p| p.users);
+        let sender = way.last().copied().unwrap_or(f.src);
         if f.via.iter().filter(ours).count() > 1
+            || self.is_locked(port, sender)
             || self.is_blocked(port, f.src)
             || !open && !self.is_brought(port, f.src, &way)
         {
@@ -171,7 +173,9 @@ impl Node {
                 to => to.unwrap_or(port),
             },
         };
-        if self.config.is_access(to) {
+        let hop = Frame::decode(&frame)
+            .map(|f| f.via.iter().find(|d| !d.repeated).map_or(f.dest, |d| d.call));
+        if self.config.is_access(to) || hop.is_none_or(|h| self.is_locked(to, h)) {
             return;
         }
         if to != port {

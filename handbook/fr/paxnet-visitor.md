@@ -174,4 +174,15 @@ pour les listes de la [BBS](page:paxnet-mailbox#others) ; le nœud les retient 
 `TALK` arrive sous la forme `*** talk from DL2ABC: Bonjour`. Le nœud prend congé avec `73 de DB0XYZ`.
 :::
 
+::: since 4.0.4074
+| Commande | Effet |
+|---|---|
+| `LOGIN` | identification par mot de passe sur un port qui l’exige, par exemple à l’[accès utilisateurs AXUDP](page:paxnet-ports#login) |
+
+Avant cela, le nœud y répond `*** LOGIN first` à `CONNECT`, `CONVERS`, `MAILBOX`, `TALK`, `FIND`, `WIDTH`, `CHARSET`, `SYSOP` et aux commandes
+propres à l’exploitant. Le sysop vous donne le mot de passe. La demande est celle de [`SYSOP`](page:paxnet-sysop#login) ; Paxon y répond de
+lui-même si un mot de passe de type **Utilisateur** avec la méthode `BayCom` est saisi pour le nœud, voir
+[Mots de passe](page:passwords).
+:::
+
 Sans trafic, le nœud déconnecte après la durée réglée, jamais par défaut, avec `*** timeout`.

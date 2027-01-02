@@ -801,7 +801,11 @@ cancel = "Cancel"
 [form.axudp_users_device]
 title = "AXUDP user access - Properties"
 direct = "Pass on frames between these stations &directly, too"
-hint = "Takes stations from any address without their being entered here, and remembers for each callsign where it last sent from. Remote stations of AXUDP devices on the same UDP port keep their device. The UDP port must be reachable from outside. Callsigns are not verified."
+hint = "Takes stations from any address without their being entered here, and remembers for each callsign where it last sent from. Remote stations of AXUDP devices on the same UDP port keep their device. The UDP port must be reachable from outside. Without the login callsigns are not verified."
+login-page = "Login"
+login = "Stations &log in at PaxNet with LOGIN"
+users-label = "&Registered (callsign and password, one per line)"
+login-hint = "Before the login a station gets to the prompt of PaxNet only: no connects onwards, no digipeating, no convers, no BBS. A password has at least 20 characters and holds for every SSID of the callsign. Only single characters of it are sent at the login."
 
 [form.paxon_device]
 title = "Paxon port - Properties"

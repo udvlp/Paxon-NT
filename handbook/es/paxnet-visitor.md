@@ -173,4 +173,14 @@ Sin valor, ambos muestran lo que vale, `SET` muestra los dos. Valen también en 
 `TALK` llega como `*** talk from DL2ABC: Hola`. El nodo se despide con `73 de DB0XYZ`.
 :::
 
+::: since 4.0.4074
+| Comando | Efecto |
+|---|---|
+| `LOGIN` | inicio de sesión con contraseña en un puerto que lo exige, por ejemplo en el [acceso de usuarios AXUDP](page:paxnet-ports#login) |
+
+Hasta entonces el nodo responde allí con `*** LOGIN first` a `CONNECT`, `CONVERS`, `MAILBOX`, `TALK`, `FIND`, `WIDTH`, `CHARSET`, `SYSOP` y los
+comandos propios del operador. La contraseña te la da el sysop. La consulta es la de [`SYSOP`](page:paxnet-sysop#login); Paxon la responde
+solo si para el nodo hay una contraseña del tipo **Usuario** con el método `BayCom`, véase [Contraseñas](page:passwords).
+:::
+
 Sin tráfico, el nodo desconecta tras el tiempo ajustado, por defecto nunca, con `*** timeout`.

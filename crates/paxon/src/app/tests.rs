@@ -778,6 +778,10 @@ fn axudp_users_properties() {
     let mut props = shown(click(&mut d, &mut dialog, dev::PROPERTIES, &fonts));
     set_text(&mut props, users::LOCAL_PORT, "99999");
     set_checked(&mut props, users::DIRECT, true);
+    // (a core of before does not know the login)
+    assert!(!props.find(users::LOGIN).unwrap().enabled);
+    set_checked(&mut props, users::LOGIN, true);
+    set_text(&mut props, users::USERS, " DL1ABC 0123456789abcdefghij\n\nDL2XYZ x");
     close(&mut d, &mut dialog, &props, DialogResult::Ok);
     assert_eq!(
         d.apply(&mut dialog, &mut config),
@@ -788,6 +792,8 @@ fn axudp_users_properties() {
         name: "Zugang".into(),
         local_port: 65535,
         direct: true,
+        login: true,
+        users: vec!["DL1ABC 0123456789abcdefghij".into(), "DL2XYZ x".into()],
         ..settings
     };
     assert_eq!(*a, wanted);

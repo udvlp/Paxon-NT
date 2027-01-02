@@ -172,4 +172,15 @@ Zonder waarde tonen beide wat geldt, `SET` toont ze allebei. Ze gelden ook in de
 `TALK` komt aan als `*** talk from DL2ABC: Hallo`. De node neemt afscheid met `73 de DB0XYZ`.
 :::
 
+::: since 4.0.4074
+| Commando | Werking |
+|---|---|
+| `LOGIN` | aanmelding met wachtwoord op een poort die dat vraagt, bijvoorbeeld bij de [AXUDP-gebruikerstoegang](page:paxnet-ports#login) |
+
+Tot dan antwoordt de node daar op `CONNECT`, `CONVERS`, `MAILBOX`, `TALK`, `FIND`, `WIDTH`, `CHARSET`, `SYSOP` en de eigen commando’s van de
+beheerder met `*** LOGIN first`. Het wachtwoord krijg je van de sysop. De vraag is die van [`SYSOP`](page:paxnet-sysop#login); Paxon beantwoordt
+haar zelf als voor de node een wachtwoord van de soort **Gebruiker** met de methode `BayCom` is ingevoerd, zie
+[Wachtwoorden](page:passwords).
+:::
+
 Zonder verkeer verbreekt de node na de ingestelde tijd, standaard nooit, met `*** timeout`.

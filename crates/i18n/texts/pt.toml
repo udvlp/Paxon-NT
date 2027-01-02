@@ -822,7 +822,11 @@ cancel = "Cancelar"
 [form.axudp_users_device]
 title = "AXUDP acesso de utilizadores - Propriedades"
 direct = "Passar as tramas entre estas estações também &diretamente"
-hint = "Aceita estações de qualquer endereço sem estarem introduzidas aqui, e memoriza para cada indicativo de onde transmitiu pela última vez. As estações remotas de dispositivos AXUDP na mesma porta UDP mantêm o seu dispositivo. A porta UDP tem de estar acessível do exterior. Os indicativos não são verificados."
+hint = "Aceita estações de qualquer endereço sem estarem introduzidas aqui, e memoriza para cada indicativo de onde transmitiu pela última vez. As estações remotas de dispositivos AXUDP na mesma porta UDP mantêm o seu dispositivo. A porta UDP tem de estar acessível do exterior. Sem início de sessão, os indicativos não são verificados."
+login-page = "Início de sessão"
+login = "As estações &iniciam sessão no PaxNet com LOGIN"
+users-label = "Ad&mitidos (indicativo e palavra-passe, um por linha)"
+login-hint = "Antes do início de sessão, uma estação só chega ao prompt do PaxNet: sem ligações para além dele, sem digipeating, sem convers, sem BBS. Uma palavra-passe tem pelo menos 20 caracteres e vale para todos os SSID do indicativo. No início de sessão só se transmitem alguns caracteres."
 
 [form.paxon_device]
 title = "Porta Paxon - Propriedades"

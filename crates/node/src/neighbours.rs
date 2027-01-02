@@ -213,6 +213,8 @@ impl Node {
             | Action::SendFrame { .. }
             | Action::Compression { .. }
             | Action::Login { .. }
+            | Action::UserLogin { .. }
+            | Action::SetLogin { .. }
             | Action::Change { .. }
             | Action::Trace { .. }
             | Action::Mail(_) => {}
@@ -472,7 +474,8 @@ impl Node {
     pub(crate) fn overheard(&mut self, now: Clock, port: Port, f: &Frame) {
         // (only from a direct neighbour)
         let access = self.config.is_access(port);
-        if f.kind() != ax25::FrameKind::UI || !f.via.is_empty() || access {
+        let locked = self.is_locked(port, f.src);
+        if f.kind() != ax25::FrameKind::UI || !f.via.is_empty() || access || locked {
             return;
         }
         let from = Neighbour { port, call: f.src };

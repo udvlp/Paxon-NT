@@ -227,6 +227,25 @@ pub fn check(c: &Config) -> Vec<String> {
             found.push(format!("devices[{}].local_port: a second user access on {port}", i + 1));
         }
         accesses.push(a.local_port);
+        if !a.login {
+            continue;
+        }
+        for (n, call) in a.bad_lines() {
+            found.push(format!(
+                "devices[{}].users: line {n} (\"{call}\") is no callsign without SSID with a password of {NODE_MIN_PASSWORD} characters at least; it lets nobody in",
+                i + 1
+            ));
+        }
+        if a.registered().next().is_none() {
+            found.push(format!("devices[{}].users: nobody can log in", i + 1));
+        }
+        // (PaxNet alone logs them in, and nothing else gets in before)
+        let info = ports.get(i).and_then(|p| p.info.as_ref());
+        let works = |n: &NodeSettings| info.is_some_and(|p| !p.is_in(&n.ports_off));
+        if !c.running_paxnet().is_some_and(works) {
+            let why = "PaxNet, where users log in, does not work on this port; nobody gets in";
+            found.push(format!("devices[{}].login: {why}", i + 1));
+        }
     }
     check_beacons(c, &ports, &mut found);
     check_programs(c, &ports, &mut found);
@@ -562,6 +581,25 @@ mod tests {
         let (c, found) = checked(&format!("{GOOD}\n{}{}", access(10093), access(10093)));
         let second = format!("devices[{}].local_port: a second user access", c.devices.len());
         assert!(found[0].starts_with(&second), "{found:?}");
+    }
+
+    /// Who may log in at the user access; a line nobody can read is named without its password.
+    #[test]
+    fn the_login_of_the_user_access() {
+        let access = |users: &str| {
+            format!("[[devices]]\ntype = \"axudp_users\"\nlogin = true\nusers = [{users}]\n")
+        };
+        let good = access("\"DL1ABC 0123456789abcdefghij\"");
+        let (c, found) = checked(&format!("{GOOD}\n{good}"));
+        assert_eq!(found, Vec::<String>::new());
+        let at = format!("devices[{}]", c.devices.len());
+        let (_, found) = checked(&format!("{GOOD}\n{}", access("\"DL1ABC-1 short\"")));
+        assert_eq!(found.len(), 2, "{found:?}");
+        assert!(found[0].starts_with(&format!("{at}.users: line 1 (\"DL1ABC-1\")")), "{found:?}");
+        assert!(!found[0].contains("short"), "{found:?}");
+        assert_eq!(found[1], format!("{at}.users: nobody can log in"));
+        let (_, found) = checked(&good);
+        assert!(found.iter().any(|f| f.starts_with("devices[1].login: PaxNet")), "{found:?}");
     }
 
     #[test]

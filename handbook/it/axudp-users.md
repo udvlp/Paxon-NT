@@ -36,6 +36,10 @@ che arriva da uno dei loro indirizzi va al loro dispositivo, tutto il resto all�
 | **Porta UDP locale** | porta di ricezione, che gli utenti inseriscono come porta di destinazione |
 | **Inoltra i frame tra queste stazioni anche direttamente** | i frame per un nominativo noto vanno in più direttamente alla sua stazione; senza questa impostazione gli utenti sentono solo il digipeater |
 
+::: since 4.0.4074
+Le stazioni possono anche accedervi con nominativo e password: [Accesso con password all’accesso utenti AXUDP](page:paxnet-ports#login).
+:::
+
 ## Assegnazione dei nominativi {#calls}
 
 Per ogni nominativo con il suo SSID, Paxon ricorda indirizzo e porta dell’ultimo frame. Conta la stazione che lo ha trasmesso: l’ultimo
@@ -66,6 +70,6 @@ Una connessione a un utente resta senza risposta
 :   Due accessi utenti hanno la stessa porta UDP locale.
 
 ::: warning
-AXUDP non prevede autenticazione. All’accesso utenti chiunque può trasmettere con qualsiasi nominativo e riceverne i frame. Non concedere
+AXUDP non prevede autenticazione. Senza password, all’accesso utenti chiunque può trasmettere con qualsiasi nominativo e riceverne i frame. Non concedere
 lì diritti in base al solo nominativo.
 :::

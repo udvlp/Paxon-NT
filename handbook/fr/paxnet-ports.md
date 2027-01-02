@@ -58,6 +58,32 @@ Les utilisateurs de n’importe quelle adresse joignent PaxNet par le périphér
 saisis. Les indicatifs ne sont pas vérifiés sur ce canal. Ne l’utilisez donc pas pour des liaisons : les voisins ont leur propre
 périphérique [AXUDP](page:axudp).
 
+## Identification à l’accès utilisateurs AXUDP {#login}
+
+::: since 4.0.4074
+Dans les propriétés du périphérique [AXUDP accès utilisateurs](page:axudp-users), la page **Identification** permet d’exiger que les
+stations s’identifient d’abord auprès de [PaxNet](page:paxnet-overview). Avant cela, l’accès n’accepte d’une station que des connexions à
+PaxNet lui-même, et elle n’y a que l’invite : pas de connexion au-delà, pas de digipeating, pas de convers, pas de BBS.
+
+1. Mettez le port en service dans PaxNet, voir [Propriétés](page:paxnet-ports#properties).
+2. Activez **Les stations s’identifient auprès de PaxNet par LOGIN**.
+3. Sous **Autorisés**, saisissez par ligne un indicatif sans SSID, suivi de son mot de passe d’au moins 20 caractères. Il vaut pour tous les
+   SSID.
+4. Transmettez à chaque utilisateur son mot de passe par une voie confidentielle, ni par radio ni par l’accès.
+
+L’utilisateur se connecte à PaxNet, tape [`LOGIN`](page:paxnet-visitor#others) et répond à la demande de cinq positions de son mot de passe.
+
+- L’identification vaut pour tous les SSID de l’indicatif à cette adresse, même après la déconnexion et pour d’autres connexions. Elle prend fin
+  avec une autre adresse, après une heure sans signe de vie et quand vous retirez l’indicatif. Un keepalive la maintient.
+- Après trois réponses fausses, l’indicatif est bloqué pendant 60 minutes.
+- Aux stations non identifiées, l’accès n’envoie que ce qui leur est destiné, pas de balises.
+- Le sysop aussi s’identifie ici d’abord par `LOGIN`, puis par `SYSOP`.
+- Les nœuds voisins ne peuvent pas s’identifier. Il leur faut un périphérique [AXUDP](page:axudp) à adresse fixe.
+
+AXUDP reste non chiffré : chaque identification révèle cinq caractères du mot de passe, et quiconque falsifie l’adresse d’un utilisateur
+identifié peut émettre en son nom. Utilisez de longs mots de passe aléatoires et changez-les de temps en temps.
+:::
+
 ## DAMA {#dama}
 
 Comme maître DAMA, PaxNet interroge à tour de rôle les stations connectées, qui n’émettent que sur demande. Cela évite les collisions sur

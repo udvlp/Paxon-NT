@@ -142,6 +142,7 @@ impl Window {
             paxcore::knows::SOUND_CHANNELS,
             paxcore::knows::SOUND_EMPHASIS,
             paxcore::knows::ROBUST_PACKET,
+            paxcore::knows::USER_LOGIN,
             paxcore::knows::MONITOR_FILTER,
             paxcore::knows::AWAY_GREETING,
             paxcore::knows::NODE_PORTS,
